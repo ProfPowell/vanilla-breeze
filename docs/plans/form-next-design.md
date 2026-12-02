@@ -1,12 +1,14 @@
 # Form Next: exploration and design
 
-Draft for review, 2 December 2026. Source idea: [form-extension-idea.md](./form-extension-idea.md).
+Written and reviewed on 2 December 2026. The ten decisions in section 10 are made, and Thomas's notes are kept there under each one. Source idea: [form-extension-idea.md](./form-extension-idea.md).
 
 Reviewed for this document: Vanilla Breeze `work/next` at `45754174a` (0.7.4), html-star 0.5.0 (`~/src/html-star` at `5477aa3`), and the state of the web platform in December 2026.
 
-Tracked in beads: `to4b9` (the decisions and plan), `xbxgf` (coordinator defects), `i07ae` (mask), `ctagb` (documentation), `rxwfy` (the `/go/email` exposure, priority 1).
+Tracked in beads: `to4b9` (the decisions and plan), `xbxgf` (coordinator defects), `u2350` (draft autosave), `i07ae` (mask), `ctagb` (documentation), `rxwfy` (the `/go/email` exposure, priority 1), `64nyu` (the html-star step).
 
-Section 1 is the whole answer. Sections 2 and 3 are the evidence, sections 4 to 7 the design, sections 8 to 10 where the work goes, in what order, and what is yours to decide.
+Section 1 is the whole answer. Sections 2 and 3 are the evidence, sections 4 to 7 the design, sections 8 to 10 where the work goes, in what order, and what was decided.
+
+Changed in the review: ground rules 7 and 8; defects V12 and V13; the interim rule at the end of section 4.2; header-only fields in section 5.3 and the opt-in header in section 5.5; the limits paragraph in section 5.5; first-party scope and the `/go/email` finding in section 7; the order in section 9; and the outcomes in section 10.
 
 Three labels say how a claim was established:
 
@@ -29,18 +31,18 @@ Form Next is mostly a contract and integration problem. Very little of it needs 
 **What I recommend**
 
 - Write one contract for form submission and implement it once, in the coordinator Vanilla Breeze already ships. The contract covers five of the eight goals: real methods declared by a `_method` field, JSON encoding declared by `enctype`, request headers declared on hidden fields, response handling by HTTP status and content type, and in-page re-rendering of the form itself.
-- Keep targets beyond the form out of Vanilla Breeze. That is html-star's job, and html-star's response side should move to `<template for>`, as its own notes already propose. html-star defers to the coordinator for forms.
+- Keep targets beyond the form out of Vanilla Breeze. That is html-star's job, and html-star's response side should move to `<template for>`, as its own notes already propose. html-star defers to the coordinator for forms. All of the html-star work comes after the Vanilla Breeze work (decision 1).
 - Add a small server helper, about 200 lines on the Fetch API `Request` and `Response`, and use it to make the first-party endpoints accept ordinary form posts.
 - Treat validation, masking and ease of entry mostly as lint rules, patterns and three runtime changes: submit canonical values through the `formdata` event, make masks forgiving, and resolve messages from the page language.
 - Treat types and schema as tooling in `vb-check` (derive a JSON Schema from a form, and check a form against one). At runtime accept any Standard Schema validator the application supplies. Ship no validator in the bundle.
 
-**First step**: fix the defects found today (section 3.5) before adding any new surface. They are small, almost all are independent of the decisions below, and several lose or duplicate data.
+**First steps**: close `/go/email`, then fix the defects found today (section 3.5) before adding any new surface. The defects are small, and several lose or duplicate data.
 
-**Decisions that are yours** (section 10): which library builds and sends the request, how a method is declared, whether fetch mode adds a request header that identifies it, the error format, the mask direction, how `/go/email` is closed, and whether the first-party endpoints follow the contract.
+**Decided** (section 10): Vanilla Breeze builds and sends the request, and html-star follows later. A `_method` field declares the method. Fetch mode adds no identifying header unless a form or a site opts in. Errors use RFC 9457. Fetch mode sends what the browser would send. Masks become forgiving. The first-party endpoints follow the contract, and first party is the default everywhere. Mail is sent only by server code. The documentation gets live demo endpoints.
 
 ## 2. Ground rules
 
-These come from the idea document and from how the library already works. Each proposal below is checked against them.
+The first six come from the idea document and from how the library already works. Rules 7 and 8 came out of the review. Each proposal below is checked against them.
 
 1. **Every feature states what happens without JavaScript.** Where the answer is "nothing", the document says so. A header cannot be sent without script, so nothing essential may depend on one.
 2. **HTTP semantics before a custom protocol.** Status codes, `Accept`, `Location`, `Retry-After` and the browser's own `Sec-Fetch-*` headers carry the meaning. A library-specific header is a last resort.
@@ -48,32 +50,36 @@ These come from the idea document and from how the library already works. Each p
 4. **One owner per submission.** Exactly one piece of code sends a given form. Everything else composes through events.
 5. **Same markup, same request.** With and without script, the same form should produce the same request unless the author asked for an enhancement.
 6. **Accessibility and internationalisation are acceptance criteria**, listed in section 6, not follow-up work.
+7. **A failure never costs the user their input.** A request that fails, times out or is refused leaves every field, every selected file and any saved draft as it was. Only the server's answer changes what was entered: a re-rendered form, or a 205 after the data is stored.
+8. **First party by default.** Cookies, promoted headers and rendered HTML stay within the page's own origin, and an endpoint refuses a request from another site, unless both sides have been configured otherwise. Use by a third party is left for a later design, on purpose (section 7).
 
 ## 3. What exists today
 
 ### 3.1 The platform
 
-| Capability | Status in December 2026 | Label |
-|---|---|---|
-| `SubmitEvent.submitter`, `requestSubmit(submitter)`, `new FormData(form, submitter)`, form-associated custom elements | Baseline; all used in this repository | read |
-| The `formdata` event | Baseline; not used anywhere in `src/` | read |
-| `formdata` listeners change what a native submission sends | Yes: a listener rewrote `(555) 123-4567` to `5551234567` in a native POST | measured |
-| `<form method>` values | `get`, `post`, `dialog`. Any other value submits as GET with the fields in the URL | measured |
-| PUT, PATCH, DELETE on forms (Triptych proposal 1) | Specification pull requests whatwg/fetch#1785 and whatwg/html#11347. No browser. The project says it is planning the Chromium implementation | reported |
-| `<button action method>` (Triptych proposal 2) | whatwg/html#12330, opened April 2026, closed and reopened in June, contested | reported |
-| `target="css selector"` on links and forms (Triptych proposal 3) | Draft, "not officially launched" | reported |
-| `<template for>` with `<?marker>`, `<?start>`, `<?end>` | In the HTML Standard since 20 August 2026 (whatwg/html#11818). Chrome 150. Mozilla position "positive", WebKit "support". Not shipped outside Chromium | reported |
-| `streamHTML*`, `appendHTML*` and related methods | Chrome 157 per the Chrome post. Absent in Chromium 147 | reported, measured |
-| Navigation API, including `NavigateEvent.formData` | Baseline newly available since January 2026 | reported |
-| `setHTML()` (Sanitizer API) | Firefox 148 and Chromium (present in 147). Not Safari | reported, measured |
-| Invoker commands (`command`, `commandfor`) | Baseline newly available since December 2025 | reported |
-| `field-sizing` | Baseline newly available since June 2026 | reported |
-| Customizable `<select>` | Chrome 135 and Safari 27. Not Firefox | reported |
-| `Sec-Fetch-Site`, `-Mode`, `-Dest` | Every browser since 2023. Go 1.25 ships CSRF protection built on them; the Rails 8.2 release notes describe a header-only default for new applications | reported |
-| HTTP QUERY | RFC 10008, June 2026. Safe and idempotent with a body. Not CORS-safelisted | reported |
-| Problem Details | RFC 9457. Its own example carries field errors as an `errors` array of `detail` and `pointer` | reported |
-| JSON form encoding | W3C Note, 2015, "no longer in active maintenance". Nothing at WHATWG | reported |
-| `Idempotency-Key` | Internet-Draft, version 09, November 2026 | reported |
+
+| Capability                                                                                                            | Status in December 2026                                                                                                                                | Label              |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `SubmitEvent.submitter`, `requestSubmit(submitter)`, `new FormData(form, submitter)`, form-associated custom elements | Baseline; all used in this repository                                                                                                                  | read               |
+| The `formdata` event                                                                                                  | Baseline; not used anywhere in `src/`                                                                                                                  | read               |
+| `formdata` listeners change what a native submission sends                                                            | Yes: a listener rewrote `(555) 123-4567` to `5551234567` in a native POST                                                                              | measured           |
+| `<form method>` values                                                                                                | `get`, `post`, `dialog`. Any other value submits as GET with the fields in the URL                                                                     | measured           |
+| PUT, PATCH, DELETE on forms (Triptych proposal 1)                                                                     | Specification pull requests whatwg/fetch#1785 and whatwg/html#11347. No browser. The project says it is planning the Chromium implementation           | reported           |
+| `<button action method>` (Triptych proposal 2)                                                                        | whatwg/html#12330, opened April 2026, closed and reopened in June, contested                                                                           | reported           |
+| `target="css selector"` on links and forms (Triptych proposal 3)                                                      | Draft, "not officially launched"                                                                                                                       | reported           |
+| `<template for>` with `<?marker>`, `<?start>`, `<?end>`                                                               | In the HTML Standard since 20 August 2026 (whatwg/html#11818). Chrome 150. Mozilla position "positive", WebKit "support". Not shipped outside Chromium | reported           |
+| `streamHTML*`, `appendHTML*` and related methods                                                                      | Chrome 157 per the Chrome post. Absent in Chromium 147                                                                                                 | reported, measured |
+| Navigation API, including `NavigateEvent.formData`                                                                    | Baseline newly available since January 2026                                                                                                            | reported           |
+| `setHTML()` (Sanitizer API)                                                                                           | Firefox 148 and Chromium (present in 147). Not Safari                                                                                                  | reported, measured |
+| Invoker commands (`command`, `commandfor`)                                                                            | Baseline newly available since December 2025                                                                                                           | reported           |
+| `field-sizing`                                                                                                        | Baseline newly available since June 2026                                                                                                               | reported           |
+| Customizable `<select>`                                                                                               | Chrome 135 and Safari 27. Not Firefox                                                                                                                  | reported           |
+| `Sec-Fetch-Site`, `-Mode`, `-Dest`                                                                                    | Every browser since 2023. Go 1.25 ships CSRF protection built on them; the Rails 8.2 release notes describe a header-only default for new applications | reported           |
+| HTTP QUERY                                                                                                            | RFC 10008, June 2026. Safe and idempotent with a body. Not CORS-safelisted                                                                             | reported           |
+| Problem Details                                                                                                       | RFC 9457. Its own example carries field errors as an `errors` array of `detail` and `pointer`                                                          | reported           |
+| JSON form encoding                                                                                                    | W3C Note, 2015, "no longer in active maintenance". Nothing at WHATWG                                                                                   | reported           |
+| `Idempotency-Key`                                                                                                     | Internet-Draft, version 09, November 2026                                                                                                              | reported           |
+
 
 Two details matter later. First, the browser already tells the server how a request was made: a native form navigation sends `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`, a form targeted at an iframe sends `Sec-Fetch-Dest: iframe`, and a `fetch()` sends `Sec-Fetch-Mode: cors` and `Sec-Fetch-Dest: empty` (measured). Second, `fetch()` rewrites the method after a redirect only in narrow cases: a 303 turns everything into GET, but a 301 or 302 after PUT re-sends the PUT with its body to the new URL, and DELETE stays DELETE (measured).
 
@@ -87,16 +93,18 @@ What is solid and should not be redesigned:
 
 Against the eight goals:
 
-| Goal | Today |
-|---|---|
-| Methods | Fetch mode sends GET or POST. Every other value becomes POST (`form-coordinator.js:487-488`; measured). No `_method` handling anywhere (read) |
-| Encoding | urlencoded, multipart or `text/plain`. Multipart is the default when no `enctype` is authored, which differs from the native default. `enctype="application/json"` sends urlencoded (measured). JSON exists only in the email and newsletter utilities, each with its own flat serialiser |
-| Headers | None on a form. `VBService.configure({ headers })` covers the JSON client only. The request goes out with `Accept: */*` (measured) |
-| Targets | None. The result is a success slot or field errors. `<include-file>` loads sanitised fragments by `src` but is not connected to forms, and the sanitiser removes `<form>` and its submission attributes |
-| Response handling | 2xx shows `[data-form-success]`. A non-2xx JSON body with `{ "errors": { name: message } }` sets field errors. Anything else shows one generic message |
-| Validation and masking | The strong area; gaps are in section 5.6 |
-| Ease of entry | Documented well (`/docs/mobile/`, the attribute pages) and enforced nowhere: no `vb-check` rule asks for `autocomplete` or `inputmode` (html-validate only checks that a token is a valid one), and `enterkeyhint` is set by no code (read) |
-| Types and schema | Form values are strings throughout. `VBRecord.dataSchema` types component attributes as string, number or boolean. The `api.json` manifests with drift checks are the nearest existing practice |
+
+| Goal                   | Today                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Methods                | Fetch mode sends GET or POST. Every other value becomes POST (`form-coordinator.js:487-488`; measured). No `_method` handling anywhere (read)                                                                                                                                             |
+| Encoding               | urlencoded, multipart or `text/plain`. Multipart is the default when no `enctype` is authored, which differs from the native default. `enctype="application/json"` sends urlencoded (measured). JSON exists only in the email and newsletter utilities, each with its own flat serialiser |
+| Headers                | None on a form. `VBService.configure({ headers })` covers the JSON client only. The request goes out with `Accept: */*` (measured)                                                                                                                                                        |
+| Targets                | None. The result is a success slot or field errors. `<include-file>` loads sanitised fragments by `src` but is not connected to forms, and the sanitiser removes `<form>` and its submission attributes                                                                                   |
+| Response handling      | 2xx shows `[data-form-success]`. A non-2xx JSON body with `{ "errors": { name: message } }` sets field errors. Anything else shows one generic message                                                                                                                                    |
+| Validation and masking | The strong area; gaps are in section 5.6                                                                                                                                                                                                                                                  |
+| Ease of entry          | Documented well (`/docs/mobile/`, the attribute pages) and enforced nowhere: no `vb-check` rule asks for `autocomplete` or `inputmode` (html-validate only checks that a token is a valid one), and `enterkeyhint` is set by no code (read)                                               |
+| Types and schema       | Form values are strings throughout. `VBRecord.dataSchema` types component attributes as string, number or boolean. The `api.json` manifests with drift checks are the nearest existing practice                                                                                           |
+
 
 ### 3.3 html-star
 
@@ -117,25 +125,29 @@ The only server code is Cloudflare Pages Functions under `functions/`. For forms
 
 These are worth fixing whatever is decided about the rest. V = Vanilla Breeze, H = html-star, X = the two together.
 
-| | Defect | Label |
-|---|---|---|
-| V1 | No in-flight guard in fetch mode: two presses of Enter send two POSTs. `aria-disabled` on the button does not stop a keyboard or scripted submit | measured |
-| V2 | `method="put"` is sent as POST and `enctype="application/json"` as urlencoded, without a warning | measured |
-| V3 | A server error for a control outside `<form-field>`, or for the form as a whole, is dropped. The form shows nothing at all: no field message, no summary, no generic message | measured |
-| V4 | A 422 that re-renders the form as HTML, the normal behaviour of a server written for no script, produces "Something went wrong" | measured |
-| V5 | A redirect after POST is followed, the fetched page is discarded and the success slot is shown. The user never reaches the page the server sent them to | measured |
-| V6 | `data-submit` does nothing without `data-validate`, although `/docs/attributes/data-loading/` shows it that way | read |
-| V7 | `data-mask="phone"` turns `+1 555 123 4567`, pasted or autofilled, into `(155) 512-3456` and reports it valid. A 15-digit card number is rejected as incomplete; a 19-digit one is cut to 16 | measured |
-| V8 | The email and newsletter listeners do not look at the coordinator's result. On a form that also has `data-validate` they send regardless of validation | read (same mechanism as X1) |
-| V9 | `data-validate` and `data-submit` have no attribute page, no entry in the attribute index and no mention in the generated agent documents, and none of the four form patterns uses them (read). `vb-check` reports `method="put"` only as a generic invalid value, and accepts `data-submit="anything"` and `type="number"` on a postal code (measured) | read, measured |
-| V10 | `<form-field>` adopts authored error text as its fallback message (`logic.js:98-101`), so a server-rendered error would be shown again for later, unrelated failures | read |
-| V11 | The form-associated components disagree on the empty value (`null` or `""`), state restore and validity. `combo-box` saves its label as state but restores by value, and without script it submits the typed text where the upgraded element submits `data-value` | read |
-| H1 | A GET form sends no fields: `GET /search` instead of `GET /search?q=hello` | measured |
-| H2 | The submitter's `name` and `value` are never sent. A `formaction` button in a POST form sends `GET /delete` with no body | measured |
-| H3 | A non-2xx response body is not rendered; the form gets `data-error` and the response is lost | measured |
-| H4 | After POST, 303, GET with `data-push`, the address bar shows the POST URL, not the page that was loaded | measured |
-| X1 | A form with `data-validate` and an html-star `data-target`: the invalid form is posted anyway, and the valid form is posted twice. No page in either repository combines them today | measured |
-| X2 | The libraries share attribute names with different meanings: `data-trigger` (effects in VB, request trigger in html-star) and `data-swap` (the content-swap toggle in VB, the swap strategy in html-star). Those two collide only in narrow cases. The state attributes matter more: both libraries write `data-loading`, `data-error` and `data-success`. html-star sets `data-success` on a swap target for two seconds, and Vanilla Breeze's CSS hides every child of `form[data-success]` (`form-field/styles.css:558`), so a form that is a swap target would blank for two seconds | read |
+
+|     | Defect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Label                       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| V1  | No in-flight guard in fetch mode: two presses of Enter send two POSTs. `aria-disabled` on the button does not stop a keyboard or scripted submit                                                                                                                                                                                                                                                                                                                                                                                                                                         | measured                    |
+| V2  | `method="put"` is sent as POST and `enctype="application/json"` as urlencoded, without a warning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | measured                    |
+| V3  | A server error for a control outside `<form-field>`, or for the form as a whole, is dropped. The form shows nothing at all: no field message, no summary, no generic message                                                                                                                                                                                                                                                                                                                                                                                                             | measured                    |
+| V4  | A 422 that re-renders the form as HTML, the normal behaviour of a server written for no script, produces "Something went wrong"                                                                                                                                                                                                                                                                                                                                                                                                                                                          | measured                    |
+| V5  | A redirect after POST is followed, the fetched page is discarded and the success slot is shown. The user never reaches the page the server sent them to                                                                                                                                                                                                                                                                                                                                                                                                                                  | measured                    |
+| V6  | `data-submit` does nothing without `data-validate`, although `/docs/attributes/data-loading/` shows it that way                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | read                        |
+| V7  | `data-mask="phone"` turns `+1 555 123 4567`, pasted or autofilled, into `(155) 512-3456` and reports it valid. A 15-digit card number is rejected as incomplete; a 19-digit one is cut to 16                                                                                                                                                                                                                                                                                                                                                                                             | measured                    |
+| V8  | The email and newsletter listeners do not look at the coordinator's result. On a form that also has `data-validate` they send regardless of validation                                                                                                                                                                                                                                                                                                                                                                                                                                   | read (same mechanism as X1) |
+| V9  | `data-validate` and `data-submit` have no attribute page, no entry in the attribute index and no mention in the generated agent documents, and none of the four form patterns uses them (read). `vb-check` reports `method="put"` only as a generic invalid value, and accepts `data-submit="anything"` and `type="number"` on a postal code (measured)                                                                                                                                                                                                                                  | read, measured              |
+| V10 | `<form-field>` adopts authored error text as its fallback message (`logic.js:98-101`), so a server-rendered error would be shown again for later, unrelated failures                                                                                                                                                                                                                                                                                                                                                                                                                     | read                        |
+| V11 | The form-associated components disagree on the empty value (`null` or `""`), state restore and validity. `combo-box` saves its label as state but restores by value, and without script it submits the typed text where the upgraded element submits `data-value`                                                                                                                                                                                                                                                                                                                        | read                        |
+| V12 | Draft autosave deletes the stored draft on the submit event itself (`autosave-init.js:233`), before the outcome is known. After a 500, after a submission that validation stopped, and while a request hangs, the draft is gone. The text is still in the open page, and a later visit to the page shows an empty field | measured |
+| V13 | A fetch-mode form with no authored `[data-form-success]` goes blank on success: every child is hidden, the form has no height, nothing is announced, and focus falls to `<body>` | measured |
+| H1  | A GET form sends no fields: `GET /search` instead of `GET /search?q=hello`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | measured                    |
+| H2  | The submitter's `name` and `value` are never sent. A `formaction` button in a POST form sends `GET /delete` with no body                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | measured                    |
+| H3  | A non-2xx response body is not rendered; the form gets `data-error` and the response is lost                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | measured                    |
+| H4  | After POST, 303, GET with `data-push`, the address bar shows the POST URL, not the page that was loaded                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | measured                    |
+| X1  | A form with `data-validate` and an html-star `data-target`: the invalid form is posted anyway, and the valid form is posted twice. No page in either repository combines them today                                                                                                                                                                                                                                                                                                                                                                                                      | measured                    |
+| X2  | The libraries share attribute names with different meanings: `data-trigger` (effects in VB, request trigger in html-star) and `data-swap` (the content-swap toggle in VB, the swap strategy in html-star). Those two collide only in narrow cases. The state attributes matter more: both libraries write `data-loading`, `data-error` and `data-success`. html-star sets `data-success` on a swap target for two seconds, and Vanilla Breeze's CSS hides every child of `form[data-success]` (`form-field/styles.css:558`), so a form that is a swap target would blank for two seconds | read                        |
+
 
 ## 4. The proposed model
 
@@ -154,11 +166,13 @@ The coordinator keeps the `submit` event as its entry point. The Navigation API 
 
 Three events are the extension points, one per boundary:
 
-| Event | When | Detail | Cancelling it |
-|---|---|---|---|
-| `vb:beforesubmit` (exists) | After validation | `{ form, submitter }` | Stops the submission |
-| `vb:request` (new) | The `Request` is built | `{ form, submitter, request }`; a handler may replace `request` | Stops the submission |
-| `vb:response` (new) | The submission has settled, with or without a response | `{ form, submitter, request, response, outcome, text, data }` | Means "I rendered this": the coordinator does no rendering |
+
+| Event                      | When                                                   | Detail                                                          | Cancelling it                                              |
+| -------------------------- | ------------------------------------------------------ | --------------------------------------------------------------- | ---------------------------------------------------------- |
+| `vb:beforesubmit` (exists) | After validation                                       | `{ form, submitter }`                                           | Stops the submission                                       |
+| `vb:request` (new)         | The `Request` is built                                 | `{ form, submitter, request }`; a handler may replace `request` | Stops the submission                                       |
+| `vb:response` (new)        | The submission has settled, with or without a response | `{ form, submitter, request, response, outcome, text, data }`   | Means "I rendered this": the coordinator does no rendering |
+
 
 `vb:request` is how an application adds a header that must not be in markup, such as a bearer token held in memory. `vb:response` is how html-star, or any other renderer, takes over the page update.
 
@@ -166,24 +180,28 @@ Two details of `vb:response` matter to anyone building on it. A response body ca
 
 ### 4.2 Who owns what
 
-| Concern | Owner |
-|---|---|
-| Field validation, messages, ARIA | `<form-field>` (unchanged) |
-| Gate, request, outcome, and rendering **into the form itself** | The coordinator in Vanilla Breeze |
-| Rendering anywhere else on the page, history, transitions | html-star, through `vb:response`; or the platform, through `<template for>` |
-| Links, navigation, non-form triggers | html-star (unchanged) |
-| Reading the request and answering it | The server helper (section 8) |
+
+| Concern                                                        | Owner                                                                       |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Field validation, messages, ARIA                               | `<form-field>` (unchanged)                                                  |
+| Gate, request, outcome, and rendering **into the form itself** | The coordinator in Vanilla Breeze                                           |
+| Rendering anywhere else on the page, history, transitions      | html-star, through `vb:response`; or the platform, through `<template for>` |
+| Links, navigation, non-form triggers                           | html-star (unchanged)                                                       |
+| Reading the request and answering it                           | The server helper (section 8)                                               |
+
 
 The rule for authors is one sentence: a form's submission belongs to Vanilla Breeze, and everything a response does outside that form belongs to html-star.
 
 With both libraries on a page, the form's own attributes decide who does what:
 
-| The form has | Validates | Sends | Renders |
-|---|---|---|---|
-| no coordinator attribute, and an html-star target | the browser | html-star | html-star |
-| `data-validate` only, and an html-star target | the coordinator | html-star, on the submit event the coordinator releases | html-star |
-| `data-submit="fetch"`, and an html-star target | the coordinator | the coordinator | html-star, from `vb:response` |
-| `data-submit="fetch"`, no html-star target | the coordinator | the coordinator | the coordinator, into the form |
+
+| The form has                                      | Validates       | Sends                                                   | Renders                        |
+| ------------------------------------------------- | --------------- | ------------------------------------------------------- | ------------------------------ |
+| no coordinator attribute, and an html-star target | the browser     | html-star                                               | html-star                      |
+| `data-validate` only, and an html-star target     | the coordinator | html-star, on the submit event the coordinator releases | html-star                      |
+| `data-submit="fetch"`, and an html-star target    | the coordinator | the coordinator                                         | html-star, from `vb:response`  |
+| `data-submit="fetch"`, no html-star target        | the coordinator | the coordinator                                         | the coordinator, into the form |
+
 
 html-star never has to detect the other library. Two event rules produce the whole table. Its submit handling moves to one delegated listener on the document, which runs after the form's own listeners and ignores an event that is already `defaultPrevented`; that alone fixes X1 and makes html-star coexist with any validation library. And it listens for `vb:response`: when one of its targets resolves for that form, it renders the response and cancels the event.
 
@@ -191,21 +209,25 @@ The request features in section 5 (real methods, JSON, promoted headers) belong 
 
 When the coordinator sends, html-star's rendering attributes on the form still apply: `data-target`, `data-swap`, `data-select`, `data-oob`, `data-push` and transitions. Its request attributes do not, because the form contract has an equivalent for each: `_method` for `data-method`, `data-header` fields for `data-headers`, the in-flight guard for `data-queue`, and `vb:beforesubmit` for `data-confirm`. html-star adds its own request header in a `vb:request` listener, so a server that varies its response on that header keeps working.
 
+**Until html-star changes.** The work is ordered Vanilla Breeze first (decision 1), so for a while the last row of the table is the only one the coordinator can deliver alone. Rows two and three depend on html-star's two event rules. Until those exist a form belongs to one library: a form that html-star submits carries neither `data-validate` nor `data-submit`, and the documentation says so. Vanilla Breeze could make the pair safe without html-star, because a submit listener registered in the capture phase on the form runs before html-star's and can stop it (measured). I do not recommend that. It hides the cancelled event from every other listener on the page, and the proper change in html-star is small.
+
 ### 4.3 The authoring vocabulary
 
 This follows the order of preference in the idea document: existing elements and attributes first, then `data-*` attributes. For submission, almost everything is expressed with attributes HTML already has: three attributes are new, and no element or component is. Sections 5.6 and 5.7 propose a few more attributes for validation and entry.
 
-| To say | Write | New? |
-|---|---|---|
-| Send with fetch and handle the response in the page | `data-submit="fetch"` on the form | exists |
-| Use PUT, PATCH or DELETE | a control or the clicked button named `_method` | convention |
-| Send JSON | `enctype="application/json"` (or `formenctype` on a button) | HTML attribute, new value |
-| Nest and repeat values | `name="customer[email]"`, `name="tags[]"` | convention |
-| Send a value as a number or boolean | the control's `type`; `data-value-type` where the type cannot say it | one new attribute |
-| Send a value as a request header | `data-header="Header-Name"` on the control | one new attribute |
-| Say what response is wanted | `data-response` on the form: `html`, `json` or `none` | one new attribute |
-| Let the response replace the form | give the form an `id` | exists |
-| Update other parts of the page | html-star `data-target`, or `<template for>` in the response | exists elsewhere |
+
+| To say                                              | Write                                                                | New?                      |
+| --------------------------------------------------- | -------------------------------------------------------------------- | ------------------------- |
+| Send with fetch and handle the response in the page | `data-submit="fetch"` on the form                                    | exists                    |
+| Use PUT, PATCH or DELETE                            | a control or the clicked button named `_method`                      | convention                |
+| Send JSON                                           | `enctype="application/json"` (or `formenctype` on a button)          | HTML attribute, new value |
+| Nest and repeat values                              | `name="customer[email]"`, `name="tags[]"`                            | convention                |
+| Send a value as a number or boolean                 | the control's `type`; `data-value-type` where the type cannot say it | one new attribute         |
+| Send a value as a request header                    | `data-header="Header-Name"` on the control                           | one new attribute         |
+| Say what response is wanted                         | `data-response` on the form: `html`, `json` or `none`                | one new attribute         |
+| Let the response replace the form                   | give the form an `id`                                                | exists                    |
+| Update other parts of the page                      | html-star `data-target`, or `<template for>` in the response         | exists elsewhere          |
+
 
 ### 4.4 The server contract in five rules
 
@@ -289,17 +311,19 @@ Names follow the note: `a[b]` is an object key, `a[0]` an array index, and a tra
 
 Values go beyond the note, which defines no type table:
 
-| Control | JSON value |
-|---|---|
-| Text-like inputs, `textarea`, `hidden`, date and time inputs | string; date and time inputs keep their ISO form |
-| `type="number"`, `type="range"` | number; `null` when empty |
-| A single checkbox with no `value` attribute | `true` or `false`; unchecked is sent as `false` |
-| A single checkbox with a `value` attribute | that value when checked; the key is left out when not, as in form data |
-| Two or more checkboxes sharing a name, or a name ending `[]` | array of the checked values, possibly empty |
-| Radio group | the checked value; `null` when none is checked |
-| `select` | string; `select[multiple]` is always an array |
-| Form-associated custom element | the string entries it set: one entry is a string, several are an array, none leaves the key out |
+
+| Control                                                                                 | JSON value                                                                                                      |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Text-like inputs, `textarea`, `hidden`, date and time inputs                            | string; date and time inputs keep their ISO form                                                                |
+| `type="number"`, `type="range"`                                                         | number; `null` when empty                                                                                       |
+| A single checkbox with no `value` attribute                                             | `true` or `false`; unchecked is sent as `false`                                                                 |
+| A single checkbox with a `value` attribute                                              | that value when checked; the key is left out when not, as in form data                                          |
+| Two or more checkboxes sharing a name, or a name ending `[]`                            | array of the checked values, possibly empty                                                                     |
+| Radio group                                                                             | the checked value; `null` when none is checked                                                                  |
+| `select`                                                                                | string; `select[multiple]` is always an array                                                                   |
+| Form-associated custom element                                                          | the string entries it set: one entry is a string, several are an array, none leaves the key out                 |
 | Any control with `data-value-type` (`string`, `number`, `integer`, `boolean` or `json`) | coerced as stated; this is for a text field with `inputmode="numeric"` that holds a number, or a custom element |
+
 
 Two rules keep the shape stable. An array is decided by the controls present in the form and never by how many values happen to be submitted, so a group with one box checked is still an array. And a form with a file selected is sent as multipart whatever `enctype` says, because JSON cannot carry a file sensibly; the server helper builds the same object from either encoding.
 
@@ -334,8 +358,9 @@ Rules:
 2. Promotion happens only for same-origin requests. A cross-origin request keeps the value in the body and gets no custom header.
 3. A name the browser forbids, or one that is not a valid header name, is an authoring error handled like an unknown `_method`: nothing is sent.
 4. Headers that must not appear in markup are added in a `vb:request` listener.
+5. A `data-header` control with no `name` is a header and nothing else. The browser leaves a control without a name out of a native submission (measured: the request was `GET /echo?q=hello`), so without script nothing is sent for it. That suits a header that describes the request and carries no data, such as the opt-in `X-Requested-With` in section 5.5. It is wrong for anything the server needs. `vb-check` accepts such a field today (measured).
 
-**Without JavaScript.** The value travels in the body. The server reads the header if present and the field otherwise. This is the only shape that satisfies ground rule 1: there is always a body field behind every header.
+**Without JavaScript.** The value travels in the body. The server reads the header if present and the field otherwise. This is the only shape that satisfies ground rule 1: there is a body field behind every header that carries data. The header-only control in rule 5 is the one exception, and it is deliberate.
 
 **What this covers.** A CSRF token for a framework that expects a header for JSON requests (Django, for example); `If-Match` for optimistic concurrency on an edit form, answered with 412 when someone else saved first; `Idempotency-Key` from a server-rendered value, so a repeated submission can be recognised with or without script.
 
@@ -378,26 +403,49 @@ A server-rendered error uses the same markup the client produces: `data-invalid`
 
 **Request side.** Fetch mode sends an explicit `Accept` in place of today's `*/*`:
 
-| `data-response` | `Accept` | Use |
-|---|---|---|
-| `html` (default) | `text/html, application/problem+json;q=0.9, application/json;q=0.8` | A server that renders pages |
-| `json` | `application/json, application/problem+json` | A JSON API; the data is on `vb:response` |
-| `none` | as `json`, plus `Prefer: return=minimal` | Fire and acknowledge; expects 204 |
 
-No library-specific header is added. A server that wants to return a smaller body for an in-page request can already tell: `Sec-Fetch-Dest` is `empty` for fetch and `document` for a navigation. If it varies the body on that, it sends `Vary: Sec-Fetch-Dest`. Since the form finds itself by `id` in a full page, a server need not vary anything at all.
+| `data-response`  | `Accept`                                                            | Use                                      |
+| ---------------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| `html` (default) | `text/html, application/problem+json;q=0.9, application/json;q=0.8` | A server that renders pages              |
+| `json`           | `application/json, application/problem+json`                        | A JSON API; the data is on `vb:response` |
+| `none`           | as `json`, plus `Prefer: return=minimal`                            | Fire and acknowledge; expects 204        |
+
+
+No library-specific header is added by default (decision 3). A server that wants to return a smaller body for an in-page request can already tell: `Sec-Fetch-Dest` is `empty` for fetch and `document` for a navigation. If it varies the body on that, it sends `Vary: Sec-Fetch-Dest`. Since the form finds itself by `id` in a full page, a server need not vary anything at all.
+
+A back end that already tests for `X-Requested-With: XMLHttpRequest`, as Rails, Laravel, Symfony and Express do, opts in. No new attribute is needed. One form does it with a header-only field (section 5.3, rule 5):
+
+```html
+<input type="hidden" data-header="X-Requested-With" value="XMLHttpRequest">
+```
+
+A whole site does it with one listener:
+
+```js
+document.addEventListener('vb:request', (event) => {
+  const { request } = event.detail;
+  if (new URL(request.url).origin === location.origin) {
+    request.headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
+});
+```
+
+Either way the header is sent only when script sends the request, so it never claims a script request that did not happen. It stays on the page's own origin, where it costs nothing; on a cross-origin request a custom header would trigger a CORS preflight.
 
 **Response side.** The outcome is read from the status and the content type. The rows are tried in order.
 
-| Response | Outcome | Default action |
-|---|---|---|
-| The request failed or timed out | `failure` | Form-level message; the entered data is kept |
-| Fetch followed a redirect (`response.redirected`); or, with `data-response="html"`, a 2xx carries `Location` | `redirect` | Navigate to that URL. Fixes V5 |
-| HTML that contains the form, at any status; or any other 2xx HTML | `content` | Replace the form (section 5.4). Fixes V4 |
-| Any other 2xx: 204, 205, JSON, or another type | `success` | Show and focus `[data-form-success]`. 205 Reset Content also resets the form, which is what the status means. JSON is in `detail.data` |
-| 400, 409, 412, 422, 428 with JSON | `invalid` | Each message goes to its field and to the summary. A message with no matching field, and the top-level `detail` or `title`, goes to the form-level error region. Fixes V3 |
-| 401, 403 | `denied` | Form-level message |
-| 429, or 503 with `Retry-After` | `busy` | Form-level message; the submit control is re-enabled after the stated delay, or at once when none is given |
-| Anything else, including 413 and 5xx | `failure` | Form-level message, naming the size limit for a 413 when the server gives one; the entered data is kept |
+
+| Response                                                                                                     | Outcome    | Default action                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The request failed or timed out                                                                              | `failure`  | Form-level message; the entered data is kept                                                                                                                              |
+| Fetch followed a redirect (`response.redirected`); or, with `data-response="html"`, a 2xx carries `Location` | `redirect` | Navigate to that URL. Fixes V5                                                                                                                                            |
+| HTML that contains the form, at any status; or any other 2xx HTML                                            | `content`  | Replace the form (section 5.4). Fixes V4                                                                                                                                  |
+| Any other 2xx: 204, 205, JSON, or another type                                                               | `success`  | Show and focus `[data-form-success]`. When no success element is authored, a status message is generated, as for errors (V13). A 205 Reset Content also clears the form: a server sends it only after it has stored the data, to make the form ready for another entry. JSON is in `detail.data`                                    |
+| 400, 409, 412, 422, 428 with JSON                                                                            | `invalid`  | Each message goes to its field and to the summary. A message with no matching field, and the top-level `detail` or `title`, goes to the form-level error region. Fixes V3 |
+| 401, 403                                                                                                     | `denied`   | Form-level message                                                                                                                                                        |
+| 429, or 503 with `Retry-After`                                                                               | `busy`     | Form-level message; the submit control is re-enabled after the stated delay, or at once when none is given                                                                |
+| Anything else, including 413 and 5xx                                                                         | `failure`  | Form-level message, naming the size limit for a 413 when the server gives one; the entered data is kept                                                                   |
+
 
 A proxy's HTML error page, or a login page returned with 401, does not contain the form and is not a 2xx, so it is never rendered over the user's data: it falls through to the `denied`, `busy` or `failure` row.
 
@@ -418,20 +466,16 @@ The documentation should recommend the first shape, since it is a standard and c
 
 **State on the form.** `data-submitting`, `data-success`, and `data-error` holding the outcome's name: `invalid`, `denied`, `busy` or `failure`. Today the attribute is empty for field errors and `network` for everything else, so two values are renamed.
 
-**Limits.** No timeout exists today. A reasonable default is 30 seconds for a request without files and none for one with files, set with `data-timeout` in milliseconds, the unit `data-loading-timeout` already uses. A response meant as a download should stay on `data-submit="native"`.
+**Limits.** No time limit exists today (read). A reasonable default is 30 seconds for a request without files and none for one with files, set with `data-timeout` in milliseconds, the unit `data-loading-timeout` already uses; `0` means no limit. When the limit passes, the request is abandoned and the outcome is `failure`. Nothing the user entered is cleared or reset (ground rule 7): the fields, the selected files and the saved draft stay as they were, and the submit control works again. The message has to be honest about what is known. The client cannot tell whether the server acted on a request it stopped waiting for, so the message says that no answer arrived, not that nothing was sent. A server that must not act twice reads an `Idempotency-Key` (section 5.3). A response meant as a download should stay on `data-submit="native"`.
 
 ### 5.6 Validation and masking
 
 The client side needs additions in five places. None of them changes `<form-field>`'s timing model.
 
 1. **The server round trip** is section 5.5. It is the largest gap: today a server-side failure reaches the user only if it is JSON, keyed by name, and for a control inside `<form-field>`.
-
 2. **Canonical values.** A `formdata` listener can change what is submitted, natively as well as through fetch (measured). So a field can show `(555) 123-4567` and submit `5551234567`. `data-normalize` on a control lists the steps: `trim`, `collapse` (runs of white space), `digits` (keep digits only), `upper`, `lower`, `nfc`, `ascii-digits` (full-width and Arabic-Indic digits to ASCII). They apply to the submitted value; the visible value changes only when the user leaves the field. Without script the user's text is sent as typed, and the server normalises it, as it must anyway.
-
 3. **Masks.** `data-mask` today rewrites what does not fit (V7). The W3C's forms tutorial says validation should be as accommodating as possible of different ways of writing the same value, and its cognitive accessibility guidance has a pattern named "Accept different input formats" (reported). `data-accept` already works that way here. The direction is to accept input liberally, format when the user leaves the field, and never change a character silently. Concretely: a value that does not fit the mask is left as typed and marked invalid, never truncated or shifted; the presets are named for what they are (`phone-us`, `zip-us`, `ssn-us`); the card preset groups 15-, 16- and 19-digit numbers; the `A` token matches letters in any script; and the submitted value is the unformatted one, through the `formdata` hook. The masked field stays a plain text input without script.
-
 4. **Messages in the page's language.** When no `data-message-*` is authored, the field falls back to the browser's `validationMessage`, which is in the language of the browser's interface, not of the page. Today there are three lookups. Per-constraint messages are read from the control, or from the field for a custom element, and nowhere else, and they fill no placeholders (`form-field/logic.js:309-331`, `form-coordinator.js:129-141`). The coordinator's own strings are read from the element and then the form (`form-coordinator.js:64-67`). One shared lookup that continues up the ancestors to `<html>` and fills `{label}`, `{min}`, `{max}` and `{length}` would let a site state its messages once, in its own language, in place of repeating them on every field.
-
 5. **Checks the browser cannot do.** Two were already listed as open in `admin/plans/form-validation-pe.md`: a remote check (`data-validate-url`, debounced, aborted on new input, advisory only since the server checks again on submit) using the existing `data-state="validating"` style hook; and ordering between two fields (`data-min-field`, `data-max-field`) for date and number ranges. For anything application-specific, a registry of named validators is enough; it does not need its own attribute language.
 
 Consistency work that belongs here: the ten form-associated components should agree on the empty value, on `formStateRestoreCallback` and on validity, and `combo-box` should submit the same vocabulary with and without script (V11).
@@ -442,15 +486,17 @@ Most of what makes a form easy on a phone is plain HTML, and the documentation a
 
 **Lint rules for `vb-check`.** This is the cheapest, widest-reaching work in the document, because the same rules guide people and agents.
 
-| Rule | Reports |
-|---|---|
-| `vb/input-purpose` | A field that collects personal data (by `type`, `name` or label: email, telephone, name, address, postal code, card, password, one-time code) with no `autocomplete` token. This is WCAG 1.3.5 |
-| `vb/password-autocomplete` | `type="password"` without `current-password` or `new-password` |
-| `vb/input-number-misuse` | `type="number"` on an identifier (postal code, telephone, card number, code); suggests `inputmode="numeric"` with a `pattern` |
-| `vb/form-file-enctype` | A file input in a form without `enctype="multipart/form-data"` |
-| `vb/form-method` | `method` other than `get`, `post` or `dialog` (section 5.1) |
-| `vb/form-fetch-id` | `data-submit="fetch"` on a form with no `id`, which cannot re-render |
-| `vb/form-name-path` | A malformed or clashing bracket name |
+
+| Rule                       | Reports                                                                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vb/input-purpose`         | A field that collects personal data (by `type`, `name` or label: email, telephone, name, address, postal code, card, password, one-time code) with no `autocomplete` token. This is WCAG 1.3.5 |
+| `vb/password-autocomplete` | `type="password"` without `current-password` or `new-password`                                                                                                                                 |
+| `vb/input-number-misuse`   | `type="number"` on an identifier (postal code, telephone, card number, code); suggests `inputmode="numeric"` with a `pattern`                                                                  |
+| `vb/form-file-enctype`     | A file input in a form without `enctype="multipart/form-data"`                                                                                                                                 |
+| `vb/form-method`           | `method` other than `get`, `post` or `dialog` (section 5.1)                                                                                                                                    |
+| `vb/form-fetch-id`         | `data-submit="fetch"` on a form with no `id`, which cannot re-render                                                                                                                           |
+| `vb/form-name-path`        | A malformed or clashing bracket name                                                                                                                                                           |
+
 
 Two adjustments to existing rules: `vb/known-data-attribute` should cover native form elements, so `data-submit="anything"` stops passing; and labels should be checked in fragments, which the document-only preset skips today.
 
@@ -472,9 +518,7 @@ Passkeys and payment sheets are best served by a pattern page each. They need no
 The idea document's position is the right one: the server owns the schema, and the client helps on the way out and checks on the way in, knowing it can be overridden. That argues against shipping a schema validator to the browser and for three smaller things.
 
 1. **HTML already is a schema; derive it.** A form's names, types and constraints map onto JSON Schema almost one to one: `required`, `type="email"` to `format`, `min`/`max`/`step`, `minlength`/`maxlength`, `pattern`, options to `enum`, `multiple` to an array, a lone checkbox to boolean. `vb-check --emit-schema form.html` writes that schema. It costs nothing at runtime and gives the server, the tests and an agent the same statement of what the form sends. The mapping has edges to document: HTML counts `maxlength` in UTF-16 code units and JSON Schema in code points, an HTML `pattern` is anchored and a JSON Schema one is not, and `datetime-local` has no offset.
-
 2. **Check a form against the server's schema.** `vb-check --schema order.schema.json order.html` reports a property with no control, a control with no property, and a constraint that disagrees. This is the same drift check the repository already runs between `api.json` manifests and components, pointed at forms. It is how "the server sets the schema" becomes enforceable without the browser downloading anything.
-
 3. **Let the application bring a validator.** Standard Schema defines one interface (`schema['~standard'].validate(value)`), and its companion Standard JSON Schema converts to JSON Schema. The coordinator can accept such an object for a form and call it on the outgoing value, and on an incoming JSON response before `vb:response` reports success. Issues map to fields by path. Vanilla Breeze ships no validator and the application uses the one it already has.
 
 Types for serialisation come, in order of authority, from the schema when one is supplied, then `data-value-type`, then the control type. The vocabulary is the one in section 5.2: `string`, `number`, `integer`, `boolean` and `json`, with dates kept as ISO strings. `VBRecord.dataSchema` has `string`, `number` and `boolean` today and should gain `integer`, so a form that edits a record and the component that displays it describe it the same way.
@@ -492,7 +536,7 @@ These are acceptance criteria for the work in section 5.
 - A form-level error is visible text in a region with `role="alert"`, and says what to do next. No outcome ends silently (V3).
 - An error names its field and, where the server can say, the fix (WCAG 3.3.1, 3.3.3).
 - Nothing blocks paste, autofill or a password manager (WCAG 3.3.8). Masks and character filters are tested with all three.
-- Entered data survives every failure, including a timeout and a re-render (WCAG 3.3.7), and selected files survive a re-render.
+- Entered data survives every failure, including a timeout and a re-render (WCAG 3.3.7), and selected files survive a re-render. A saved draft survives them too (ground rule 7, V12).
 - A destructive or irreversible submission can be confirmed or undone (WCAG 3.3.4).
 - Formatting changes happen when the user leaves a field, not on each keystroke, and never during composition with an input method editor.
 
@@ -509,8 +553,10 @@ These are acceptance criteria for the work in section 5.
 
 ## 7. Security notes
 
-- **`/go/email` should be looked at now, independently of this design.** It accepts a request from any origin and sends to the `to` address in the request (`functions/_lib/go/email.js:53-58`, `shared.js:5-9`); the client utility takes that address from a `data-vb-email-to` attribute or from the form data (`src/utils/email-form-init.js:90`). If `RESEND_API_KEY` is set in the deployed Pages project, anyone can use the endpoint to send email to any address with text of their choosing: an unknown template name is not refused, and its data is placed in the message. I did not check the deployed configuration. How to close it is decision 9 in section 10, because `to` in the request body is part of the published `/go/email` contract and two of its templates are addressed to visitors.
+- **`/go/email` is decided (decision 9) and is the first step.** It accepts a request from any origin and sends to the `to` address in the request (`functions/_lib/go/email.js:53-58`, `shared.js:5-9`); the client utility takes that address from a `data-vb-email-to` attribute or from the form data (`src/utils/email-form-init.js:90`). With a mail key configured, anyone can use the endpoint to send email to any address with text of their choosing: an unknown template name is not refused, and its data is placed in the message. The live site is not sending mail today. Its production Pages project has no secrets set (measured with `wrangler pages secret list`), `wrangler.toml` says the mail key lives there, and without the key the function records the request in KV and answers 202. What is exposed now is therefore the published contract and the three reference implementations, which give an open relay to anyone who deploys them with a key, and an unauthenticated write to KV on the live site. The fix is decision 9: mail is sent only by server code, and no public endpoint takes a recipient.
 - **Cross-site requests.** The helper's `Sec-Fetch-Site` check goes on every unsafe endpoint. `Access-Control-Allow-Origin: *` comes off endpoints that change state.
+- **First party by default** (ground rule 8, from decision 7). Today that means five things. Fetch mode sends cookies only to the page's own origin, which is `fetch()`'s default and stays. A field is promoted to a header only for the page's own origin. Response HTML is rendered only from the page's own origin. `VBService` calls `/go` on the page's own origin unless it is configured otherwise. And the helper refuses an unsafe request from another site unless its origin is on a configured list, which is empty by default.
+- **Third-party use is left for a later design, deliberately.** It has two directions: a form here that posts to a service elsewhere (a form back end for a static site, or `/go` hosted on another origin, which the service contracts page already allows), and another site that posts to an endpoint here. That design has to say how an origin is allowed on both sides, whether credentials ever cross, what a form shows when the other side's answer cannot be read, and whether HTML from another origin is ever rendered, which would need the sanitiser. Until then a cross-origin `action` in fetch mode gets the reduced behaviour already described: no cookies, no promoted headers, no rendered HTML, and an outcome read from the status and from JSON.
 - **Markup is not a trust boundary.** Recipients, prices, roles and identifiers in hidden fields are suggestions. The contract's fifth rule says so, and the patterns should show the server deciding.
 - **Injected markup.** The sanitiser strips the new attributes (section 5.3). `formaction` on an injected button is already handled.
 - **Custom headers stay same-origin**, so a token is never promoted to a header on a cross-origin post.
@@ -518,18 +564,20 @@ These are acceptance criteria for the work in section 5.
 
 ## 8. Where the work lands
 
-| Piece | Where | Notes |
-|---|---|---|
-| The contract (request rules, name paths, value types, outcomes, error format, server-rendered error markup, the five server rules) | `admin/specs/form-submission-v1.md` | A versioned specification like the others in that directory, written so a test suite can be derived from it |
-| Request builder and outcome reader | `src/lib/form-request.js`, used by the coordinator | Pure functions with no dependency on the rest of the library, and their own export, so html-star or a separate package can take the file later without a rewrite |
-| Gate, rendering, events, states | `src/lib/form-coordinator.js` | The coordinator loads in every bundle and the built bundles inline dynamic imports (`lazy-guards.js:27-33`), so this adds to core. The budget is raised in the usual way until the code-split work (`v6qb`) can move it |
-| Email and newsletter forms | `src/utils/` | Keep their endpoints and payloads, and reuse the gate, the serialiser, the in-flight guard and the status regions. The newsletter preferences mode, which sends two computed requests, stays custom |
-| Conformance tests | `tests/` here for script off and fetch mode; html-star's suite for the combined case | html-star already has Vanilla Breeze as a development dependency. This repository does not depend on html-star and should not start to |
-| Lint rules, `--emit-schema`, `--schema` | `src/htmlvalidate/`, `bin/vb-check.js` | `enctype="application/json"` already passes; `method` values other than `get`, `post` and `dialog` are rejected by the generic rule today and should be reported by `vb/form-method` with the fix |
-| Documentation | attribute pages for `data-validate` and `data-submit`; a "Forms and servers" page; the patterns; `src/llms/preamble.md` and the skill | The request a form will send is worth showing live in the docs; `http-component` already renders requests and responses |
-| Server helper | `functions/_lib/` first, mirrored in `admin/reference-implementations/` | `readForm(request)`, `guard(request)`, `invalid(request, errors, render)`, `seeOther(url)`. Published only when a second consumer (html-star-server, Vanilla Press) needs it |
-| A back end for tests | `scripts/test-server.mjs` | It ignores the method and serves files today, so no test can exercise a redirect or an error round trip. Whether the documentation site also gets live demo endpoints is decision 10 |
-| html-star | its own repository | Delegated submit listener that respects `defaultPrevented`; H1 to H4; render from `vb:response`; the `<template for>` prototype; a name for its transient target state that Vanilla Breeze does not style (X2); one request discriminator in place of `X-Requested-With: htmlstar` in the library and `X-Star-Request` in html-star-server |
+
+| Piece                                                                                                                              | Where                                                                                                                                 | Notes                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The contract (request rules, name paths, value types, outcomes, error format, server-rendered error markup, the five server rules) | `admin/specs/form-submission-v1.md`                                                                                                   | A versioned specification like the others in that directory, written so a test suite can be derived from it                                                                                                                                                                                                                                |
+| Request builder and outcome reader                                                                                                 | `src/lib/form-request.js`, used by the coordinator                                                                                    | Pure functions with no dependency on the rest of the library, and their own export, so html-star or a separate package can take the file later without a rewrite                                                                                                                                                                           |
+| Gate, rendering, events, states                                                                                                    | `src/lib/form-coordinator.js`                                                                                                         | The coordinator loads in every bundle and the built bundles inline dynamic imports (`lazy-guards.js:27-33`), so this adds to core. The budget is raised in the usual way until the code-split work (`v6qb`) can move it                                                                                                                    |
+| Email and newsletter forms                                                                                                         | `src/utils/`                                                                                                                          | Keep their endpoints and payloads, and reuse the gate, the serialiser, the in-flight guard and the status regions. The newsletter preferences mode, which sends two computed requests, stays custom                                                                                                                                        |
+| Conformance tests                                                                                                                  | `tests/` here for script off and fetch mode; html-star's suite for the combined case, in its own later step                                                  | html-star already has Vanilla Breeze as a development dependency. This repository does not depend on html-star and should not start to                                                                                                                                                                                                     |
+| Lint rules, `--emit-schema`, `--schema`                                                                                            | `src/htmlvalidate/`, `bin/vb-check.js`                                                                                                | `enctype="application/json"` already passes; `method` values other than `get`, `post` and `dialog` are rejected by the generic rule today and should be reported by `vb/form-method` with the fix                                                                                                                                          |
+| Documentation                                                                                                                      | attribute pages for `data-validate` and `data-submit`; a "Forms and servers" page; the patterns; `src/llms/preamble.md` and the skill | The request a form will send is worth showing live in the docs; `http-component` already renders requests and responses                                                                                                                                                                                                                    |
+| Server helper                                                                                                                      | `functions/_lib/` first, mirrored in `admin/reference-implementations/`                                                               | `readForm(request)`, `guard(request)`, `invalid(request, errors, render)`, `seeOther(url)`. Published only when a second consumer (html-star-server, Vanilla Press) needs it                                                                                                                                                               |
+| A back end for tests                                                                                                               | `scripts/test-server.mjs`                                                                                                             | It ignores the method and serves files today, so no test can exercise a redirect or an error round trip. The documentation site also gets live demo endpoints (decision 10)                                                                                                                                                       |
+| html-star                                                                                                                          | its own repository                                                                                                                    | The last step (`64nyu`, decision 1). Delegated submit listener that respects `defaultPrevented`; H1 to H4; render from `vb:response`; the `<template for>` prototype; a name for its transient target state that Vanilla Breeze does not style (X2); one request discriminator in place of `X-Requested-With: htmlstar` in the library and `X-Star-Request` in html-star-server |
+
 
 Not proposed, deliberately:
 
@@ -542,28 +590,81 @@ Not proposed, deliberately:
 
 ## 9. Suggested order
 
-Each step is usable on its own. Step 1 can start now. Step 2 rests on decisions 1 to 5 and 7; I would plan it on the recommendations. The later steps need the remaining decisions or a prototype.
+Each step is usable on its own. The order follows the decisions: the security fix, then everything in Vanilla Breeze, then html-star.
 
-1. **Fix what is broken.** In the coordinator: the in-flight guard (V1), an error in place of a silent change (V2), a visible message for every server error (V3), navigating after a redirect (V5), and `data-submit` on its own (V6). In the email and newsletter utilities: yielding to validation (V8). In the mask: stop changing digits (V7), leaving the wider rework to step 4. In html-star: H1 to H4, the delegated listener that fixes X1, and the state attribute in X2. There is no new surface in any of this. The `/go/email` exposure should be closed as soon as decision 9 is made and should not wait for the rest. Verified by tests against a test server that can answer with a redirect, a 422 and a slow response.
-2. **The contract and the request code.** The specification, `form-request.js`, methods, JSON, headers, outcomes, the form re-render (which fixes V4 and needs V10), the three events, the server helper, and the first-party endpoints accepting form posts. The JSON rules depend on the form-associated components agreeing on their empty value (V11), so that comes first within this step. Verified by one conformance suite that runs each case with script off and in fetch mode, plus the combined cases in html-star's suite.
-3. **Discoverability and lint.** Attribute pages, patterns, agent documents, and the `vb-check` rules in section 5.7. This can run alongside step 2.
-4. **Entry quality.** Canonical values, the mask rework, messages by page language, and the small runtime additions.
-5. **Schema tooling**, and then the items that need a prototype first: `<template for>` in html-star, the remote check, a runtime validator hook.
+1. **Close `/go/email`** (decision 9). Mail is sent only by server code and no public endpoint takes a recipient. The contract page, the client utility and the three reference implementations change with it.
+2. **Fix what is broken in Vanilla Breeze.** In the coordinator: the in-flight guard (V1), an error in place of a silent change (V2), a visible message for every server error (V3), navigating after a redirect (V5), `data-submit` on its own (V6), and a success that says so (V13). In the email and newsletter utilities: yielding to validation (V8). In autosave: keeping the draft until the submission has worked (V12). In the mask: stop changing digits (V7), leaving the wider rework to step 5. In the stylesheet: hide a form's other children on success only when it has a success element, which also removes Vanilla Breeze's half of X2. There is no new surface in any of this. Verified by tests against a test server that can answer with a redirect, a 422, a 500 and no answer at all.
+3. **The contract and the request code.** The specification, `form-request.js`, methods, JSON, headers, outcomes, the form re-render (which fixes V4 and needs V10), the three events, the server helper, and the first-party endpoints accepting form posts. The JSON rules depend on the form-associated components agreeing on their empty value (V11), so that comes first within this step. Verified by one conformance suite that runs each case with script off and in fetch mode.
+4. **Discoverability and lint.** Attribute pages, patterns, agent documents, the `vb-check` rules in section 5.7, and the demo endpoints (decision 10), which are built on the server helper from step 3. The documentation states the interim rule from section 4.2: one library per form. This can run alongside step 3.
+5. **Entry quality.** Canonical values, the mask rework, messages by page language, and the small runtime additions.
+6. **Schema tooling**, and then the two items in Vanilla Breeze that need a prototype first: the remote check and a runtime validator hook.
+7. **html-star** (`64nyu`). H1 to H4, the delegated listener that fixes X1, rendering from `vb:response`, its state name (X2), one request header name, and the `<template for>` prototype. The combined cases then join html-star's test suite, and Vanilla Breeze can decide whether to read patches from responses. H1 to H4 are plain defects with no dependency on anything here, so they can be fixed earlier whenever html-star is next worked on.
 
-## 10. Decisions needed
+## 10. Decisions
 
-Each has my recommendation first.
+Thomas answered all ten on 2 December 2026. Each item keeps my recommendation, his note as he wrote it, and the outcome.
 
-1. **Which library builds and sends the request.** Recommended: Vanilla Breeze's coordinator, with the request code as a dependency-free module, and html-star deferring to it for forms. The alternatives are to make html-star the only sender and leave the coordinator as a validation gate, or to create a third package now. The first leaves Vanilla Breeze's own forms unable to use a method or JSON without html-star. The second is where this may end up, but is premature before the contract has been used.
-2. **How a method is declared.** Recommended: the `_method` field, with `method="put"` accepted under script and reported by `vb-check`, and `data-method` kept in html-star for elements that are not forms. The alternative is `data-method` on forms too. It is more visible in markup, but without script it sends a plain POST that tells the server nothing about the intent.
-3. **A request header that identifies the library.** Recommended: none in Vanilla Breeze, relying on `Accept` and `Sec-Fetch-Dest`. The alternative is to send `X-Requested-With: XMLHttpRequest`, which Rails, Laravel, Symfony and Express recognise without configuration. Either way html-star and html-star-server should settle on one name.
-4. **The error format.** Recommended: document RFC 9457 with an `errors` array, keep reading the current map, and retire the third shape in the validation skill.
-5. **Fetch mode's default encoding.** Recommended: match the browser (urlencoded) and add the lint rule for file inputs. This changes current behaviour.
-6. **Masks.** Recommended: the forgiving behaviour in section 5.6, with presets renamed for their region and the unformatted value submitted. This is a breaking change to `data-mask`, acceptable before release.
-7. **First-party endpoints.** Recommended: make them follow the contract as part of step 2, so the library's own contact and newsletter forms work without script and serve as the reference.
-8. **Timing of `<template for>`.** Recommended: prototype in html-star, as its notes plan, before Vanilla Breeze reads patches from responses.
-9. **`/go/email`.** Recommended: a public endpoint never takes a recipient. A contact endpoint sends to an address held in the server's configuration. Mail addressed to a visitor (a newsletter welcome, a page-watch alert) is sent only by server code that has the address from its own records, never because a browser asked. `/go/email` itself stays as the internal sender, callable only with a server secret. This changes the contract published at `/docs/extensibility/service-contracts/` and the three reference implementations, and the origin check needs a configured list for back ends on another origin, which that page describes. The alternative keeps the contract and adds a per-template list of allowed recipients; it is a smaller change and leaves the endpoint open to any caller for the contact template.
-10. **Live demo endpoints.** Recommended: a few demo-only Pages Functions that validate and echo, with no storage and no email, so the documentation can show a real error round trip with and without script. The alternative is to keep demos mocked in the page, as the one fetch-mode demo is today (it replaces `window.fetch`), which cannot show the case without script at all.
+1. **Which library builds and sends the request.** Recommended: Vanilla Breeze's coordinator, with the request code as a dependency-free module, and html-star deferring to it for forms. The alternatives are to make html-star the only sender and leave the coordinator as a validation gate, or to create a third package now. The first leaves Vanilla Breeze's own forms unable to use a method or JSON without html-star. The second is where this may end up, but is premature before the contract has been used.  
+  
+Thomas: Let's do Vanilla Breeze first, html-star later
+
+**Outcome.** Vanilla Breeze's coordinator builds and sends the request, with the request code as a dependency-free module. Everything in html-star, its own defects included, moves to the last step (section 9, `64nyu`). Until then a form belongs to one library (section 4.2).  
+
+2. **How a method is declared.** Recommended: the `_method` field, with `method="put"` accepted under script and reported by `vb-check`, and `data-method` kept in html-star for elements that are not forms. The alternative is `data-method` on forms too. It is more visible in markup, but without script it sends a plain POST that tells the server nothing about the intent.  
+  
+Thomas: Field as the data-\* attribute would need JS to send and would eliminate the progressive enhancement
+
+**Outcome.** The `_method` field, for that reason. `method="put"` written on the form still works when script runs, and `vb-check` reports it.  
+
+3. **A request header that identifies the library.** Recommended: none in Vanilla Breeze, relying on `Accept` and `Sec-Fetch-Dest`. The alternative is to send `X-Requested-With: XMLHttpRequest`, which Rails, Laravel, Symfony and Express recognise without configuration. Either way html-star and html-star-server should settle on one name.  
+  
+Thomas: X-Requested-With: XMLHttpRequest makes it backend neutral which is important to us, but less tends to be more so I prefer the no extension header.  We should make the header opt in then?
+
+**Outcome.** No header by default, and yes, opt-in. It needs no new attribute: one form opts in with a header-only field, and a whole site with one `vb:request` listener (sections 5.3 and 5.5). On neutrality, `Sec-Fetch-Dest: empty` is as neutral as a header can be: the browser sets it, every server can read it and script cannot forge it. What `X-Requested-With` adds is that Rails, Laravel, Symfony and Express already have a test for it.  
+  
+
+4. **The error format.** Recommended: document RFC 9457 with an `errors` array, keep reading the current map, and retire the third shape in the validation skill.  
+  
+Thomas: yes use RFC 9457
+
+**Outcome.** RFC 9457 problem JSON with an `errors` array is the documented format, and what the first-party form endpoints return. The reader also accepts the name-to-message map, because Laravel and ASP.NET send it by default. The third shape leaves the validation skill. One point for the plan: the other `/go` services still use their own error envelope, and moving them to RFC 9457 as well would leave the project with one error format.  
+
+5. **Fetch mode's default encoding.** Recommended: match the browser (urlencoded) and add the lint rule for file inputs. This changes current behaviour.  
+  
+Thomas: Yes always use default rendering of browser for progressive enhancement
+
+**Outcome.** Fetch mode sends what the browser would: urlencoded unless `enctype` says otherwise, and GET when `method` is missing. The `vb/form-file-enctype` rule catches the mistake the old default was hiding.  
+
+6. **Masks.** Recommended: the forgiving behaviour in section 5.6, with presets renamed for their region and the unformatted value submitted. This is a breaking change to `data-mask`, acceptable before release.  
+  
+Thomas: Ok agree
+
+**Outcome.** As recommended.  
+
+7. **First-party endpoints.** Recommended: make them follow the contract as part of step 3, so the library's own contact and newsletter forms work without script and serve as the reference.
+
+Thomas: Yes and generally we want to address awareness of 3rd party use in the future, we should be first party by default
+
+**Outcome.** The first-party endpoints follow the contract in step 3. The second half of this note is now ground rule 8, and section 7 says what first party by default means today and what a later third-party design has to answer.  
+
+8. **Timing of `<template for>`.** Recommended: prototype in html-star, as its notes plan, before Vanilla Breeze reads patches from responses.  
+  
+Thomas: agree
+
+**Outcome.** As recommended. It belongs to the html-star step.
+
+9. **`/go/email`.** Recommended: a public endpoint never takes a recipient. A contact endpoint sends to an address held in the server's configuration. Mail addressed to a visitor (a newsletter welcome, a page-watch alert) is sent only by server code that has the address from its own records, never because a browser asked. `/go/email` itself stays as the internal sender, callable only with a server secret. This changes the contract published at `/docs/extensibility/service-contracts/` and the three reference implementations, and the origin check needs a configured list for back ends on another origin, which that page describes. The alternative keeps the contract and adds a per-template list of allowed recipients; it is a smaller change and leaves the endpoint open to any caller for the contact template.  
+  
+Thomas: esp for mail relays it must be server-side we never send such things
+
+**Outcome.** Mail is sent only by server code. No public endpoint takes a recipient, the client utility loses `data-vb-email-to` and its `to` field, and `/go/email` becomes an internal sender behind a server secret. This is step 1. The live site is not sending mail today (section 7), so what this closes is the published contract, the reference implementations and the open write to KV.  
+
+10. **Live demo endpoints.** Recommended: a few demo-only Pages Functions that validate and echo, with no storage and no email, so the documentation can show a real error round trip with and without script. The alternative is to keep demos mocked in the page, as the one fetch-mode demo is today (it replaces `window.fetch`), which cannot show the case without script at all.  
+  
+Thomas: yes we need some canned demos
+
+**Outcome.** A few demo-only Pages Functions that validate and echo, with no storage and no mail, built on the server helper (step 4).  
+
 
 Calls I made that you may want to check:
 
@@ -573,7 +674,12 @@ Calls I made that you may want to check:
 - response HTML rendered only from the page's own origin, without the sanitiser, with scripts not run;
 - redirect handling: navigate by default, with a 2xx carrying `Location` from the server helper;
 - error keys matched to fields as paths, ignoring case and bracket or dot style;
-- a 30-second default timeout, in milliseconds, and 205 treated as "reset the form".
+- a 30-second limit on a request without files, set in milliseconds with `data-timeout`;
+- a `205 Reset Content` response clearing the form.  
+  
+Thomas: not sure we want to reset the form after a timeout because if so we would lose user work
+
+**Reply.** Agreed, and nothing is reset after a timeout. That line ran two separate calls together, and they are now two bullets. When the limit passes, the request is abandoned and a message is shown. The fields, the files and the saved draft stay as they were, and the user can send again (section 5.5, and now ground rule 7). A 205 is different: it is a success status that a server sends on purpose, after it has stored the data, to clear the form for another entry. Checking this turned up a real case of the loss this note describes: draft autosave deletes its draft on every submit, including one that fails (V12, measured).
 
 Left to whoever builds it: how a fragment is told from a full page; how `<form-field>` marks a server-supplied message; the internal shape of `form-request.js`; and the wording of default messages.
 
@@ -582,7 +688,7 @@ Left to whoever builds it: how a fragment is told from a full page; how `<form-f
 - If PUT, PATCH and DELETE ship in a browser, `method="put"` becomes the primary spelling and `_method` the fallback. The request rules in 5.1 were chosen to match the proposal, so only the lint rule changes.
 - If a second engine ships `<template for>`, reading patches moves from "prototype in html-star" to core behaviour, and form-named targets matter less.
 - If the code-split work lands first, the request code can load only for forms that use it, and the size question in section 8 goes away.
-- If the forms you care about mostly post to third-party endpoints you do not control, the server contract matters less and `data-response="json"` with the event path matters more.
+- If third-party use becomes a goal (ground rule 8 leaves it for later), the server contract matters less for those forms, and `data-response="json"` with the event path matters more.
 
 ## Appendix A: measurements
 
@@ -590,92 +696,114 @@ Headless Chromium 147.0.7727.15 (the Playwright build this repository pins), a l
 
 **Requests sent by a form**
 
-| Case | Result |
-|---|---|
-| Native `<form method="put">` | `GET /submit?title=T` |
-| VB fetch mode, `method="put"` | `POST`, multipart |
-| VB fetch mode, `enctype="application/json"` | `POST`, urlencoded, body `title=T&qty=3`; the unchecked checkbox is absent |
-| VB fetch mode, Enter pressed twice | two `POST` requests |
-| VB fetch mode, server answers 303 | `POST`, then `GET /done`; the page stays, `data-success` is set |
-| VB fetch mode, 422 with an HTML body | `data-error="network"`, text "Something went wrong. Please try again." |
+
+| Case                                                         | Result                                                                                |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Native `<form method="put">`                                 | `GET /submit?title=T`                                                                 |
+| VB fetch mode, `method="put"`                                | `POST`, multipart                                                                     |
+| VB fetch mode, `enctype="application/json"`                  | `POST`, urlencoded, body `title=T&qty=3`; the unchecked checkbox is absent            |
+| VB fetch mode, Enter pressed twice                           | two `POST` requests                                                                   |
+| VB fetch mode, server answers 303                            | `POST`, then `GET /done`; the page stays, `data-success` is set                       |
+| VB fetch mode, 422 with an HTML body                         | `data-error="network"`, text "Something went wrong. Please try again."                |
 | VB fetch mode, 422 with `{ errors: { email, code, _form } }` | `email` (inside `<form-field>`) shown; `code` (bare input) and `_form` appear nowhere |
-| html-star, GET form with `q=hello` | `GET /search`, no query string |
-| html-star, POST form, button `name="intent" value="save"` | body holds `title` only |
-| html-star, POST form, button with `formaction="/delete"` | `GET /delete`, no body |
-| html-star, 422 with an HTML body | target empty; `data-error`, `data-error-message="Unprocessable Entity"` |
-| html-star, `data-method="put"` with `data-headers` | `PUT`, multipart, header present |
-| html-star, POST then 303, with `data-push` | content of `/done` in the target; address bar shows `/redirect` |
-| `data-validate` with `data-target`, invalid | one `POST` sent; field marked invalid |
-| `data-validate` with `data-target`, valid | two identical `POST` requests |
+| html-star, GET form with `q=hello`                           | `GET /search`, no query string                                                        |
+| html-star, POST form, button `name="intent" value="save"`    | body holds `title` only                                                               |
+| html-star, POST form, button with `formaction="/delete"`     | `GET /delete`, no body                                                                |
+| html-star, 422 with an HTML body                             | target empty; `data-error`, `data-error-message="Unprocessable Entity"`               |
+| html-star, `data-method="put"` with `data-headers`           | `PUT`, multipart, header present                                                      |
+| html-star, POST then 303, with `data-push`                   | content of `/done` in the target; address bar shows `/redirect`                       |
+| `data-validate` with `data-target`, invalid                  | one `POST` sent; field marked invalid                                                 |
+| `data-validate` with `data-target`, valid                    | two identical `POST` requests                                                         |
+
 
 Both libraries' fetch requests carried `Accept: */*`, `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`. The native navigation carried `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`.
 
 **Platform behaviour**
 
-| Case | Result |
-|---|---|
-| Native form with `target` naming an iframe | `Sec-Fetch-Dest: iframe` |
-| `formdata` listener on a native submission | body `phone=5551234567` from the visible `(555) 123-4567` |
-| Hidden `_method=put` followed in the markup by a clicked button `name="_method" value="delete"` | body `…&_method=put&_method=delete`, the order of the markup |
-| `fetch()` after 301 or 302 | POST becomes GET; PUT is repeated with its body; DELETE is repeated |
-| `fetch()` after 303 | POST, PUT and DELETE all become GET |
-| `fetch()` after 307 or 308 | method and body are kept |
-| `b.files = a.files` between two file inputs | the file is carried over |
-| A document rewritten in place with `document.open()`, `write()`, `close()` | its module script does not run again; its classic script does; a `MutationObserver` on the old body reports nothing for the new one |
-| `<?marker name="x">`, `<?start name="g">`, `<?end>` parsed by Chromium 147 | comment nodes with the text `?marker name="x"`, `?start name="g"`, `?end` |
-| Present in Chromium 147 | `setHTML`, `setHTMLUnsafe`, the Navigation API, `field-sizing`, `appearance: base-select`, `commandfor`. Absent: `streamAppendHTMLUnsafe` |
+
+| Case                                                                                            | Result                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Native form with `target` naming an iframe                                                      | `Sec-Fetch-Dest: iframe`                                                                                                                  |
+| `formdata` listener on a native submission                                                      | body `phone=5551234567` from the visible `(555) 123-4567`                                                                                 |
+| Hidden `_method=put` followed in the markup by a clicked button `name="_method" value="delete"` | body `…&_method=put&_method=delete`, the order of the markup                                                                              |
+| `fetch()` after 301 or 302                                                                      | POST becomes GET; PUT is repeated with its body; DELETE is repeated                                                                       |
+| `fetch()` after 303                                                                             | POST, PUT and DELETE all become GET                                                                                                       |
+| `fetch()` after 307 or 308                                                                      | method and body are kept                                                                                                                  |
+| `b.files = a.files` between two file inputs                                                     | the file is carried over                                                                                                                  |
+| A document rewritten in place with `document.open()`, `write()`, `close()`                      | its module script does not run again; its classic script does; a `MutationObserver` on the old body reports nothing for the new one       |
+| `<?marker name="x">`, `<?start name="g">`, `<?end>` parsed by Chromium 147                      | comment nodes with the text `?marker name="x"`, `?start name="g"`, `?end`                                                                 |
+| Present in Chromium 147                                                                         | `setHTML`, `setHTMLUnsafe`, the Navigation API, `field-sizing`, `appearance: base-select`, `commandfor`. Absent: `streamAppendHTMLUnsafe` |
+
 
 **`vb-check` today, on markup that uses the proposed conventions**
 
-| Markup | Result |
-|---|---|
-| `method="put"` | error: `Attribute "method" has invalid value "put"` |
-| `enctype="application/json"`, bracket names, `data-header` on an input | no report |
-| `data-submit="anything"` | no report |
-| `type="number"` on a postal code field | no report |
-| A hidden `_method` and a submit button named `_method` in one form | error: `Duplicate form control name "_method"` |
+
+| Markup                                                                 | Result                                              |
+| ---------------------------------------------------------------------- | --------------------------------------------------- |
+| `method="put"`                                                         | error: `Attribute "method" has invalid value "put"` |
+| `enctype="application/json"`, bracket names, `data-header` on an input | no report                                           |
+| `data-submit="anything"`                                               | no report                                           |
+| `type="number"` on a postal code field                                 | no report                                           |
+| A hidden `_method` and a submit button named `_method` in one form     | error: `Duplicate form control name "_method"`      |
+
 
 **`data-mask`**
 
-| Input | Result |
-|---|---|
-| `phone`, value set to `+1 555 123 4567` | `(155) 512-3456`, valid |
-| `phone`, typed `15551234567` | `(155) 512-3456` |
-| `phone`, value set to `555.123.4567` | `(555) 123-4567` |
-| `credit-card`, 15-digit number | `3782 8224 6310 005`, "Enter the complete value." |
-| `credit-card`, 19-digit number | cut to 16 digits |
+
+| Input                                   | Result                                            |
+| --------------------------------------- | ------------------------------------------------- |
+| `phone`, value set to `+1 555 123 4567` | `(155) 512-3456`, valid                           |
+| `phone`, typed `15551234567`            | `(155) 512-3456`                                  |
+| `phone`, value set to `555.123.4567`    | `(555) 123-4567`                                  |
+| `credit-card`, 15-digit number          | `3782 8224 6310 005`, "Enter the complete value." |
+| `credit-card`, 19-digit number          | cut to 16 digits                                  |
+
+
+**Added in the review**
+
+| Case | Result |
+| --- | --- |
+| VB fetch mode, 200, no `[data-form-success]` authored | every child of the form is hidden: height 208 px before and 0 after, no text, no status region, focus on `<body>` |
+| `data-autosave` with fetch mode, server answers 500 | the stored draft is gone straight after the submit; the text is still in the page; a later visit shows an empty field |
+| `data-autosave`, submission stopped by validation, no request sent | the same |
+| `data-autosave`, server never answers | the same, and the form is still in its sending state after three seconds |
+| A hidden input with `data-header` and no `name`, native GET | `GET /echo?q=hello`; the control is in `form.elements` and not in `FormData` |
+| The same field in `vb-check` | no report |
+| html-star POST form, plus a later submit listener on the form that cancels and stops propagation, in the bubble phase | one `POST`: html-star's listener had already run |
+| The same listener in the capture phase | no request |
+| `wrangler pages secret list` for the production Pages project | no secrets |
 
 ## Appendix B: sources
 
 Platform and standards
 
-- Chrome for Developers, "Declarative partial updates" (19 May 2026, updated 8 September 2026): <https://developer.chrome.com/blog/declarative-partial-updates>
-- WICG explainers for patching, the new insertion methods, route matching and fragment include: <https://github.com/WICG/declarative-partial-updates>
-- whatwg/html#11818, "Add `<template for>` for declarative out-of-order streaming" (merged 20 August 2026): <https://github.com/whatwg/html/pull/11818>
-- Vendor positions: <https://github.com/mozilla/standards-positions/issues/1369>, <https://github.com/WebKit/standards-positions/issues/628>
-- Triptych proposals: <https://triptychproject.org/>, <https://triptychproject.org/proposals/form-http-methods>, <https://triptychproject.org/proposals/button-actions>, <https://triptychproject.org/proposals/partial-page-replacement>, <https://github.com/whatwg/html/issues/12330>
-- RFC 10008, The HTTP QUERY Method, as reported by InfoQ: <https://www.infoq.com/news/2026/09/http-query-method/>
-- RFC 9457, Problem Details for HTTP APIs: <https://www.rfc-editor.org/rfc/rfc9457.html>
-- W3C, HTML JSON form submission (Note, 2015): <https://www.w3.org/TR/html-json-forms/>
-- The Idempotency-Key HTTP Header Field (Internet-Draft): <https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/>
-- Standard Schema: <https://standardschema.dev/>
-- Navigation API, Baseline: <https://web.dev/blog/baseline-navigation-api>
-- `field-sizing`, Baseline digest for June 2026: <https://web.dev/blog/baseline-digest-jun-2026>
-- Invoker Commands API: <https://developer.mozilla.org/docs/Web/API/Invoker_Commands_API>
-- Customizable select: <https://caniuse.com/wf-customizable-select>, <https://webkit.org/blog/18117/the-golden-rule-of-customizable-select/>
-- HTML Sanitizer API: <https://developer.mozilla.org/docs/Web/API/HTML_Sanitizer_API>, <https://hacks.mozilla.org/2026/02/goodbye-innerhtml-hello-sethtml-stronger-xss-protection-in-firefox-148/>
-- Open UI, "Richer text fields" (input masking among its themes): <https://open-ui.org/components/richer-text-fields.explainer>
-- W3C WAI, forms tutorial, "Validating Input": <https://www.w3.org/WAI/tutorials/forms/validation/>; cognitive accessibility pattern "Accept different input formats": <https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p08-input-formats>
+- Chrome for Developers, "Declarative partial updates" (19 May 2026, updated 8 September 2026): [https://developer.chrome.com/blog/declarative-partial-updates](https://developer.chrome.com/blog/declarative-partial-updates)
+- WICG explainers for patching, the new insertion methods, route matching and fragment include: [https://github.com/WICG/declarative-partial-updates](https://github.com/WICG/declarative-partial-updates)
+- whatwg/html#11818, "Add `<template for>` for declarative out-of-order streaming" (merged 20 August 2026): [https://github.com/whatwg/html/pull/11818](https://github.com/whatwg/html/pull/11818)
+- Vendor positions: [https://github.com/mozilla/standards-positions/issues/1369](https://github.com/mozilla/standards-positions/issues/1369), [https://github.com/WebKit/standards-positions/issues/628](https://github.com/WebKit/standards-positions/issues/628)
+- Triptych proposals: [https://triptychproject.org/](https://triptychproject.org/), [https://triptychproject.org/proposals/form-http-methods](https://triptychproject.org/proposals/form-http-methods), [https://triptychproject.org/proposals/button-actions](https://triptychproject.org/proposals/button-actions), [https://triptychproject.org/proposals/partial-page-replacement](https://triptychproject.org/proposals/partial-page-replacement), [https://github.com/whatwg/html/issues/12330](https://github.com/whatwg/html/issues/12330)
+- RFC 10008, The HTTP QUERY Method, as reported by InfoQ: [https://www.infoq.com/news/2026/09/http-query-method/](https://www.infoq.com/news/2026/09/http-query-method/)
+- RFC 9457, Problem Details for HTTP APIs: [https://www.rfc-editor.org/rfc/rfc9457.html](https://www.rfc-editor.org/rfc/rfc9457.html)
+- W3C, HTML JSON form submission (Note, 2015): [https://www.w3.org/TR/html-json-forms/](https://www.w3.org/TR/html-json-forms/)
+- The Idempotency-Key HTTP Header Field (Internet-Draft): [https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
+- Standard Schema: [https://standardschema.dev/](https://standardschema.dev/)
+- Navigation API, Baseline: [https://web.dev/blog/baseline-navigation-api](https://web.dev/blog/baseline-navigation-api)
+- `field-sizing`, Baseline digest for June 2026: [https://web.dev/blog/baseline-digest-jun-2026](https://web.dev/blog/baseline-digest-jun-2026)
+- Invoker Commands API: [https://developer.mozilla.org/docs/Web/API/Invoker_Commands_API](https://developer.mozilla.org/docs/Web/API/Invoker_Commands_API)
+- Customizable select: [https://caniuse.com/wf-customizable-select](https://caniuse.com/wf-customizable-select), [https://webkit.org/blog/18117/the-golden-rule-of-customizable-select/](https://webkit.org/blog/18117/the-golden-rule-of-customizable-select/)
+- HTML Sanitizer API: [https://developer.mozilla.org/docs/Web/API/HTML_Sanitizer_API](https://developer.mozilla.org/docs/Web/API/HTML_Sanitizer_API), [https://hacks.mozilla.org/2026/02/goodbye-innerhtml-hello-sethtml-stronger-xss-protection-in-firefox-148/](https://hacks.mozilla.org/2026/02/goodbye-innerhtml-hello-sethtml-stronger-xss-protection-in-firefox-148/)
+- Open UI, "Richer text fields" (input masking among its themes): [https://open-ui.org/components/richer-text-fields.explainer](https://open-ui.org/components/richer-text-fields.explainer)
+- W3C WAI, forms tutorial, "Validating Input": [https://www.w3.org/WAI/tutorials/forms/validation/](https://www.w3.org/WAI/tutorials/forms/validation/); cognitive accessibility pattern "Accept different input formats": [https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p08-input-formats](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p08-input-formats)
 
 CSRF without tokens
 
-- Filippo Valsorda, "Cross-Site Request Forgery": <https://words.filippo.io/csrf/>
-- Go `net/http` `CrossOriginProtection`: <https://go.dev/src/net/http/csrf.go>
-- Rails `RequestForgeryProtection` (edge): <https://edgeapi.rubyonrails.org/classes/ActionController/RequestForgeryProtection.html>
+- Filippo Valsorda, "Cross-Site Request Forgery": [https://words.filippo.io/csrf/](https://words.filippo.io/csrf/)
+- Go `net/http` `CrossOriginProtection`: [https://go.dev/src/net/http/csrf.go](https://go.dev/src/net/http/csrf.go)
+- Rails `RequestForgeryProtection` (edge): [https://edgeapi.rubyonrails.org/classes/ActionController/RequestForgeryProtection.html](https://edgeapi.rubyonrails.org/classes/ActionController/RequestForgeryProtection.html)
 
 Other libraries
 
-- htmx 4.0.0 (28 August 2026), which now swaps 4xx and 5xx responses by default, has per-status rules (`hx-status:422`), makes inheritance explicit, and adds `hx-query`: <https://four.htmx.org/docs/whats-new-in-htmx-4>, <https://four.htmx.org/announcements/2026-08-28-htmx-4.0.0-is-released>
+- htmx 4.0.0 (28 August 2026), which now swaps 4xx and 5xx responses by default, has per-status rules (`hx-status:422`), makes inheritance explicit, and adds `hx-query`: [https://four.htmx.org/docs/whats-new-in-htmx-4](https://four.htmx.org/docs/whats-new-in-htmx-4), [https://four.htmx.org/announcements/2026-08-28-htmx-4.0.0-is-released](https://four.htmx.org/announcements/2026-08-28-htmx-4.0.0-is-released)
 
 Not verified: the Chrome version numbers for `<template for>` (150) and the streaming methods (157) come from the Chrome post's support tables, and I could not confirm them on chromestatus. The Rails 8.2 behaviour comes from pre-release notes. Whether Chrome's stable `setHTML()` release was 146 is reported inconsistently; it is present in Chromium 147.
 
