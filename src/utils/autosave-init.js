@@ -3,8 +3,16 @@
  *
  * Saves form data through VBStore (localStorage key `vb:autosave:{key}`,
  * envelope `{ data, timestamp }`) on input, restores it on page load, and
- * deletes drafts older than 24 hours instead of restoring them. Clears on
- * submit and reset.
+ * deletes drafts older than 24 hours instead of restoring them.
+ *
+ * The draft is deleted when a submission is accepted, or the form is
+ * reset. It is not deleted on the submit event itself: a submission that
+ * validation stops, that fails, or that is never answered keeps it, so a
+ * failure never costs the user what they typed. "Accepted" means one of:
+ *   - a native submission that goes ahead (the page is leaving);
+ *   - `data-success` appearing on the form: the form coordinator's fetch
+ *     mode sets it on a success or a redirect, and your own code can too;
+ *   - `vb-email-form:success` or `vb-newsletter-form:success`.
  *
  * Never stored, never restored (shared filter, src/utils/_persist-filter.js):
  * password/hidden/file inputs, buttons, autocomplete="off", secret
@@ -228,9 +236,29 @@ function enhanceForm(form) {
   form.addEventListener('input', scheduleSave);
   form.addEventListener('change', scheduleSave);
 
-  // Submit: drop the draft and any pending save, so a debounced save cannot
-  // write the sent data back (fetch submits keep the page alive).
-  form.addEventListener('submit', clear);
+  // Submit: the draft is dropped only once the submission is accepted. The
+  // submit event alone says nothing: validation may stop it, the request
+  // may fail, or the server may never answer, and then the draft is all
+  // that is left of the user's work.
+
+  // 1. A native submission that goes ahead. Whether a listener cancelled
+  //    the event is only known once it has finished dispatching.
+  form.addEventListener('submit', (event) => {
+    setTimeout(() => {
+      if (!event.defaultPrevented) clear();
+    }, 0);
+  });
+
+  // 2. The form is marked data-success: fetch mode's success or redirect,
+  //    or any other code that sends the form and marks it.
+  new MutationObserver(() => {
+    if (form.hasAttribute('data-success')) clear();
+  }).observe(form, { attributes: true, attributeFilter: ['data-success'] });
+
+  // 3. The email and newsletter forms send through a service and report
+  //    with their own events.
+  form.addEventListener('vb-email-form:success', clear);
+  form.addEventListener('vb-newsletter-form:success', clear);
 
   // Reset: cancel the pending save now; drop the draft once the reset has
   // actually happened (a cancelled reset keeps it).

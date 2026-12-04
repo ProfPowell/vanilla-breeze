@@ -1,7 +1,7 @@
 ---
 layout: attribute
 title: "data-autosave"
-description: "Save form drafts to localStorage as the user types and restore them on the next visit. Skips passwords, hidden inputs, buttons and card or one-time codes. Clears on submit or reset; drafts expire after 24 hours."
+description: "Save form drafts to localStorage as the user types and restore them on the next visit. Skips passwords, hidden inputs, buttons and card or one-time codes. Cleared when a submission is accepted or the form is reset, kept when a submission fails; drafts expire after 24 hours."
 attributeName: data-autosave
 category: form-behavior
 attributeType: data
@@ -13,7 +13,7 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Overview</h2>
-  <p><code>data-autosave</code> on a <code>&lt;form&gt;</code> keeps a draft of what the user has typed. If the page is closed or reloaded, the draft is restored on the next visit and announced. The draft is deleted when the form is submitted or reset, and a draft older than 24 hours is deleted instead of restored.</p>
+  <p><code>data-autosave</code> on a <code>&lt;form&gt;</code> keeps a draft of what the user has typed. If the page is closed or reloaded, the draft is restored on the next visit and announced. The draft is deleted when a submission is accepted or the form is reset, and a draft older than 24 hours is deleted instead of restored. A submission that fails keeps it.</p>
   <p>Drafts are written through <a href="/docs/extensibility/vb-store/">VBStore</a> to <code>localStorage</code>. Secrets and server-owned values are never written: see <a href="#privacy">Privacy</a>.</p>
 </section>
 
@@ -66,7 +66,8 @@ crumbLabel: Data Attributes
     <li>The save collects every named, <a href="#privacy">persistable</a> control in <code>form.elements</code>, including form-associated custom elements such as <code>&lt;combo-box&gt;</code>.</li>
     <li>On load, a draft younger than 24 hours is written back into those controls. Readonly and disabled controls are left alone.</li>
     <li>Each restored control receives <code>input</code> and <code>change</code> events, so <a href="/docs/attributes/data-count/"><code>data-count</code></a>, <a href="/docs/attributes/data-grow/"><code>data-grow</code></a> and <a href="/docs/attributes/data-show-when/"><code>data-show-when</code></a> catch up, then the form fires <code>autosave:restore</code> and the restore is announced.</li>
-    <li>Submit deletes the draft and cancels any pending save. Reset does the same once the reset has gone through (a cancelled reset keeps the draft).</li>
+    <li>A draft is deleted when the submission is accepted: a native submission that goes ahead, a <code>data-submit="fetch"</code> success or redirect, or a sent email or newsletter form. A submission that validation stops, that fails or that is never answered keeps the draft. If your own script sends the form, call <code>form.reset()</code> or set <code>data-success</code> on the form when it has worked.</li>
+    <li>Reset deletes the draft and cancels any pending save once the reset has gone through (a cancelled reset keeps the draft).</li>
   </ol>
 </section>
 
