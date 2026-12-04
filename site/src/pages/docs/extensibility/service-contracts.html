@@ -21,7 +21,7 @@ currentPath: /docs/extensibility/service-contracts/
   <h2>Common conventions</h2>
   <ul>
     <li><strong>Content type</strong> &mdash; all requests and responses are <code>application/json</code>. <a href="/docs/extensibility/vb-service/"><code>VBService</code></a> sets the request <code>content-type</code> automatically and parses JSON responses.</li>
-    <li><strong>Authentication</strong> &mdash; out of scope for the contract. Inject auth via <code>VB.service.configure({ headers: { Authorization: '…' } })</code> and validate server-side however you like.</li>
+    <li><strong>Authentication</strong> &mdash; out of scope for the contract. Inject auth via <code>VB.service.configure({ headers: { Authorization: '…' } })</code> and validate server-side however you like. <code>/go/email</code> is the exception: it requires a server secret.</li>
     <li><strong>HTTP status codes</strong> &mdash; standard. <code>200</code> on read success, <code>201</code> on create, <code>202</code> on async accept, <code>204</code> when there is no body, <code>4xx/5xx</code> on errors.</li>
     <li><strong>Pagination</strong> &mdash; query params <code>limit</code>, <code>since</code> where listed. Beyond v1, add cursor-based pagination as needed.</li>
   </ul>
@@ -40,6 +40,7 @@ currentPath: /docs/extensibility/service-contracts/
     <li><code>message</code> &mdash; human-readable detail; safe to show in dev consoles, not necessarily user-facing</li>
     <li><code>status</code> &mdash; mirrors the HTTP status code for clients that don&rsquo;t plumb the response status through their wrapper</li>
   </ul>
+  <p><code>/go/contact</code> answers a form, so its errors are <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem details (<code>application/problem+json</code>) with one entry per invalid field. <code>VBService</code> parses them the same way.</p>
 </section>
 
 <section>
@@ -83,7 +84,7 @@ currentPath: /docs/extensibility/service-contracts/
   <code-block language="json" label="Response (200)" data-escape>{ "id": "release-3.0", "read": true }</code-block>
 
   <h3>POST /go/notify/subscribe</h3>
-  <p>Subscribe to page-watch or topic notifications. The <code>notify</code> array selects delivery channels &mdash; <code>panel</code> (in-app via notification-wc) and/or <code>email</code> (via <code>/go/email</code>).</p>
+  <p>Subscribe to page-watch or topic notifications. The <code>notify</code> array selects delivery channels &mdash; <code>panel</code> (in-app via notification-wc) and/or <code>email</code> (sent later by the server, to the address stored with the subscription).</p>
   <code-block language="json" label="Request" data-escape>{
   "url": "/docs/getting-started",
   "type": "page-watch",
@@ -163,10 +164,58 @@ currentPath: /docs/extensibility/service-contracts/
 </section>
 
 <section>
-  <h2>/go/email &mdash; Transactional email</h2>
-  <p>Used by page-watch alerts, GoodURL digests, contact-form submissions, and newsletter welcomes. The contract is template-driven: VB names the template, the backend renders it.</p>
+  <h2>/go/contact &mdash; Contact form</h2>
+  <p>The mail endpoint a page calls. <a href="/docs/attributes/data-vb-email-form/"><code>data-vb-email-form</code></a> posts a form&rsquo;s fields here.</p>
+  <p><strong>The server chooses the recipient.</strong> The message goes to the address in the server&rsquo;s <code>CONTACT_TO</code> setting. Nothing in the request can change who receives it or which template is used, so the endpoint cannot be used to send mail to anyone else.</p>
+
+  <h3>POST /go/contact</h3>
+  <code-block language="json" label="Request" data-escape>{
+  "name": "Ada Lovelace",
+  "email": "ada@example.com",
+  "subject": "Hello",
+  "message": "A note."
+}</code-block>
+  <table class="props-table">
+    <thead><tr><th>Field</th><th>Required</th><th>Limit</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td>yes</td><td>200 characters, one line</td></tr>
+      <tr><td><code>email</code></td><td>yes</td><td>254 characters, one address</td></tr>
+      <tr><td><code>subject</code></td><td>no</td><td>200 characters, one line</td></tr>
+      <tr><td><code>message</code></td><td>yes</td><td>10,000 characters</td></tr>
+    </tbody>
+  </table>
+  <p>Any other field is ignored. The whole request may be at most 32 KB.</p>
+  <code-block language="json" label="Response (202)" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
+  <code-block language="json" label="Response (422, application/problem+json)" data-escape>{
+  "type": "about:blank",
+  "title": "Invalid form data",
+  "status": 422,
+  "detail": "The message was not sent.",
+  "errors": [
+    { "detail": "Enter your name.", "pointer": "#/name" },
+    { "detail": "Enter an email address like name@example.com.", "pointer": "#/email" }
+  ]
+}</code-block>
+  <table class="props-table">
+    <thead><tr><th>Status</th><th>When</th></tr></thead>
+    <tbody>
+      <tr><td><code>400</code></td><td>The body is not a JSON object</td></tr>
+      <tr><td><code>403</code></td><td>The request comes from another site whose origin is not listed in <code>GO_ALLOWED_ORIGINS</code></td></tr>
+      <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
+      <tr><td><code>422</code></td><td>A field is missing or invalid; <code>errors</code> names each one</td></tr>
+      <tr><td><code>502</code></td><td>The mail provider refused the message</td></tr>
+      <tr><td><code>503</code></td><td>No <code>CONTACT_TO</code> is configured. The endpoint is closed and stores nothing</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Other origins.</strong> The endpoint accepts a post from its own origin. If your pages are served from a different origin than your <code>/go/</code> backend, list that origin in the backend&rsquo;s <code>GO_ALLOWED_ORIGINS</code> (comma-separated, empty by default). A listed origin gets a CORS header naming it, and an answer to its preflight.</p>
+</section>
+
+<section>
+  <h2>/go/email &mdash; Internal mail sender</h2>
+  <p>For server code only: page-watch alerts, GoodURL digests, newsletter welcomes, and the contact endpoint above. <strong>A page must never call it</strong>, and cannot: it requires a secret that only the server holds, sends no CORS headers and answers no preflight. The contract is template-driven: the caller names the template, the backend renders it.</p>
 
   <h3>POST /go/email</h3>
+  <p>Requires <code>Authorization: Bearer &lt;GO_EMAIL_SECRET&gt;</code>. Without it, or while no secret is configured, the answer is <code>401</code> and nothing is read, stored or sent.</p>
   <code-block language="json" label="Request" data-escape>{
   "to": "user@example.com",
   "template": "page-watch-update",
@@ -177,6 +226,7 @@ currentPath: /docs/extensibility/service-contracts/
   }
 }</code-block>
   <code-block language="json" label="Response (202)" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
+  <p>A <code>to</code> that is not one email address, or a <code>template</code> that is not registered, gets <code>422</code>.</p>
 
   <h3>Template registry</h3>
   <p>VB defines named templates and the data fields each one expects. The backend implements the rendering &mdash; pick whichever templating engine you like.</p>
@@ -185,7 +235,7 @@ currentPath: /docs/extensibility/service-contracts/
     <tbody>
       <tr><td><code>page-watch-update</code></td><td><code>pageTitle</code>, <code>pageUrl</code>, <code>changeDescription</code></td><td>Page-watch (see <code>page-watch.md</code>)</td></tr>
       <tr><td><code>goodurl-digest</code></td><td><code>items</code>, <code>score</code>, <code>trend</code></td><td>GoodURL daily digest</td></tr>
-      <tr><td><code>contact-form</code></td><td><code>name</code>, <code>email</code>, <code>message</code>, <code>subject</code></td><td>Contact-form submissions</td></tr>
+      <tr><td><code>contact-form</code></td><td><code>name</code>, <code>email</code>, <code>message</code>, <code>subject</code></td><td><code>/go/contact</code></td></tr>
       <tr><td><code>newsletter-welcome</code></td><td><code>email</code>, <code>lists</code></td><td>Newsletter sign-ups</td></tr>
     </tbody>
   </table>
@@ -195,9 +245,9 @@ currentPath: /docs/extensibility/service-contracts/
   <h2>Reference implementations</h2>
   <p>None are required &mdash; the JSON shapes above are enough to write your own backend in any language. VB ships starter kits at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations"><code>admin/reference-implementations/</code></a>:</p>
   <ul>
-    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/dev-stub">Dev stub</a></strong> &mdash; single Node.js script with in-memory storage, seeded with sample notifications and feed entries. Run it with <code>node admin/reference-implementations/dev-stub/server.mjs</code> and point <code>VBService.configure({ baseUrl: 'http://localhost:3010/go' })</code> at it. Wide-open CORS so it works from <code>https://vb.test</code>. <em>Available now.</em></li>
+    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/dev-stub">Dev stub</a></strong> &mdash; single Node.js script with in-memory storage, seeded with sample notifications and feed entries. Run it with <code>node admin/reference-implementations/dev-stub/server.mjs</code> and point <code>VBService.configure({ baseUrl: 'http://localhost:3010/go' })</code> at it. Its read endpoints accept any origin, and it accepts contact posts from <code>https://vb.test</code> by default. <em>Available now.</em></li>
     <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">Cloudflare Worker</a></strong> &mdash; one Worker, one KV namespace for storage, optional <a href="https://resend.com">Resend</a> transport for email. <code>wrangler deploy</code> after replacing the KV id. <em>Available now.</em></li>
-    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/express">Express middleware</a></strong> &mdash; one app, four routers, pluggable storage adapter (in-memory default, Postgres example in the README), optional Nodemailer SMTP transport. <code>npm start</code>. <em>Available now.</em></li>
+    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/express">Express middleware</a></strong> &mdash; one app, five routers, pluggable storage adapter (in-memory default, Postgres example in the README), optional Nodemailer SMTP transport. <code>npm start</code>. <em>Available now.</em></li>
   </ul>
 </section>
 

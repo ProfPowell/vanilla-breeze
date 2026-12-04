@@ -16,7 +16,7 @@ currentPath: /docs/extensibility/vb-service/
 </nav>
 </template>
 
-<p class="lead"><code>VBService</code> is how VB components talk to servers. A component asks for a <em>role</em> (<code>notify</code>, <code>email</code>, <code>newsletter</code>); <code>VBService</code> turns the role into a URL. By default every role lives under <a href="/docs/extensibility/go-convention/"><code>/go/</code></a>, and one <code>configure()</code> call moves any of them to your own backend.</p>
+<p class="lead"><code>VBService</code> is how VB components talk to servers. A component asks for a <em>role</em> (<code>notify</code>, <code>contact</code>, <code>newsletter</code>); <code>VBService</code> turns the role into a URL. By default every role lives under <a href="/docs/extensibility/go-convention/"><code>/go/</code></a>, and one <code>configure()</code> call moves any of them to your own backend.</p>
 
 <section>
   <h2>Getting it</h2>
@@ -34,7 +34,7 @@ import { VBService, VBServiceError } from 'vanilla-breeze/js'; // also exported 
   VB.service.configure({
     baseUrl: '/api',                                  // notify → /api/notify
     headers: { 'X-App': 'shop' },                     // sent with every request
-    services: { email: 'https://mail.example.com/v1' } // one role elsewhere
+    services: { notify: 'https://push.example.com/v1' } // one role elsewhere
   });
 </script></code-block>
 
@@ -79,7 +79,7 @@ await notify.delete('/messages/msg-1');                    // DELETE</code-block
     <thead><tr><th>Role</th><th>Used by</th><th>Contract</th></tr></thead>
     <tbody>
       <tr><td><code>notify</code></td><td><a href="/docs/elements/web-components/notification-wc/"><code>&lt;notification-wc&gt;</code></a> (when <code>src</code> is a role name), <a href="/docs/attributes/data-watch-page/"><code>data-watch-page</code></a></td><td rowspan="3"><a href="/docs/extensibility/service-contracts/">Service contracts</a></td></tr>
-      <tr><td><code>email</code></td><td><a href="/docs/attributes/data-vb-email-form/"><code>data-vb-email-form</code></a></td></tr>
+      <tr><td><code>contact</code></td><td><a href="/docs/attributes/data-vb-email-form/"><code>data-vb-email-form</code></a></td></tr>
       <tr><td><code>newsletter</code></td><td><a href="/docs/attributes/data-vb-newsletter-form/"><code>data-vb-newsletter-form</code></a></td></tr>
     </tbody>
   </table>

@@ -25,7 +25,7 @@ migrations_dir = "db/migrations"
 # Provision once with:
 #   wrangler kv namespace create VB_KV
 # Then copy the returned id below. The binding name MUST be VB_KV —
-# that's what functions/_lib/go/{notify,feed,newsletter,email}.js read
+# that's what functions/_lib/go/{notify,feed,newsletter,email,contact}.js read
 # from env. Until this file lands a valid id, every /go/* endpoint
 # returns 503 with a 'service_unavailable' error envelope (see
 # functions/_lib/go/shared.js → requireKV).
@@ -33,13 +33,23 @@ migrations_dir = "db/migrations"
 binding = "VB_KV"
 id = "16d05d05f815436f950876a82f577bc4"
 
-# Optional secrets for /go/email Resend transport. Without these, the
-# endpoint runs in record-only mode (audit-trail in KV under email:{id},
-# 202 returned, no actual send). Set with:
-#   wrangler pages secret put RESEND_API_KEY
-#   wrangler pages secret put RESEND_FROM
-# RESEND_API_KEY and RESEND_FROM live in the Pages secrets store, not
-# in this file.
+# Mail settings. All five live in the Pages secrets store, not in this
+# file, and all are optional. Unset means closed. Set each with:
+#   wrangler pages secret put <NAME>
+#
+# RESEND_API_KEY, RESEND_FROM
+#   The mail transport. Without both, a message is recorded in KV under
+#   email:{id} (30-day audit trail) and nothing is sent.
+# CONTACT_TO
+#   The inbox POST /go/contact sends to. Without it the endpoint answers
+#   503 and stores nothing. Nothing in a request can change the recipient.
+# GO_EMAIL_SECRET
+#   POST /go/email, the internal sender for server code, needs
+#   "Authorization: Bearer <GO_EMAIL_SECRET>". Without it the endpoint
+#   answers 401 to everyone. Never put it in a page.
+# GO_ALLOWED_ORIGINS
+#   Comma-separated origins, other than this site's own, that may post to
+#   /go/contact. Empty by default: first party only.
 
 # Optional: comma-separated list of newsletter list ids exposed by
 # /go/newsletter/preferences. Override per environment via dashboard or

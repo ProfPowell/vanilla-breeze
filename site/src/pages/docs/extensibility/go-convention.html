@@ -21,7 +21,7 @@ currentPath: /docs/extensibility/go-convention/
   <h2>The lock-in problem</h2>
   <p>Modern web development couples components directly to third-party services. Changing email providers means hunting through every <code>fetch('https://api.sendgrid.com/...')</code> call in your code. Swapping search backends means touching every component that hits Algolia. The same is true for analytics, AI, payments, maps, fonts &mdash; the list keeps growing.</p>
   <p>The <code>/go/</code> convention introduces one indirection layer. Components call a stable first-party URL; the developer points that URL at whichever provider they want, server-side. Swap the implementation, leave the components untouched.</p>
-  <code-block language="text" label="Indirection at a glance" data-escape>Component  &rarr;  VBService('email')  &rarr;  /go/email  &rarr;  [your worker]  &rarr;  Sendgrid | Postmark | SES | self-hosted</code-block>
+  <code-block language="text" label="Indirection at a glance" data-escape>Component  &rarr;  VBService('contact')  &rarr;  /go/contact  &rarr;  [your worker]  &rarr;  Sendgrid | Postmark | SES | self-hosted</code-block>
 </section>
 
 <section>
@@ -33,7 +33,8 @@ currentPath: /docs/extensibility/go-convention/
     </thead>
     <tbody>
       <tr><td><code>/go/notify</code></td><td>Notifications</td><td>Push/poll notification delivery</td></tr>
-      <tr><td><code>/go/email</code></td><td>Email</td><td>Transactional email (contact forms, watch alerts, GoodURL digests)</td></tr>
+      <tr><td><code>/go/contact</code></td><td>Contact form</td><td>A contact form, sent to the inbox the server is configured with</td></tr>
+      <tr><td><code>/go/email</code></td><td>Email</td><td>Internal mail sender (server code only): watch alerts, GoodURL digests, newsletter welcomes</td></tr>
       <tr><td><code>/go/feed</code></td><td>Content Feed</td><td>Changelog, what&rsquo;s new, release notes (JSON format)</td></tr>
       <tr><td><code>/go/newsletter</code></td><td>Newsletter</td><td>Newsletter subscription management</td></tr>
       <tr><td><code>/go/search</code></td><td>Search</td><td>Site search relay (Algolia, Meilisearch, Pagefind, etc.)</td></tr>
@@ -82,12 +83,12 @@ await notify.get('/messages');
 //   GET /go/notify/messages
 //   ─── because baseUrl defaults to '/go' and the role is 'notify'
 
-VBService.resolve('email');   // '/go/email'
+VBService.resolve('contact'); // '/go/contact'
 VBService.resolve('search');  // '/go/search'</code-block>
 
   <p>Two override hooks. <code>baseUrl</code> moves every service under a different prefix:</p>
   <code-block language="js" label="Move every service to /api/" data-escape>VBService.configure({ baseUrl: '/api' });
-VBService.resolve('email');  // '/api/email'</code-block>
+VBService.resolve('contact');  // '/api/contact'</code-block>
 
   <p><code>services</code> overrides individual roles &mdash; useful when one service points at a third-party host directly:</p>
   <code-block language="js" label="Per-service override" data-escape>VBService.configure({
@@ -95,8 +96,8 @@ VBService.resolve('email');  // '/api/email'</code-block>
     ai: 'https://api.openai.com/v1',
   },
 });
-VBService.resolve('ai');     // 'https://api.openai.com/v1'
-VBService.resolve('email');  // '/go/email'  (still default)</code-block>
+VBService.resolve('ai');       // 'https://api.openai.com/v1'
+VBService.resolve('contact');  // '/go/contact'  (still default)</code-block>
 </section>
 
 <section>
