@@ -29,6 +29,7 @@
  *   data-message-invalid-selection       fallback fieldset message
  *   data-message-match                   "Values do not match"
  *   data-message-network                 network error text
+ *   data-message-success                 success text, when no [data-form-success] is authored
  */
 
 const VALIDITY_KEYS = [
@@ -43,6 +44,7 @@ const DEFAULTS = {
   'data-message-invalid-selection': 'Invalid selection',
   'data-message-match': 'Values do not match',
   'data-message-network': 'Something went wrong. Please try again.',
+  'data-message-success': 'Sent. Thank you.',
 };
 
 /** Forms whose next submit event must pass through untouched (native mode). */
@@ -451,17 +453,51 @@ function resetStatus(form) {
   if (form.hasAttribute('data-success')) {
     delete form.dataset.success;
     const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
-    if (successEl) successEl.hidden = true;
+    if (successEl) {
+      successEl.hidden = true;
+      // An emptied status region announces its text again on the next success.
+      if (successEl.hasAttribute('data-vb-generated')) successEl.textContent = '';
+    }
   }
   delete form.dataset.error;
   const errorEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-error]'));
   if (errorEl) errorEl.hidden = true;
 }
 
+/**
+ * Say that the submission worked.
+ *
+ * An authored [data-form-success] is shown and focused; when it is a child
+ * of the form, the stylesheet lets it replace the form's content. With
+ * none authored, a status message is added at the end of the form and the
+ * form stays as it was: there is nothing to replace it with, and hiding
+ * every child used to leave an empty box and no announcement.
+ *
+ * @param {HTMLFormElement} form
+ */
 function showSuccess(form) {
   form.dataset.success = '';
-  const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
-  if (!successEl) return;
+  let successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
+
+  if (!successEl || successEl.hasAttribute('data-vb-generated')) {
+    if (!successEl) {
+      successEl = document.createElement('p');
+      successEl.setAttribute('data-form-success', '');
+      successEl.setAttribute('data-vb-generated', '');
+      successEl.setAttribute('role', 'status');
+      successEl.hidden = true;
+      form.append(successEl);
+    }
+    const region = successEl;
+    region.hidden = false;
+    // A status region announces a change to its content, so it is shown
+    // empty first and filled a frame later. Focus stays where it is.
+    requestAnimationFrame(() => {
+      if (form.hasAttribute('data-success')) region.textContent = text(form, null, 'data-message-success');
+    });
+    return;
+  }
+
   successEl.hidden = false;
   if (!successEl.hasAttribute('tabindex')) successEl.tabIndex = -1;
   if (!successEl.hasAttribute('role')) successEl.setAttribute('role', 'status');

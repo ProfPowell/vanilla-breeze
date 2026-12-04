@@ -138,3 +138,52 @@ test.describe('V3: every server error is visible', () => {
     expect(sent.map((r) => r.path)).toEqual(['/__form/invalid', '/__form/error']);
   });
 });
+
+const BARE = (attrs = '') => `<form data-validate data-submit="fetch" action="/__form/ok" method="post" ${attrs}>
+  <label for="t">Title</label><input id="t" name="title" value="Hello">
+  <button type="submit" id="go">Save</button>
+</form>`;
+
+test.describe('V13: a success always says so', () => {
+  test('with no success element, a status message appears and the form stays', async ({ page }) => {
+    await loadForm(page, BARE());
+    await page.click('#go');
+    const status = page.locator('[data-form-success]');
+    await expect(status).toHaveText('Sent. Thank you.');
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute('role', 'status');
+    await expect(status).toHaveAttribute('data-vb-generated', '');
+    await expect(page.locator('#t')).toBeVisible();
+    await expect(page.locator('#go')).toBeFocused();
+  });
+
+  test('data-message-success replaces the default text', async ({ page }) => {
+    await loadForm(page, BARE('data-message-success="Gespeichert."'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toHaveText('Gespeichert.');
+  });
+
+  test('the next submit clears the message, and the next success shows it again', async ({ page }) => {
+    await loadForm(page, BARE().replace('/__form/ok', '/__form/slow?ms=300'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toHaveText('Sent. Thank you.');
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toBeHidden();
+    await expect(page.locator('[data-form-success]')).toHaveText('Sent. Thank you.');
+    await expect(page.locator('[data-form-success]')).toBeVisible();
+  });
+
+  test('an authored success element still replaces the form and takes focus', async ({ page }) => {
+    await loadForm(page, form('/__form/ok'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toBeFocused();
+    await expect(page.locator('#t')).toBeHidden();
+  });
+
+  test('a success element nested in a wrapper is shown without blanking the form', async ({ page }) => {
+    await loadForm(page, BARE().replace('</form>', '<footer><p data-form-success hidden>Saved.</p></footer></form>'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toBeVisible();
+    await expect(page.locator('#t')).toBeVisible();
+  });
+});

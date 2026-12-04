@@ -554,12 +554,14 @@ form[data-submitting] [type="submit"] {
   cursor: wait;
 }
 
-/* Success: swap form content for success message */
-form[data-success] > :not([data-form-success]) {
+/* Success: an authored message that is a child of the form replaces the
+   form's content once it is shown. A generated status message, or one
+   nested deeper, leaves the form in place. */
+form[data-success]:has(> [data-form-success]:not([hidden], [data-vb-generated])) > :not([data-form-success]) {
   display: none;
 }
 
-form[data-success] [data-form-success] {
+form[data-success] [data-form-success]:not([hidden]) {
   display: block;
 }
 

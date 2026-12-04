@@ -297,7 +297,7 @@ crumbLabel: Native Elements
 
     <h3>Fetch results</h3>
     <ul>
-      <li><strong>Success:</strong> <code>data-success</code> on the form hides everything except <code>[data-form-success]</code>, which is shown and focused (it gets <code>tabindex="-1"</code> and <code>role="status"</code> if you did not set them).</li>
+      <li><strong>Success:</strong> <code>data-success</code> is set on the form and <code>[data-form-success]</code> is shown and focused (it gets <code>tabindex="-1"</code> and <code>role="status"</code> if you did not set them). When that element is a child of the form, it replaces the form&rsquo;s content. With no <code>[data-form-success]</code> authored, a <code>&lt;p data-form-success role="status"&gt;</code> is added at the end of the form with a short message, the form stays as it was and focus stays on the submit button.</li>
       <li><strong>Server field errors:</strong> a non-OK JSON response with <code>{ "errors": { "fieldName": "message" } }</code> shows every message, each in the first place that fits:
         <ul>
           <li>a control inside <code>&lt;form-field&gt;</code>: on that field (via <code>setError()</code>), and in the summary;</li>
@@ -349,6 +349,10 @@ crumbLabel: Native Elements
         <tr>
           <td><code>data-message-network</code></td>
           <td>&ldquo;Something went wrong. Please try again.&rdquo; (generated <code>[data-form-error]</code> only)</td>
+        </tr>
+        <tr>
+          <td><code>data-message-success</code></td>
+          <td>&ldquo;Sent. Thank you.&rdquo; (generated <code>[data-form-success]</code> only)</td>
         </tr>
       </tbody>
     </table>
@@ -565,9 +569,12 @@ form.grid {
   padding: var(--size-s);
   border: var(--border-width-thin) solid var(--color-error);
   border-radius: var(--radius-s);
+  white-space: pre-line; /* server messages, one per line */
 }
 
-form[data-success] > :not([data-form-success]) {
+/* An authored success message that is a child of the form replaces the
+   form's content once it is shown. A generated one leaves the form alone. */
+form[data-success]:has(> [data-form-success]:not([hidden], [data-vb-generated])) > :not([data-form-success]) {
   display: none;
 }</code-block>
   </section>
