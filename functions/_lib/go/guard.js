@@ -48,7 +48,7 @@ function hostOf(value) {
  * origin on the configured list.
  *
  * @param {{ method: string, url: string, headers: Headers }} request
- * @param {{ GO_ALLOWED_ORIGINS?: string }} [env]
+ * @param {{ GO_ALLOWED_ORIGINS?: string }} env
  * @returns {{ allowed: true, cors: Record<string, string> } | { allowed: false }}
  *   `cors` holds the headers to add to the response: empty for this origin,
  *   the origin's own name for a listed one.
@@ -76,7 +76,7 @@ export function guard(request, env) {
  * origin needs one: a page never preflights its own origin.
  *
  * @param {{ headers: Headers }} request
- * @param {{ GO_ALLOWED_ORIGINS?: string }} [env]
+ * @param {{ GO_ALLOWED_ORIGINS?: string }} env
  * @param {string} methods - The methods to allow, e.g. `'POST, OPTIONS'`
  * @returns {Response} 204 naming the origin, or 403 with no CORS headers
  */
