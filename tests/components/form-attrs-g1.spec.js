@@ -451,6 +451,30 @@ test.describe('data-mask', () => {
     }
   });
 
+  test('the card preset takes a number in any grouping: a card number is only its digits', async ({ page }) => {
+    await load(page, `<label for="c">Card</label><input type="text" id="c" data-mask="credit-card">`);
+    const c = page.locator('#c');
+    await enter(c, '3782 822463 10005'); // American Express, as it is printed
+    expect(await state(c)).toEqual({ value: '3782 8224 6310 005', valid: true });
+    await enter(c, '4111-1111 11111111');
+    expect(await state(c)).toEqual({ value: '4111 1111 1111 1111', valid: true });
+    await enter(c, '4111 1111 1111 111a'); // a character with no place still does not fit
+    expect(await state(c)).toEqual({ value: '4111 1111 1111 111a', valid: false });
+    await enter(c, '4111 1111 1111 1111 1111'); // twenty digits: too long
+    expect(await state(c)).toEqual({ value: '4111 1111 1111 1111 1111', valid: false });
+  });
+
+  test('an edit that was announced and never happened does not make a later whole value look typed', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    // Backspace in an empty field: the browser announces the edit and nothing changes.
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => {
+      el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+    });
+    await enter(p, '+45 12 34 56 78'); // then autofill writes the whole value
+    expect(await state(p)).toEqual({ value: '+45 12 34 56 78', valid: false });
+  });
+
   test('an authored value that does not fit is left alone, at load and after a reset', async ({ page }) => {
     await load(page, `<form id="f"><label for="p">Phone</label>
       <input type="tel" id="p" value="+1 555 123 4567" data-mask="phone"></form>`);

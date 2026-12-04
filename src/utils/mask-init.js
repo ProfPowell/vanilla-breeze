@@ -49,8 +49,10 @@ const MASKABLE = new Set(['text', 'tel', 'search']);
 
 const MASKS = {
   phone:         { pattern: '(###) ###-####', accept: /\d/ },
-  // Card numbers run from 15 digits (American Express) to 19.
-  'credit-card': { pattern: '#### #### #### #### ###', accept: /\d/, min: 15 },
+  // Card numbers run from 15 digits (American Express) to 19. A card
+  // number is only its digits: how they were grouped (4-6-5 on an American
+  // Express card) says nothing, so any grouping is read.
+  'credit-card': { pattern: '#### #### #### #### ###', accept: /\d/, min: 15, anyGrouping: true },
   date:          { pattern: '##/##/####', accept: /\d/ },
   ssn:           { pattern: '###-##-####', accept: /\d/ },
   zip:           { pattern: '#####', accept: /\d/ },
@@ -162,7 +164,8 @@ const SEPARATOR = /[\s\-./()]/;
  *  - a separator never falls inside one of the mask's groups. A person who
  *    writes "1/5/2026" or "45 12 34 56 78" has grouped the characters
  *    their own way, and moving them into the mask's groups would make a
- *    different value;
+ *    different value. A mask whose groups carry no meaning (a card number)
+ *    turns this rule off;
  *  - a mask literal in its own place is always fine, so a value the mask
  *    formatted itself reads back unchanged.
  *
@@ -172,10 +175,11 @@ const SEPARATOR = /[\s\-./()]/;
  * @param {string} value
  * @param {string} pattern
  * @param {RegExp} acceptRegex - The characters the mask's slots take
+ * @param {boolean} [anyGrouping] - Separators may fall anywhere
  * @returns {string | null} The characters for the slots, or null when the
  *   value does not fit. A result longer than the mask is too long for it.
  */
-function strictRaw(value, pattern, acceptRegex) {
+function strictRaw(value, pattern, acceptRegex, anyGrouping = false) {
   const literals = new Set([...pattern].filter((ch) => !isToken(ch)));
   let raw = '';
   let j = 0;
@@ -185,7 +189,7 @@ function strictRaw(value, pattern, acceptRegex) {
 
     if (!acceptRegex.test(ch) && (SEPARATOR.test(ch) || literals.has(ch))) {
       const insideGroup = j > 0 && j < pattern.length && isToken(pattern[j]) && isToken(pattern[j - 1]);
-      if (insideGroup) return null;
+      if (insideGroup && !anyGrouping) return null;
       continue;
     }
 
@@ -326,7 +330,7 @@ function enhanceInput(input) {
    * @returns {string | null} The formatted value, or null when it was left as entered
    */
   function formatWhole() {
-    const raw = strictRaw(input.value, pattern, acceptRegex);
+    const raw = strictRaw(input.value, pattern, acceptRegex, config.anyGrouping === true);
     if (raw === null || raw.length > slots) {
       leaveAsEntered(true);
       return null;
@@ -346,7 +350,7 @@ function enhanceInput(input) {
   }
 
   input.addEventListener('compositionstart', () => { composing = true; });
-  input.addEventListener('compositionend', () => { composing = false; handleFormat(); });
+  input.addEventListener('compositionend', () => { composing = false; handleFormat(null); });
   input.addEventListener('beforeinput', (e) => {
     before = input.value;
     inputType = /** @type {InputEvent} */ (e).inputType || '';
@@ -354,8 +358,23 @@ function enhanceInput(input) {
       || (input.selectionStart === 0 && input.selectionEnd === input.value.length);
   });
 
-  function handleFormat() {
+  /**
+   * @param {Event | null} event - The input event, or null at the end of a composition
+   */
+  function handleFormat(event) {
     if (composing) return;
+
+    // What beforeinput announced counts only if this is the input event
+    // that completes it. An announced edit that never happened (Backspace
+    // in an empty field, an edit another script cancelled) would otherwise
+    // make a later autofill look like typing.
+    const completes = event === null
+      || (before !== null && /** @type {InputEvent} */ (event).inputType === inputType);
+    if (!completes) {
+      before = null;
+      inputType = '';
+      replacedAll = false;
+    }
 
     // A whole value: no edit was announced (autofill, a script), or
     // something other than typing replaced everything (a paste, a drop).

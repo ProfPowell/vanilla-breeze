@@ -154,7 +154,7 @@ function getLabelText(form, field) {
   if (ff?.fieldName) return ff.fieldName;
   return field.labels?.[0]?.textContent?.trim()
     || field.getAttribute('aria-label')
-    || field.name
+    || controlName(field)
     || field.id
     || text(form, null, 'data-label-group');
 }
@@ -508,6 +508,13 @@ function showNetworkError(form) {
   showFormError(form);
 }
 
+/** Clear data-error and hide the form-level error region. */
+function clearErrorStatus(form) {
+  delete form.dataset.error;
+  const errorEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-error]'));
+  if (errorEl) errorEl.hidden = true;
+}
+
 function resetStatus(form) {
   delete form.dataset.success;
   const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
@@ -516,9 +523,7 @@ function resetStatus(form) {
     // An emptied status region announces its text again on the next success.
     if (successEl.hasAttribute('data-vb-generated')) successEl.textContent = '';
   }
-  delete form.dataset.error;
-  const errorEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-error]'));
-  if (errorEl) errorEl.hidden = true;
+  clearErrorStatus(form);
 }
 
 /**
@@ -664,10 +669,15 @@ async function fetchSubmit(form, submitter, plan) {
 
   const button = submitter ?? defaultButton(form);
   // The action is read as an attribute: form.action is the control named
-  // "action" when the form has one.
-  const action = submitter?.hasAttribute('formaction')
-    ? /** @type {HTMLButtonElement} */ (submitter).formAction
-    : new URL(form.getAttribute('action') ?? '', document.baseURI).href;
+  // "action" when the form has one. With no action the form goes to the
+  // page's own address, as the platform has it, whatever <base> says.
+  const authoredAction = form.getAttribute('action');
+  let action = document.URL;
+  if (submitter?.hasAttribute('formaction')) {
+    action = /** @type {HTMLButtonElement} */ (submitter).formAction;
+  } else if (authoredAction) {
+    action = new URL(authoredAction, document.baseURI).href;
+  }
 
   form.dataset.submitting = '';
   if (button) button.setAttribute('aria-disabled', 'true');
@@ -1050,14 +1060,16 @@ function enhanceForm(form) {
     }
   });
 
-  // A reset returns the form to neutral: the server's messages and the
-  // status regions go too. The event fires before the values change and
-  // can still be cancelled, so act after the dispatch.
+  // A reset takes back what the server said about the values that have
+  // just gone, and the error region with it. A success message stays: a
+  // page may reset the form after a success, to take another entry. The
+  // event fires before the values change and can still be cancelled, so
+  // act after the dispatch.
   form.addEventListener('reset', (e) => {
     setTimeout(() => {
       if (e.defaultPrevented) return;
       clearServerErrors(form);
-      resetStatus(form);
+      clearErrorStatus(form);
     });
   });
 

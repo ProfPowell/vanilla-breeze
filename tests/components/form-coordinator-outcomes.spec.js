@@ -186,6 +186,18 @@ test.describe('V13: a success always says so', () => {
     await expect(page.locator('#t')).toBeHidden();
   });
 
+  test('a reset after a success keeps the success message', async ({ page }) => {
+    await loadForm(page, BARE());
+    await page.click('#go');
+    const status = page.locator('[data-form-success]');
+    await expect(status).toHaveText('Sent. Thank you.');
+    await page.evaluate(() => document.querySelector('form').reset());
+    await page.waitForTimeout(150);
+    await expect(status).toBeVisible();
+    await expect(status).toHaveText('Sent. Thank you.');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+  });
+
   test('a success message left showing after the page cleared data-success is hidden by the next submit', async ({ page }) => {
     await loadForm(page, form('/__form/ok'));
     await page.click('#go');
@@ -458,6 +470,7 @@ test.describe('V3: a server message describes the previous attempt only', () => 
     await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/invalid" method="post">
       <x-code name="code" aria-label="Access code"></x-code>
       <x-plan name="plan" aria-label="Plan"></x-plan>
+      <x-plan name="token"></x-plan>
       <button type="submit" id="go">Save</button>
     </form>
     <script>
@@ -478,6 +491,8 @@ test.describe('V3: a server message describes the previous attempt only', () => 
     const region = page.locator('[data-form-error]');
     await expect(region).toContainText('Access code: That code has expired.');
     await expect(region).toContainText('Plan: Choose a plan.');
+    // No label of any kind: the name attribute is the last resort, as for a native control.
+    await expect(region).toContainText('token: Your session has expired.');
     await expect(region).toContainText('We could not save your details.');
     await expect(page.locator('form')).toHaveAttribute('data-error', '');
   });
@@ -535,6 +550,22 @@ test.describe('review fixes: smaller things', () => {
     await page.click('#go');
     await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.map((r) => r.path)).toEqual(['/__form/ok']);
+  });
+
+  test('a form with no action is sent to the page\'s own address, whatever <base> says', async ({ page }) => {
+    const posts = [];
+    page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
+    await loadForm(page, `<form data-validate data-submit="fetch" method="post">
+      <label for="t">Title</label><input id="t" name="title" value="Hello">
+      <button type="submit" id="go">Save</button></form>`);
+    await page.evaluate(() => {
+      const base = document.createElement('base');
+      base.href = '/__form/error';
+      document.head.prepend(base);
+    });
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(posts).toEqual([new URL(page.url()).pathname]);
   });
 
   test('a loading button does not start for a method that cannot be sent', async ({ page }) => {
