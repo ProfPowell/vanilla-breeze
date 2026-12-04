@@ -75,3 +75,57 @@ test.describe('data-vb-email-form', () => {
     await expect(page.locator('#m')).toHaveValue('A note.');
   });
 });
+
+const NEWS_READY = 'form[data-vb-newsletter-form-init]';
+const NEWSLETTER = (attrs = '') => `<form action="/subscribe" method="post" data-vb-newsletter-form data-vb-newsletter-lists="release-notes" ${attrs}>
+  <form-field><label for="e">Email</label><input id="e" name="email" type="email" required><output class="error"></output></form-field>
+  <output data-vb-newsletter-status aria-live="polite"></output>
+  <button type="submit" id="go">Subscribe</button>
+</form>`;
+
+test.describe('V8: with data-validate, nothing is sent until the form is valid', () => {
+  test('email form: an invalid form sends nothing, a valid one sends once', async ({ page }) => {
+    const sent = recordRequests(page);
+    await accept(page);
+    await loadForm(page, CONTACT('data-validate'), `${EMAIL_READY}[data-vb-enhanced]`);
+    await page.click('#go');
+    await expect(page.locator('#n')).toHaveAttribute('aria-invalid', 'true');
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
+  });
+
+  test('newsletter form: an invalid form sends nothing, a valid one sends once', async ({ page }) => {
+    const sent = recordRequests(page);
+    await page.route('**/go/**', (route) => route.fulfill({
+      status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
+    }));
+    await loadForm(page, NEWSLETTER('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
+    await page.fill('#e', 'not-an-address');
+    await page.click('#go');
+    await expect(page.locator('#e')).toHaveAttribute('aria-invalid', 'true');
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
+    await page.fill('#e', 'ada@example.com');
+    await page.click('#go');
+    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.map((r) => ({ path: r.path, body: JSON.parse(r.body) }))).toEqual([
+      { path: '/go/newsletter/subscribe', body: { email: 'ada@example.com', lists: ['release-notes'] } },
+    ]);
+  });
+
+  test('newsletter form without data-validate still sends once', async ({ page }) => {
+    const sent = recordRequests(page);
+    await page.route('**/go/**', (route) => route.fulfill({
+      status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
+    }));
+    await loadForm(page, NEWSLETTER(), NEWS_READY);
+    await page.fill('#e', 'ada@example.com');
+    await page.click('#go');
+    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.length).toBe(1);
+  });
+});

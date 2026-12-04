@@ -20,6 +20,9 @@
  * Without JS the form falls back to its native `action` so the same
  * markup also works as a server-side post.
  *
+ * With `data-validate` on the same form, the form coordinator validates
+ * first and nothing is sent until the form is valid.
+ *
  * Status output: any `[data-vb-newsletter-status]` element inside the
  * form receives the success/error message + a `data-state` attribute
  * for CSS hooks.
@@ -34,6 +37,7 @@
  */
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
+import { isCoordinated } from '../lib/form-coordinated.js';
 
 const SELECTOR = 'form[data-vb-newsletter-form]';
 const SUBMITTING = 'data-vb-newsletter-submitting';
@@ -226,7 +230,20 @@ async function handleSubmit(event) {
 function enhance(form) {
   if (form.hasAttribute('data-vb-newsletter-form-init')) return;
   form.setAttribute('data-vb-newsletter-form-init', '');
-  form.addEventListener('submit', handleSubmit);
+
+  // A form the coordinator gates (data-validate or data-submit) is
+  // validated there first. Its event mode hands a valid submission over as
+  // vb:submit, after validation, vb:beforesubmit (bot protection) and the
+  // in-flight guard, in whichever order the scripts loaded.
+  if (isCoordinated(form)) form.dataset.submit = 'event';
+
+  form.addEventListener('submit', (event) => {
+    // On a form the coordinator has enhanced, this event is the
+    // coordinator's: it cancels it, validates, and fires vb:submit.
+    if (form.hasAttribute('data-vb-enhanced')) return;
+    handleSubmit(event);
+  });
+  form.addEventListener('vb:submit', handleSubmit);
 
   // Preferences mode: load existing subscriptions when the email field
   // commits (blur). Snapshot the checkbox state so submit can compute a

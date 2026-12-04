@@ -13,6 +13,9 @@
  * native `action` (typically a server-side handler). With JS the
  * submission goes through /go/contact instead.
  *
+ * With `data-validate` on the same form, the form coordinator validates
+ * first and nothing is sent until the form is valid.
+ *
  * @example
  *   <form action="/contact" method="POST" data-vb-email-form>
  *     <input name="name" required>
@@ -28,6 +31,7 @@
  */
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
+import { isCoordinated } from '../lib/form-coordinated.js';
 
 const SELECTOR = 'form[data-vb-email-form]';
 const SUBMITTING = 'data-vb-email-submitting';
@@ -142,7 +146,20 @@ function showStatus(form, kind, details = []) {
 function enhance(form) {
   if (form.hasAttribute('data-vb-email-form-init')) return;
   form.setAttribute('data-vb-email-form-init', '');
-  form.addEventListener('submit', handleSubmit);
+
+  // A form the coordinator gates (data-validate or data-submit) is
+  // validated there first. Its event mode hands a valid submission over as
+  // vb:submit, after validation, vb:beforesubmit (bot protection) and the
+  // in-flight guard, in whichever order the scripts loaded.
+  if (isCoordinated(form)) form.dataset.submit = 'event';
+
+  form.addEventListener('submit', (event) => {
+    // On a form the coordinator has enhanced, this event is the
+    // coordinator's: it cancels it, validates, and fires vb:submit.
+    if (form.hasAttribute('data-vb-enhanced')) return;
+    handleSubmit(event);
+  });
+  form.addEventListener('vb:submit', handleSubmit);
 }
 
 function initAll(root = document) {
