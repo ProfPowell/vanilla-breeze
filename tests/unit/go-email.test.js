@@ -252,8 +252,18 @@ describe('isAddress: one address, and nothing that could make it more', () => {
 });
 
 describe('the deployed /go/email route', () => {
-  it('exports a POST handler only: no preflight answer, so no page can call it', () => {
-    assert.deepEqual(Object.keys(route), ['onRequestPost']);
+  it('answers a preflight itself and grants nothing, so no page can call it', () => {
+    assert.deepEqual(Object.keys(route).sort(), ['onRequestOptions', 'onRequestPost']);
+    const res = route.onRequestOptions({
+      request: new Request('https://site.test/go/email', {
+        method: 'OPTIONS', headers: { origin: 'https://evil.test', 'access-control-request-method': 'POST' },
+      }),
+      env: { GO_ALLOWED_ORIGINS: 'https://evil.test' },
+    });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get('access-control-allow-origin'), null);
+    assert.equal(res.headers.get('access-control-allow-methods'), null);
+    assert.equal(res.headers.get('access-control-allow-headers'), null);
   });
 
   it('is closed on a site with no configuration, whatever the request carries', async () => {
