@@ -8,20 +8,36 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
-export function json(body, status = 200, extraHeaders = {}) {
+/**
+ * JSON response. The wildcard CORS headers are for the read endpoints; an
+ * endpoint that is not for every origin passes `{ cors: false }`.
+ *
+ * @param {unknown} body
+ * @param {number} [status]
+ * @param {Record<string, string>} [extraHeaders]
+ * @param {{ cors?: boolean }} [options]
+ */
+export function json(body, status = 200, extraHeaders = {}, { cors = true } = {}) {
   return new Response(body == null ? '' : JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json',
-      ...CORS_HEADERS,
+      ...(cors ? CORS_HEADERS : {}),
       ...extraHeaders,
     },
   });
 }
 
-/** Standard error envelope per /docs/extensibility/service-contracts/. */
-export function err(status, code, message) {
-  return json({ error: code, message, status }, status);
+/**
+ * Standard error envelope per /docs/extensibility/service-contracts/.
+ *
+ * @param {number} status
+ * @param {string} code
+ * @param {string} message
+ * @param {{ cors?: boolean, headers?: Record<string, string> }} [options]
+ */
+export function err(status, code, message, { cors = true, headers = {} } = {}) {
+  return json({ error: code, message, status }, status, headers, { cors });
 }
 
 /** Read JSON body — returns `undefined` on parse error so callers can 400. */

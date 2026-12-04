@@ -1,12 +1,9 @@
 /**
- * POST /go/email — queue a transactional email by template name.
+ * POST /go/email — the internal mail sender. Server code only: it needs
+ * `Authorization: Bearer <GO_EMAIL_SECRET>` and answers no CORS preflight.
+ * A page posts a contact form to /go/contact instead.
  */
 
 import { sendEmail } from '../_lib/go/email.js';
-import { handlePreflight, requireKV } from '../_lib/go/shared.js';
 
-export const onRequestOptions = () => handlePreflight();
-
-export async function onRequestPost({ request, env }) {
-  return requireKV(env) ?? sendEmail(request, env);
-}
+export const onRequestPost = ({ request, env }) => sendEmail(request, env);
