@@ -15,6 +15,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleFormRoute } from './test-server-forms.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..', 'site', 'dist', 'pages');
@@ -78,6 +79,9 @@ async function resolveFile(urlPath) {
 }
 
 createServer(async (req, res) => {
+  // Form outcome routes (/__form/*): a redirect, error statuses, no answer.
+  if (handleFormRoute(req, res)) return;
+
   const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   const file = await resolveFile(urlPath);
   if (!file) {

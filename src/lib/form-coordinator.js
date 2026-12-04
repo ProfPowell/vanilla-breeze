@@ -613,6 +613,12 @@ function enhanceForm(form) {
     }
     e.preventDefault();
 
+    // In-flight guard: one request per submission. While a fetch-mode
+    // request is pending, a second submit is dropped whichever way it
+    // arrives (Enter, another button, script). aria-disabled on the button
+    // stops none of those.
+    if (form.hasAttribute('data-submitting')) return;
+
     const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
     resetStatus(form);
 
