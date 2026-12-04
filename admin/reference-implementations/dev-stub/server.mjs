@@ -16,14 +16,35 @@
  * Then point VBService at it from your page:
  *   VBService.configure({ baseUrl: 'http://localhost:3010/go' });
  *
- * CORS is wide open (Access-Control-Allow-Origin: *) so a page served at
- * https://vb.test can reach this stub at http://localhost:3010. Dev-only.
+ * CORS is wide open (Access-Control-Allow-Origin: *) on the read and
+ * subscription endpoints so a page served at https://vb.test can reach
+ * this stub at http://localhost:3010. Dev-only.
+ *
+ * The two mail endpoints follow the real contract instead:
+ *   POST /go/contact  the one a page calls. It records a message for
+ *                     CONTACT_TO whatever the request says, and accepts a
+ *                     post from this origin or one in GO_ALLOWED_ORIGINS
+ *                     (default: https://vb.test).
+ *   POST /go/email    for server code. It needs
+ *                     `Authorization: Bearer <GO_EMAIL_SECRET>` and answers
+ *                     401 to everyone while that variable is unset.
  */
 
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
 const PORT = Number(process.env.PORT ?? 3010);
+
+/** The inbox /go/contact sends to. A real backend has no default: unset means closed. */
+const CONTACT_TO = process.env.CONTACT_TO ?? 'dev-inbox@example.test';
+/** Origins, other than this server's own, that may post to /go/contact. */
+const ALLOWED_ORIGINS = new Set(
+  (process.env.GO_ALLOWED_ORIGINS ?? 'https://vb.test').split(',').map((s) => s.trim()).filter(Boolean),
+);
+/** Bearer token for /go/email. No default: without it the endpoint stays closed. */
+const EMAIL_SECRET = process.env.GO_EMAIL_SECRET ?? '';
+const EMAIL_TEMPLATES = ['page-watch-update', 'goodurl-digest', 'contact-form', 'newsletter-welcome'];
+const CONTACT_LIMITS = { name: 200, email: 254, subject: 200, message: 10000, body: 32768 };
 
 // ── In-memory state ─────────────────────────────────────────────────
 
@@ -105,18 +126,112 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
-function send(res, status, body) {
+/**
+ * @param {import('node:http').ServerResponse} res
+ * @param {number} status
+ * @param {unknown} body
+ * @param {Record<string, string>} [headers] - Defaults to the wildcard CORS
+ *   headers; the mail endpoints pass their own.
+ */
+function send(res, status, body, headers = CORS_HEADERS) {
   const payload = body == null ? '' : JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json',
     'content-length': Buffer.byteLength(payload),
-    ...CORS_HEADERS,
+    ...headers,
   });
   res.end(payload);
 }
 
-function err(res, status, code, message) {
-  send(res, status, { error: code, message, status });
+function err(res, status, code, message, headers = CORS_HEADERS) {
+  send(res, status, { error: code, message, status }, headers);
+}
+
+/** RFC 9457 problem details, the error format of the form endpoints. */
+function sendProblem(res, status, title, { detail, errors } = {}, headers = {}) {
+  const payload = JSON.stringify({ type: 'about:blank', title, status, detail, errors });
+  res.writeHead(status, {
+    'content-type': 'application/problem+json',
+    'content-length': Buffer.byteLength(payload),
+    ...headers,
+  });
+  res.end(payload);
+}
+
+const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/** One email address, on one line. */
+function isAddress(value) {
+  return typeof value === 'string' && value.length <= 254
+    && !CONTROL_CHARACTER.test(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function hostOf(value) {
+  try {
+    return new URL(value).host;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * May this request post a contact form? A request from this origin, or
+ * from no browser at all, may; one from another site only if its origin is
+ * listed. This is the rule of functions/_lib/go/guard.js, written out here
+ * because the stub is a single file.
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {{ allowed: boolean, cors: Record<string, string> }}
+ */
+function guard(req) {
+  const site = req.headers['sec-fetch-site'];
+  const origin = req.headers.origin;
+  const listed = typeof origin === 'string' && ALLOWED_ORIGINS.has(origin);
+  const cors = listed ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+
+  if (site === 'same-origin' || site === 'none') return { allowed: true, cors: {} };
+  if (site !== undefined) return { allowed: listed, cors };
+  if (origin === undefined) return { allowed: true, cors: {} };
+  const host = hostOf(origin);
+  if (host !== null && host === req.headers.host) return { allowed: true, cors: {} };
+  return { allowed: listed, cors };
+}
+
+/** The checks of functions/_lib/go/contact.js: at most one error per field. */
+function validateContact(body) {
+  const text = (value) => (typeof value === 'string' ? value : '');
+  const name = text(body.name).trim();
+  const email = text(body.email).trim();
+  const subject = text(body.subject).trim();
+  const message = text(body.message);
+
+  const errors = [];
+  const fail = (field, detail) => errors.push({ detail, pointer: `#/${field}` });
+
+  if (!name) fail('name', 'Enter your name.');
+  else if (CONTROL_CHARACTER.test(name)) fail('name', 'Name must be a single line.');
+  else if (name.length > CONTACT_LIMITS.name) fail('name', 'Name must be 200 characters or fewer.');
+
+  if (!email) fail('email', 'Enter your email address.');
+  else if (!isAddress(email)) fail('email', 'Enter an email address like name@example.com.');
+
+  if (CONTROL_CHARACTER.test(subject)) fail('subject', 'Subject must be a single line.');
+  else if (subject.length > CONTACT_LIMITS.subject) fail('subject', 'Subject must be 200 characters or fewer.');
+
+  if (!message.trim()) fail('message', 'Enter a message.');
+  else if (message.length > CONTACT_LIMITS.message) fail('message', 'Message must be 10,000 characters or fewer.');
+
+  return errors.length ? { errors } : { data: { name, email, subject, message } };
+}
+
+const sha256 = (text) => createHash('sha256').update(text).digest();
+
+/** Does the request carry GO_EMAIL_SECRET as a bearer token? Never, while it is unset. */
+function hasServerSecret(req) {
+  const given = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim();
+  if (!EMAIL_SECRET || !given) return false;
+  return timingSafeEqual(sha256(given), sha256(EMAIL_SECRET));
 }
 
 async function readJson(req) {
@@ -255,14 +370,50 @@ route('GET', '/go/newsletter/preferences', (_req, res, _params, url) => {
   send(res, 200, { subscriptions: [...set], available: NEWSLETTER_LISTS });
 });
 
+// /go/contact ────────────────────────────────────────────────────────
+// The endpoint a page calls. The recipient is CONTACT_TO; nothing in the
+// request can change it.
+
+route('POST', '/go/contact', async (req, res) => {
+  const access = guard(req);
+  if (!access.allowed) return sendProblem(res, 403, 'Cross-site request refused');
+  const { cors } = access;
+
+  if (Number(req.headers['content-length']) > CONTACT_LIMITS.body) {
+    return sendProblem(res, 413, 'Message too large', {}, cors);
+  }
+  const body = await readJson(req);
+  if (!isPlainObject(body)) return sendProblem(res, 400, 'Body must be a JSON object', {}, cors);
+
+  const checked = validateContact(body);
+  if (checked.errors) {
+    return sendProblem(res, 422, 'Invalid form data', { detail: 'The message was not sent.', errors: checked.errors }, cors);
+  }
+
+  const id = `msg_${randomUUID().slice(0, 8)}`;
+  sentEmails.push({ id, to: CONTACT_TO, template: 'contact-form', data: checked.data, queuedAt: new Date().toISOString() });
+  // Echo to stdout so devs can see what their app would have sent
+  console.log(`[contact] queued ${id} → ${CONTACT_TO}`);
+  send(res, 202, { status: 'queued', id }, cors);
+});
+
 // /go/email ──────────────────────────────────────────────────────────
+// The internal sender, for server code. No CORS headers: no page calls it.
 
 route('POST', '/go/email', async (req, res) => {
-  const body = await readJson(req);
-  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON');
-  if (!body?.to || !body?.template) {
-    return err(res, 400, 'invalid_input', 'to and template are required');
+  if (!hasServerSecret(req)) {
+    return err(res, 401, 'unauthorized', 'A server secret is required', { 'WWW-Authenticate': 'Bearer' });
   }
+  const body = await readJson(req);
+  if (!isPlainObject(body)) return err(res, 400, 'invalid_input', 'Body must be a JSON object', {});
+  if (!isAddress(body.to)) return err(res, 422, 'invalid_input', 'to must be one email address', {});
+  if (!EMAIL_TEMPLATES.includes(body.template)) {
+    return err(res, 422, 'invalid_input', 'template is not registered', {});
+  }
+  if (body.data != null && !isPlainObject(body.data)) {
+    return err(res, 422, 'invalid_input', 'data must be an object', {});
+  }
+
   const id = `msg_${randomUUID().slice(0, 8)}`;
   const record = {
     id,
@@ -274,7 +425,7 @@ route('POST', '/go/email', async (req, res) => {
   sentEmails.push(record);
   // Echo to stdout so devs can see what their app would have sent
   console.log(`[email] queued ${id} → ${body.to} (template=${body.template})`);
-  send(res, 202, { status: 'queued', id });
+  send(res, 202, { status: 'queued', id }, {});
 });
 
 // Inspector endpoints (dev convenience, not in the contract) ─────────
@@ -292,14 +443,31 @@ route('GET', '/go/__debug/state', (_req, res) => {
 // ── Server ──────────────────────────────────────────────────────────
 
 const server = createServer(async (req, res) => {
-  // CORS preflight
+  const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
+
+  // CORS preflight. The contact form answers one for listed origins only,
+  // and the internal mail sender answers none.
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, CORS_HEADERS);
+    const origin = req.headers.origin;
+    if (url.pathname === '/go/contact') {
+      if (typeof origin === 'string' && ALLOWED_ORIGINS.has(origin)) {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': origin,
+          Vary: 'Origin',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        });
+      } else {
+        res.writeHead(403);
+      }
+    } else if (url.pathname === '/go/email') {
+      res.writeHead(404);
+    } else {
+      res.writeHead(204, CORS_HEADERS);
+    }
     res.end();
     return;
   }
-
-  const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
   for (const r of routes) {
     if (r.method !== req.method) continue;
@@ -318,10 +486,13 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
+  // The port actually bound: PORT=0 asks the system for a free one.
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const others = [...ALLOWED_ORIGINS].join(', ') || 'no other origin';
   const lines = [
     '',
     '🌬️  Vanilla Breeze /go/* dev stub',
-    `    listening on http://localhost:${PORT}`,
+    `    listening on http://localhost:${port}`,
     '',
     '    Endpoints:',
     '      GET    /go/notify/messages           list notifications',
@@ -333,11 +504,16 @@ server.listen(PORT, () => {
     '      POST   /go/newsletter/subscribe      add to lists',
     '      POST   /go/newsletter/unsubscribe    remove from lists',
     '      GET    /go/newsletter/preferences    email-keyed preferences',
-    '      POST   /go/email                     queue templated email',
+    '      POST   /go/contact                   contact form, to the configured inbox',
+    '      POST   /go/email                     queue templated email (server code, bearer secret)',
     '      GET    /go/__debug/state             dump in-memory state',
     '',
+    '    Mail:',
+    `      /go/contact records for ${CONTACT_TO}; accepts posts from this origin and ${others}`,
+    `      /go/email ${EMAIL_SECRET ? 'needs the GO_EMAIL_SECRET bearer token' : 'is closed: set GO_EMAIL_SECRET to open it'}`,
+    '',
     '    Wire it up:',
-    `      VBService.configure({ baseUrl: 'http://localhost:${PORT}/go' });`,
+    `      VBService.configure({ baseUrl: 'http://localhost:${port}/go' });`,
     '',
   ];
   console.log(lines.join('\n'));

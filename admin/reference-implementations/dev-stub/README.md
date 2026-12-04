@@ -22,9 +22,20 @@ Default port: **3010**.
 
 ## Wire it up from the browser
 
-The stub sends `Access-Control-Allow-Origin: *` on every response so a
-page served at `https://vb.test` can reach `http://localhost:3010`
-without proxy gymnastics.
+The stub sends `Access-Control-Allow-Origin: *` on its read and
+subscription endpoints so a page served at `https://vb.test` can reach
+`http://localhost:3010` without proxy gymnastics.
+
+The two mail endpoints follow the real contract instead. `/go/contact`
+accepts a post from the stub's own origin and from the origins in
+`GO_ALLOWED_ORIGINS`, which defaults to `https://vb.test`. `/go/email`
+is for server code and is closed until you set `GO_EMAIL_SECRET`.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CONTACT_TO` | `dev-inbox@example.test` | The inbox `/go/contact` records messages for |
+| `GO_ALLOWED_ORIGINS` | `https://vb.test` | Comma-separated origins that may post to `/go/contact` |
+| `GO_EMAIL_SECRET` | none | Bearer token `/go/email` requires; unset means 401 for everyone |
 
 ```html
 <script>
@@ -75,10 +86,18 @@ curl -s -X POST http://localhost:3010/go/newsletter/subscribe \
   -d '{"email":"a@example.com","lists":["weekly-digest"]}'
 curl -s 'http://localhost:3010/go/newsletter/preferences?email=a@example.com' | jq
 
-# Email — the stub logs to stdout instead of sending
+# Contact form — what a page sends. The recipient is CONTACT_TO, whatever
+# the request says. The stub logs to stdout instead of sending.
+curl -s -X POST http://localhost:3010/go/contact \
+  -H 'content-type: application/json' \
+  -d '{"name":"Ada","email":"ada@example.com","subject":"Hello","message":"hi"}'
+
+# Email — for server code only. Start the stub with GO_EMAIL_SECRET=s3cr3t;
+# without the header (or the variable) this answers 401.
 curl -s -X POST http://localhost:3010/go/email \
   -H 'content-type: application/json' \
-  -d '{"to":"user@example.com","template":"contact-form","data":{"name":"Ada","email":"ada@example.com","message":"hi"}}'
+  -H 'authorization: Bearer s3cr3t' \
+  -d '{"to":"user@example.com","template":"newsletter-welcome","data":{"lists":["release-notes"]}}'
 ```
 
 ## Inspecting state
@@ -90,12 +109,17 @@ why a UI is showing stale data — restart the script to wipe.
 ## Limitations
 
 - **No persistence.** State resets on every restart.
-- **No auth.** Pretend whatever sits in front of this in production
-  rejects unauthenticated requests; the stub does not.
+- **No user auth.** Only `/go/email` checks a secret. Pretend whatever
+  sits in front of this in production rejects unauthenticated requests
+  to the rest; the stub does not.
+- **Which origins may post a contact form.** The stub's own, and
+  `https://vb.test`. Change the list with
+  `GO_ALLOWED_ORIGINS='https://a.test,https://b.test'`. A real backend
+  lists none by default. The other endpoints accept any origin.
 - **No rate limiting.**
-- **No email actually sent.** `/go/email` logs to stdout and queues an
-  in-memory record. Use the Cloudflare or Express ref implementation for
-  real Sendgrid/Postmark/SES delivery.
+- **No email actually sent.** `/go/contact` and `/go/email` log to stdout
+  and queue an in-memory record. Use the Cloudflare or Express ref
+  implementation for real Sendgrid/Postmark/SES delivery.
 - **Single seed user.** `/go/notify/*` doesn't model multiple users —
   notifications are global.
 
