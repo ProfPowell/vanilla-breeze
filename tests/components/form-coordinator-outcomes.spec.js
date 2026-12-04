@@ -20,14 +20,15 @@ const sentLines = (sent) => sent.map((r) => `${r.method} ${r.path}${r.search}`);
 test.describe('V1: one request per submission', () => {
   test('Enter twice and a second button send one request (Review Focus 1)', async ({ page }) => {
     const sent = recordRequests(page);
-    await loadForm(page, form('/__form/slow?ms=400').replace('<p data-form-success',
-      '<button type="submit" id="alt" formaction="/__form/slow?ms=400&amp;alt=1">Save a copy</button><p data-form-success'));
+    // The request is held open long enough for all three actions on a slow machine.
+    await loadForm(page, form('/__form/slow?ms=1500').replace('<p data-form-success',
+      '<button type="submit" id="alt" formaction="/__form/slow?ms=1500&amp;alt=1">Save a copy</button><p data-form-success'));
     await page.focus('#t');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await page.click('#alt');
     await expect(page.locator('form')).toHaveAttribute('data-success', '');
-    expect(sentLines(sent)).toEqual(['POST /__form/slow?ms=400']);
+    expect(sentLines(sent)).toEqual(['POST /__form/slow?ms=1500']);
   });
 
   test('the form can be sent again once the first request has settled', async ({ page }) => {
@@ -169,7 +170,7 @@ test.describe('V13: a success always says so', () => {
   });
 
   test('the next submit clears the message, and the next success shows it again', async ({ page }) => {
-    await loadForm(page, BARE().replace('/__form/ok', '/__form/slow?ms=300'));
+    await loadForm(page, BARE().replace('/__form/ok', '/__form/slow?ms=1500'));
     await page.click('#go');
     await expect(page.locator('[data-form-success]')).toHaveText('Sent. Thank you.');
     await page.click('#go');
@@ -183,6 +184,21 @@ test.describe('V13: a success always says so', () => {
     await page.click('#go');
     await expect(page.locator('[data-form-success]')).toBeFocused();
     await expect(page.locator('#t')).toBeHidden();
+  });
+
+  test('a success message left showing after the page cleared data-success is hidden by the next submit', async ({ page }) => {
+    await loadForm(page, form('/__form/ok'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toBeVisible();
+    // The page lets the user send another one, and the next attempt fails.
+    await page.evaluate(() => {
+      const f = document.querySelector('form');
+      delete f.dataset.success;
+      f.setAttribute('action', '/__form/error');
+    });
+    await page.evaluate(() => document.querySelector('form').requestSubmit());
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('[data-form-success]')).toBeHidden();
   });
 
   test('a success element nested in a wrapper is shown without blanking the form', async ({ page }) => {
@@ -269,7 +285,7 @@ test.describe('V6: data-submit works without data-validate', () => {
   });
 
   test('a loading button follows the request and ignores a cancelled submission', async ({ page }) => {
-    await loadForm(page, `<form data-submit="fetch" action="/__form/slow?ms=300" method="post">
+    await loadForm(page, `<form data-submit="fetch" action="/__form/slow?ms=1500" method="post">
       <label for="t">Title</label><input id="t" name="title" value="Hello">
       <button type="submit" id="go" data-loading="Saving">Save</button></form>`);
     await page.evaluate(() => {
@@ -315,16 +331,26 @@ test.describe('V5: a redirect is acceptance only when it led somewhere that work
     expect(page.url()).toBe(url);
   });
 
-  test('a redirect that re-sends the POST to an endpoint with field errors shows them', async ({ page }) => {
-    const sent = recordRequests(page);
-    await loadForm(page, INVALID().replace('action="/__form/invalid"', 'action="/__form/redirect?to=invalid&amp;status=307"'), UPGRADED);
-    const url = page.url();
-    await page.click('#go');
-    await expect(page.locator('form-field')).toContainText('That address is already registered.');
-    await expect(page.locator('form')).toHaveAttribute('data-error', '');
-    expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /__form/redirect', 'POST /__form/invalid']);
-    expect(page.url()).toBe(url);
-  });
+  for (const status of [307, 308]) {
+    test(`a ${status}, which re-sends the POST, to an endpoint with field errors shows them`, async ({ page }) => {
+      const sent = recordRequests(page);
+      await loadForm(page, INVALID().replace('action="/__form/invalid"', `action="/__form/redirect?to=invalid&amp;status=${status}"`), UPGRADED);
+      const url = page.url();
+      await page.click('#go');
+      await expect(page.locator('form-field')).toContainText('That address is already registered.');
+      await expect(page.locator('form')).toHaveAttribute('data-error', '');
+      expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /__form/redirect', 'POST /__form/invalid']);
+      expect(page.url()).toBe(url);
+    });
+  }
+
+  for (const status of [301, 302, 303, 307, 308]) {
+    test(`a ${status} that leads to a page takes the user there`, async ({ page }) => {
+      await loadForm(page, form(`/__form/redirect?status=${status}`));
+      await Promise.all([page.waitForURL('**/__form/landed'), page.click('#go')]);
+      await expect(page.locator('#landed')).toBeVisible();
+    });
+  }
 
   test('a redirect to an answer that is not a page is a success here, not a navigation', async ({ page }) => {
     await loadForm(page, form('/__form/redirect?to=ok'));
@@ -454,6 +480,18 @@ test.describe('V3: a server message describes the previous attempt only', () => 
     await expect(region).toContainText('Plan: Choose a plan.');
     await expect(region).toContainText('We could not save your details.');
     await expect(page.locator('form')).toHaveAttribute('data-error', '');
+  });
+
+  test('a custom element in a form-field with a name attribute and no name property gets the message on its field', async ({ page }) => {
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/invalid" method="post">
+      <form-field><label for="r">Plan rating</label>
+        <star-rating id="r" name="plan" label="Plan rating"></star-rating><output class="error"></output></form-field>
+      <button type="submit" id="go">Save</button>
+    </form>`, UPGRADED);
+    expect(await page.locator('star-rating').evaluate((el) => 'name' in el && typeof el.name === 'string')).toBe(false);
+    await page.click('#go');
+    await expect(page.locator('form-field output.error')).toHaveText('Choose a plan.');
+    await expect(page.locator('[data-form-error]')).not.toContainText('Choose a plan.');
   });
 
   test('messages that are lists are joined, and a value that is not a message is not shown as one', async ({ page }) => {
