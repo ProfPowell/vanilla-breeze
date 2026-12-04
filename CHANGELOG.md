@@ -23,6 +23,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Documentation for coding agents.** The build now generates `llms.txt` (how to load Vanilla Breeze, the rules for writing markup, one line per layout and component), one Markdown file per component from its manifest (example, attributes and values, structure, events, keyboard), `attributes.md`, `native-elements.md` and a single `llms-full.txt`. They ship in the package under `dist/cdn/llms/` (exports `vanilla-breeze/llms.txt`, `vanilla-breeze/llms-full.txt`, `vanilla-breeze/llms/*`) and are served at `/llms.txt`, `/llms-full.txt` and `/cdn/llms/`. See [AI Agents](https://vanilla-breeze.com/docs/integrations/ai-agents/).
 
 ### Changed
+- **`data-submit="fetch"` refuses a method or encoding it cannot send (breaking).** `method="put"` used to go out as POST and `enctype="application/json"` as urlencoded; now nothing is sent and the form-level error is shown.
+- **`data-mask` no longer sets `maxlength` (breaking).**
 - **`VBService` parses any `+json` response**, such as `application/problem+json`, and no longer breaks when markup on the page carries `id="__vbServiceConfig"`.
 - **`npm run preview`** runs the full build before serving `site/dist/pages` on port 3456; it used to skip the bundle and demo builds.
 
@@ -30,6 +32,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`<dl-item>` is gone (breaking).** It was VB's named alternative to the `<div>` that HTML allows around a `<dt>`/`<dd>` group, but it is not a permitted child of `<dl>`, and axe reports it as a serious failure (`definition-list`, `dlitem`). Replace `<dl-item>` with `<div>`: every `<dl>` variant (`data-variant`, `data-bordered`, `data-striped`, `data-density`) styles the two identically, so nothing else changes. `<page-info>` and `<page-stats>` now render `<div>` groups.
 
 ### Fixed
+- **`data-submit="fetch"` no longer sends a form twice.** Further submits are ignored while a request is pending.
+- **A server error is always shown.** A message for a control outside `<form-field>`, or for the form as a whole, used to disappear; it now appears in the summary or in `[data-form-error]`.
+- **A redirect after a fetch submission takes the user to that page.** The response used to be discarded and the success message shown.
+- **A fetch success with no `[data-form-success]` no longer blanks the form.** A status message is added and the form stays; `data-message-success` sets its text.
+- **`data-submit` works without `data-validate`**, with the browser's own validation messages.
+- **Email and newsletter forms with `data-validate` wait for validation.** They sent an invalid form once and a valid form twice.
+- **Draft autosave keeps the draft when a submission fails**, is stopped by validation or is never answered.
+- **`data-mask` never drops or shifts what was entered.** A value that does not fit is left as it is and marked invalid, and the card preset takes 15 to 19 digits.
 - **Footer navigation links have a gap.** `nav.horizontal` inside `footer.site` rendered its links touching ("About Pricing Support"), including in the Simple Footer pattern; they are now spaced.
 - **`data-layout="center"` (and `<layout-center>`) no longer collapses inside a stack, cover or grid.** A `<section>` or `<article>` with `data-layout="center"` placed directly in a flex or grid parent shrank to its padding, wrapping text one character per line, unless it also had `data-layout-gap`. It now takes the available width in every parent.
 - **Pattern examples pass `vb-check`:** the checkout, registration and sign-in patterns no longer use `<div>` for layout, the chat patterns no longer use inline styles, and a few missing `scope`, `aria-label` and `autocomplete` values are corrected.
