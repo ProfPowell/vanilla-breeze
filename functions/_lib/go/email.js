@@ -19,7 +19,7 @@
  * four templates VB names in /docs/extensibility/service-contracts/.
  */
 
-import { json, err, readJson, newId } from './shared.js';
+import { json, err, readJson, newId, isPlainObject } from './shared.js';
 
 const TEMPLATES = {
   'page-watch-update': (d) =>
@@ -49,11 +49,6 @@ export function isAddress(value) {
     && value.length <= 254
     && !CONTROL_CHARACTER.test(value)
     && ADDRESS.test(value);
-}
-
-/** @param {unknown} value */
-function isPlainObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** @param {string} message */

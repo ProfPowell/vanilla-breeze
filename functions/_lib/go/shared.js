@@ -51,6 +51,15 @@ export async function readJson(request) {
   }
 }
 
+/**
+ * A JSON object, as opposed to a list, a string, a number or null.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** CORS preflight — always 204. */
 export function handlePreflight() {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
