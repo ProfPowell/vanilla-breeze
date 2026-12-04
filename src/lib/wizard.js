@@ -40,6 +40,7 @@ import {
 } from './form-conditions.js';
 import { isPersistable } from '../utils/_persist-filter.js';
 import { registerInit } from '../utils/_init-registry.js';
+import { isCoordinated } from './form-coordinated.js';
 
 const STORE_NS = 'wizard';
 const SESSION_KEY = 'vb:wizard-session';
@@ -474,9 +475,10 @@ class WizardController {
       this.next();
       return;
     }
-    // data-validate: the coordinator cancels every first-pass submit and
-    // may block it; completion waits for its vb:beforesubmit instead.
-    if (this.#form.hasAttribute('data-validate')) return;
+    // A coordinated form (data-validate or data-submit): the coordinator
+    // cancels every first-pass submit and may block it; completion waits
+    // for its vb:beforesubmit instead.
+    if (isCoordinated(this.#form)) return;
     this.#complete();
   }
 
@@ -487,7 +489,7 @@ class WizardController {
    * @param {Event} e
    */
   #handleBeforeSubmit(e) {
-    if (!this.#form.hasAttribute('data-validate')) return;
+    if (!isCoordinated(this.#form)) return;
     queueMicrotask(() => {
       if (!e.defaultPrevented && this.#isLastStep()) this.#complete();
     });

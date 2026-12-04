@@ -31,6 +31,7 @@
  */
 
 import { registerInit } from './_init-registry.js';
+import { isCoordinated } from '../lib/form-coordinated.js';
 
 const SELECTOR = 'button[data-loading]';
 const ENHANCED = new WeakSet();
@@ -147,15 +148,16 @@ function maybeActivate(form, submitter) {
 //    submit event is a real submission — including one an author's handler
 //    cancels to send it with fetch (the spinner covers that request; clear
 //    it with deactivate() or let the timeout revert it).
-//  - form-coordinator forms (form[data-validate], novalidate): the
-//    coordinator cancels every native submit and validates itself, so the
-//    native submit says nothing. Wait for its vb:beforesubmit, which fires
-//    only after validation passes (every data-submit mode), unless cancelled.
-//    An invalid submit therefore never starts the spinner.
+//  - form-coordinator forms (form[data-validate] or form[data-submit]): the
+//    coordinator cancels every native submit, and with data-validate it
+//    validates itself, so the native submit says nothing. Wait for its
+//    vb:beforesubmit, which fires only once the form is valid (every
+//    data-submit mode), unless cancelled. An invalid submit, or one a
+//    listener stops, therefore never starts the spinner.
 // Both listeners sit on the document (bubble phase), after form handlers.
 document.addEventListener('submit', (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
-  if (form.matches('[data-validate]')) return;
+  if (isCoordinated(form)) return;
   maybeActivate(form, /** @type {SubmitEvent} */ (e).submitter);
 });
 

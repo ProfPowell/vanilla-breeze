@@ -232,3 +232,68 @@ test.describe('V5: a redirect is followed by the page', () => {
     await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled');
   });
 });
+
+test.describe('V6: data-submit works without data-validate', () => {
+  test('fetch: the browser validates, then one request is sent', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, `<form data-submit="fetch" action="/__form/ok" method="post">
+      <label for="t">Title</label><input id="t" name="title" required>
+      <button type="submit" id="go">Save</button>
+    </form>`);
+    expect(await page.locator('form').evaluate((f) => f.noValidate)).toBe(false);
+    await page.click('#go');
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
+    await expect(page.locator('form')).not.toHaveAttribute('data-error');
+    await page.fill('#t', 'Hello');
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sentLines(sent)).toEqual(['POST /__form/ok']);
+  });
+
+  test('event: vb:submit fires once with the form data', async ({ page }) => {
+    await loadForm(page, `<form data-submit="event" action="/x">
+      <label for="t">Title</label><input id="t" name="title" value="Hello">
+      <button type="submit" id="go">Save</button></form>`);
+    await page.evaluate(() => {
+      window.__got = [];
+      document.querySelector('form').addEventListener('vb:submit', (e) => window.__got.push(Object.fromEntries(e.detail)));
+    });
+    await page.click('#go');
+    await expect.poll(() => page.evaluate(() => window.__got)).toEqual([{ title: 'Hello' }]);
+  });
+
+  test('a loading button follows the request and ignores a cancelled submission', async ({ page }) => {
+    await loadForm(page, `<form data-submit="fetch" action="/__form/slow?ms=300" method="post">
+      <label for="t">Title</label><input id="t" name="title" value="Hello">
+      <button type="submit" id="go" data-loading="Saving">Save</button></form>`);
+    await page.evaluate(() => {
+      document.querySelector('form').addEventListener('vb:beforesubmit', (e) => { if (!window.__allow) e.preventDefault(); });
+    });
+    await page.click('#go');
+    await page.waitForTimeout(100);
+    await expect(page.locator('#go')).not.toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__allow = true; });
+    await page.click('#go');
+    await expect(page.locator('#go')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    await expect(page.locator('#go')).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('a wizard with data-submit completes once', async ({ page }) => {
+    await loadForm(page, `<form data-wizard data-submit action="/__form/landed" method="get">
+      <fieldset data-wizard-step><legend>A</legend><label for="a">A</label><input id="a" name="a" value="x"></fieldset>
+    </form>`, 'form[data-wizard-enhanced][data-vb-enhanced]');
+    await page.evaluate(() => {
+      sessionStorage.setItem('completes', '0');
+      document.querySelector('form').addEventListener('wizard:complete', () => {
+        sessionStorage.setItem('completes', String(Number(sessionStorage.getItem('completes')) + 1));
+      });
+    });
+    await Promise.all([
+      page.waitForURL('**/__form/landed?**'),
+      page.locator('form [type="submit"]').filter({ visible: true }).click(),
+    ]);
+    expect(await page.evaluate(() => sessionStorage.getItem('completes'))).toBe('1');
+  });
+});

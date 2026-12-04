@@ -5,6 +5,11 @@
  * forms that opt in via `data-validate`. Works with the FormField web
  * component for field-level validation timing.
  *
+ * `data-submit` also works on its own. Without `data-validate` the form
+ * keeps the browser's validation and its messages (no `novalidate`), so a
+ * submit event means the form is already valid; `vb:beforesubmit` and the
+ * chosen mode then run as they do with `data-validate`.
+ *
  * Submit modes (via `data-submit` attribute on <form>):
  *   - absent / "native": validate then submit natively (requestSubmit with
  *     the original submitter, so its name/value/formaction/formmethod apply)
@@ -31,6 +36,8 @@
  *   data-message-network                 network error text
  *   data-message-success                 success text, when no [data-form-success] is authored
  */
+
+import { COORDINATED } from './form-coordinated.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -768,7 +775,9 @@ function submitNatively(form, submitter) {
 function enhanceForm(form) {
   if (form.hasAttribute('data-vb-enhanced')) return;
 
-  form.setAttribute('novalidate', '');
+  // With data-validate the coordinator validates, so the browser must not.
+  // With data-submit alone the browser's validation and messages stay.
+  if (form.hasAttribute('data-validate')) form.setAttribute('novalidate', '');
   form.setAttribute('data-vb-enhanced', '');
 
   const summary = findSummary(form);
@@ -872,10 +881,11 @@ function enhanceForm(form) {
 
 /**
  * Initialize form coordination globally.
- * Enhances all forms with `data-validate` and observes for dynamic additions.
+ * Enhances all forms with `data-validate` or `data-submit` and observes
+ * for dynamic additions.
  */
 export function initFormCoordinator() {
-  for (const form of document.querySelectorAll('form[data-validate]')) {
+  for (const form of document.querySelectorAll(COORDINATED)) {
     enhanceForm(/** @type {HTMLFormElement} */ (form));
   }
 
@@ -884,10 +894,10 @@ export function initFormCoordinator() {
       for (const node of mutation.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
         const el = /** @type {Element} */ (node);
-        if (el.matches?.('form[data-validate]')) {
+        if (el.matches?.(COORDINATED)) {
           enhanceForm(/** @type {HTMLFormElement} */ (el));
         }
-        el.querySelectorAll?.('form[data-validate]').forEach(f =>
+        el.querySelectorAll?.(COORDINATED).forEach(f =>
           enhanceForm(/** @type {HTMLFormElement} */ (f))
         );
       }
