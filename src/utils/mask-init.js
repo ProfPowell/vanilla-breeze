@@ -11,10 +11,18 @@
  * invalid. There are two ways not to fit:
  *   - incomplete: started, but shorter than the mask (or than a preset's
  *     minimum: a card number is complete from 15 digits);
- *   - too long: more characters than the mask holds, such as a telephone
- *     number pasted with its country code. Such a value is left exactly as
- *     entered. Nothing is removed or moved: a mask that drops or shifts a
- *     digit turns one number into another without saying so.
+ *   - it would have to be changed to fit. Such a value is left exactly as
+ *     entered: a mask that drops or regroups a character turns one value
+ *     into another without saying so.
+ *
+ * What "would have to be changed" means depends on how the value arrived:
+ *   - Typed one character at a time, a character the mask does not accept
+ *     is refused as it is typed, in front of the user. A value that grows
+ *     past the mask is left as it is.
+ *   - A whole value (pasted over everything, autofilled, set by script, or
+ *     authored) is formatted only if nothing in it would be lost and its
+ *     grouping would not change. "+45 12 34 56 78" is not "(451) 234-5678"
+ *     and "1/5/2026" is not "15/20/26". See strictRaw().
  * data-raw-value mirrors the unformatted value for scripts; it is not
  * submitted (the form posts the formatted value).
  *
@@ -142,6 +150,63 @@ function extractRaw(value, pattern, acceptRegex) {
   return raw;
 }
 
+/** Separators people put in a value themselves. White space is one. */
+const SEPARATOR = /[\s\-./()]/;
+
+/**
+ * Read a whole value against the mask, strictly. It fits only if
+ * formatting it would lose nothing and regroup nothing:
+ *
+ *  - every character is taken by the next slot, or is a separator: white
+ *    space, one of `- . / ( )`, or one of the mask's own literals;
+ *  - a separator never falls inside one of the mask's groups. A person who
+ *    writes "1/5/2026" or "45 12 34 56 78" has grouped the characters
+ *    their own way, and moving them into the mask's groups would make a
+ *    different value;
+ *  - a mask literal in its own place is always fine, so a value the mask
+ *    formatted itself reads back unchanged.
+ *
+ * A character the mask accepts somewhere is never read as a separator,
+ * even if the pattern also uses it as a literal ("1" in "+1 ###-####").
+ *
+ * @param {string} value
+ * @param {string} pattern
+ * @param {RegExp} acceptRegex - The characters the mask's slots take
+ * @returns {string | null} The characters for the slots, or null when the
+ *   value does not fit. A result longer than the mask is too long for it.
+ */
+function strictRaw(value, pattern, acceptRegex) {
+  const literals = new Set([...pattern].filter((ch) => !isToken(ch)));
+  let raw = '';
+  let j = 0;
+  for (const ch of value) {
+    // A literal where the mask has it.
+    if (j < pattern.length && !isToken(pattern[j]) && ch === pattern[j]) { j++; continue; }
+
+    if (!acceptRegex.test(ch) && (SEPARATOR.test(ch) || literals.has(ch))) {
+      const insideGroup = j > 0 && j < pattern.length && isToken(pattern[j]) && isToken(pattern[j - 1]);
+      if (insideGroup) return null;
+      continue;
+    }
+
+    // A character meant as input. Step over literals the value left out.
+    while (j < pattern.length && !isToken(pattern[j])) j++;
+    if (j >= pattern.length) { raw += ch; continue; } // past the end: too long
+    if (!acceptsChar(pattern[j], ch)) return null; // the mask has no place for it
+    raw += ch;
+    j++;
+  }
+  return raw;
+}
+
+/** Edits made one character at a time, in front of the user. */
+function isTyping(inputType) {
+  return inputType === 'insertText'
+    || inputType === 'insertCompositionText'
+    || inputType === 'insertFromComposition'
+    || inputType.startsWith('delete');
+}
+
 /** Caret index just after the Nth user character (N = 0: first token slot). */
 function caretFor(n, formatted, pattern) {
   let counted = 0;
@@ -211,18 +276,29 @@ function enhanceInput(input) {
   /** Value and edit type captured just before each edit. */
   let before = null;
   let inputType = '';
+  /** Did the edit replace everything that was there (or was the field empty)? */
+  let replacedAll = false;
+  /**
+   * The value is a whole one that did not fit and was left as entered. Until
+   * it fits, every edit is read strictly: reformatting it on the next
+   * keystroke would do the very thing it was spared.
+   */
+  let asEntered = false;
   /** The message we set for a value that does not fit, so we never clear someone else's. */
   let ownMessage = '';
 
-  function validate() {
+  /**
+   * @param {boolean} [fits] - false when the value was left as entered
+   */
+  function validate(fits = true) {
     const raw = input.dataset.rawValue || '';
     const incomplete = raw.length > 0 && raw.length < complete;
-    const tooLong = raw.length > slots;
-    if (incomplete || tooLong) {
+    const misfit = !fits || raw.length > slots;
+    if (incomplete || misfit) {
       const hint = input.getAttribute('placeholder');
       if (input.dataset.maskMessage) {
         ownMessage = input.dataset.maskMessage;
-      } else if (tooLong) {
+      } else if (misfit) {
         ownMessage = hint ? `Enter a value like ${hint}.` : 'Enter a value in the expected format.';
       } else {
         ownMessage = hint ? `Enter the complete value, like ${hint}.` : 'Enter the complete value.';
@@ -235,27 +311,38 @@ function enhanceInput(input) {
   }
 
   /**
-   * A value with more characters than the mask holds is left exactly as it
-   * is and marked invalid. Cutting it to fit would change the number.
-   * @param {string} raw
+   * A value that would have to be changed to fit is left exactly as it is
+   * and marked invalid.
+   * @param {boolean} whole - It arrived as a whole value (see asEntered)
    */
-  function leaveAsEntered(raw) {
-    input.dataset.rawValue = raw;
-    validate();
+  function leaveAsEntered(whole) {
+    asEntered = whole;
+    input.dataset.rawValue = extractRaw(input.value, pattern, acceptRegex);
+    validate(false);
   }
 
-  /** Format the whole current value (init, reset, programmatic). */
-  function formatAll() {
-    const raw = extractRaw(input.value, pattern, acceptRegex);
-    if (raw.length > slots) {
-      leaveAsEntered(raw);
-      return;
+  /**
+   * Read the current value as a whole one and format it if it fits.
+   * @returns {string | null} The formatted value, or null when it was left as entered
+   */
+  function formatWhole() {
+    const raw = strictRaw(input.value, pattern, acceptRegex);
+    if (raw === null || raw.length > slots) {
+      leaveAsEntered(true);
+      return null;
     }
     const formatted = applyMask(raw, pattern);
     // Only write when it changes: a .value write marks the control dirty.
     if (input.value !== formatted) input.value = formatted;
     input.dataset.rawValue = raw;
+    asEntered = false;
     validate();
+    return formatted;
+  }
+
+  /** Format the whole current value (init, reset, programmatic). */
+  function formatAll() {
+    formatWhole();
   }
 
   input.addEventListener('compositionstart', () => { composing = true; });
@@ -263,10 +350,26 @@ function enhanceInput(input) {
   input.addEventListener('beforeinput', (e) => {
     before = input.value;
     inputType = /** @type {InputEvent} */ (e).inputType || '';
+    replacedAll = input.value === ''
+      || (input.selectionStart === 0 && input.selectionEnd === input.value.length);
   });
 
   function handleFormat() {
     if (composing) return;
+
+    // A whole value: no edit was announced (autofill, a script), or
+    // something other than typing replaced everything (a paste, a drop).
+    // And any edit to a value that was left as entered, until it fits.
+    const whole = inputType === '' || (!isTyping(inputType) && replacedAll);
+    if (whole || asEntered) {
+      before = null;
+      inputType = '';
+      const formatted = formatWhole();
+      if (formatted !== null && document.activeElement === input) {
+        input.setSelectionRange(formatted.length, formatted.length);
+      }
+      return;
+    }
 
     // User characters before the caret, read with the same pattern walk.
     const cursor = input.selectionStart ?? input.value.length;
@@ -290,8 +393,11 @@ function enhanceInput(input) {
     before = null;
     inputType = '';
 
+    // Typed past the end of the mask: left as it is. The characters before
+    // the last one were formatted by the mask, so a correction is read the
+    // ordinary way and formats again.
     if (raw.length > slots) {
-      leaveAsEntered(raw);
+      leaveAsEntered(false);
       return;
     }
     const formatted = applyMask(raw, pattern);

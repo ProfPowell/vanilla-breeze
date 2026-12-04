@@ -411,6 +411,93 @@ test.describe('data-mask', () => {
     expect(await p.getAttribute('data-raw-value')).toBe('15551234567');
   });
 
+  /** Set a whole value the way a paste, autofill or a script does. */
+  const enter = (locator, value) => locator.evaluate((/** @type {HTMLInputElement} */ el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+  const state = (locator) => locator.evaluate((/** @type {HTMLInputElement} */ el) => ({ value: el.value, valid: el.checkValidity() }));
+
+  test('a whole value written another way is formatted when nothing would be lost', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">
+      <label for="d">Date</label><input type="text" id="d" data-mask="date">
+      <label for="c">Card</label><input type="text" id="c" data-mask="credit-card">`);
+    for (const written of ['5551234567', '555.123.4567', '555-123-4567', '(555)123-4567', '555 123 4567', ' (555) 123-4567 ']) {
+      await enter(page.locator('#p'), written);
+      expect(await state(page.locator('#p')), written).toEqual({ value: '(555) 123-4567', valid: true });
+    }
+    await enter(page.locator('#d'), '01/05/2026');
+    expect(await state(page.locator('#d'))).toEqual({ value: '01/05/2026', valid: true });
+    await enter(page.locator('#c'), '4111-1111-1111-1111');
+    expect(await state(page.locator('#c'))).toEqual({ value: '4111 1111 1111 1111', valid: true });
+  });
+
+  test('a whole value that would lose or regroup a character is left as entered and invalid', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">
+      <label for="k">Key</label><input type="text" id="k" data-mask="custom" data-pattern="AA-####">
+      <label for="d">Date</label><input type="text" id="d" data-mask="date">
+      <label for="z">Zip</label><input type="text" id="z" data-mask="zip">`);
+    for (const [id, written] of [
+      ['p', '+45 12 34 56 78'], // a country code: not (451) 234-5678
+      ['p', '45 12 34 56 78'],  // grouped in twos: the groups mean something
+      ['k', 'ABC-1234'],        // a third letter the mask has no place for
+      ['k', 'A1-2345'],         // a digit where a letter belongs
+      ['d', '1/5/2026'],        // not 15/20/26
+      ['d', '2026-01-15'],      // not 20/26/0115
+      ['z', '12345-6789'],      // nine digits in a five-digit mask
+    ]) {
+      await enter(page.locator(`#${id}`), written);
+      expect(await state(page.locator(`#${id}`)), written).toEqual({ value: written, valid: false });
+    }
+  });
+
+  test('an authored value that does not fit is left alone, at load and after a reset', async ({ page }) => {
+    await load(page, `<form id="f"><label for="p">Phone</label>
+      <input type="tel" id="p" value="+1 555 123 4567" data-mask="phone"></form>`);
+    const p = page.locator('#p');
+    expect(await state(p)).toEqual({ value: '+1 555 123 4567', valid: false });
+    await p.fill('');
+    await p.pressSequentially('999');
+    await resetForm(page);
+    expect(await state(p)).toEqual({ value: '+1 555 123 4567', valid: false });
+  });
+
+  test('a value that was left as entered stays as entered while it is edited, until it fits', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    await enter(p, '+45 12 34 56 78');
+    await p.focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Backspace');
+    expect(await state(p)).toEqual({ value: '+45 12 34 56 7', valid: false });
+  });
+
+  test('after a value was left as entered, replacing it by typing starts clean', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    await enter(p, '+45 12 34 56 78');
+    await p.focus();
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => el.select());
+    await page.keyboard.type('555');
+    expect(await state(p)).toEqual({ value: '(555', valid: false });
+    await page.keyboard.type('1234567');
+    expect(await state(p)).toEqual({ value: '(555) 123-4567', valid: true });
+  });
+
+  test('a paste into the middle of a formatted value is still reformatted', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    await p.pressSequentially('55512');
+    expect(await p.inputValue()).toBe('(555) 12');
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => {
+      el.setSelectionRange(2, 2); // after the first 5
+      el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', data: '9', bubbles: true, cancelable: true }));
+      el.setRangeText('9', 2, 2, 'end');
+      el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', data: '9', bubbles: true }));
+    });
+    expect(await state(p)).toEqual({ value: '(595) 512', valid: false });
+  });
+
   test('credit-card takes 15, 16 and 19 digits without changing them', async ({ page }) => {
     for (const [digits, shown] of [
       ['378282246310005', '3782 8224 6310 005'],
