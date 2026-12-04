@@ -77,8 +77,10 @@ made a deployment with an SMTP account an open relay.
 
 | Variable | Purpose |
 |----------|---------|
-| `CONTACT_TO` | The inbox `/go/contact` sends to. Unset: the endpoint answers 503 |
-| `GO_EMAIL_SECRET` | Bearer token `/go/email` requires. Unset: it answers 401 to everyone |
+| `CONTACT_TO` | The inbox `/go/contact` sends to: one address, with no name. Unset: the endpoint answers 503 |
+| `GO_EMAIL_SECRET` | Bearer token `/go/email` requires. Unset, or shorter than 16 characters: it answers 401 to everyone, before reading anything |
+| `GO_EMAIL_RECORD_ONLY` | Set to `1` in development: messages are kept in the store and not sent, and no SMTP account is needed |
+| `GO_DEBUG` | Set to `1` to mount `GET /go/__debug/state`. It returns every recorded message, so it is off by default |
 | `GO_ALLOWED_ORIGINS` | Comma-separated origins, other than this server's own, that may post to `/go/contact`. Empty by default |
 
 A request from another site is refused. If your pages are served from a
@@ -87,9 +89,17 @@ it then gets a CORS header naming it, and a preflight answer.
 
 ## Email transport
 
-Out of the box the server runs in **stub mode** — a message is stored in
-the in-memory audit log and nothing is sent. To deliver real email via
-SMTP:
+Out of the box the mail endpoints are **closed**: with no way to
+deliver, they accept nothing (503), so a form never reports "sent" for a
+message nobody will receive. For development, ask for record-only mode
+by name:
+
+```bash
+GO_EMAIL_RECORD_ONLY=1 GO_DEBUG=1 CONTACT_TO=owner@example.com npm start
+```
+
+A message is then stored in the in-memory audit log and nothing is sent.
+To deliver real email via SMTP:
 
 ```bash
 npm install nodemailer
@@ -172,21 +182,21 @@ curl -s -X POST http://localhost:3020/go/newsletter/subscribe \
 curl -s 'http://localhost:3020/go/newsletter/preferences?email=a@example.com' | jq
 
 # Contact form — what a page sends. Start the server with
-# CONTACT_TO=owner@example.com; the recipient is that address whatever
-# the request says. Returns 202 in stub mode.
+# CONTACT_TO=owner@example.com GO_EMAIL_RECORD_ONLY=1; the recipient is
+# that address whatever the request says.
 curl -s -X POST http://localhost:3020/go/contact \
   -H 'content-type: application/json' \
   -d '{"name":"Ada","email":"ada@example.com","subject":"Hello","message":"hi"}'
 
 # Email — for server code only. Start the server with
-# GO_EMAIL_SECRET=s3cr3t; without the header (or the variable) this
-# answers 401.
+# GO_EMAIL_SECRET=a-long-random-value-here; without the header (or the
+# variable) this answers 401.
 curl -s -X POST http://localhost:3020/go/email \
   -H 'content-type: application/json' \
-  -H 'authorization: Bearer s3cr3t' \
+  -H 'authorization: Bearer a-long-random-value-here' \
   -d '{"to":"x@example.com","template":"newsletter-welcome","data":{"lists":["release-notes"]}}'
 
-# Inspect everything
+# Inspect everything (start the server with GO_DEBUG=1)
 curl -s http://localhost:3020/go/__debug/state | jq
 ```
 

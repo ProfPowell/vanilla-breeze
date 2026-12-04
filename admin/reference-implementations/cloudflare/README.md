@@ -44,7 +44,8 @@ npx wrangler secret put RESEND_FROM   # e.g. "noreply@yourdomain.com"
 # 4. (Optional) turn on the contact form: the inbox it sends to
 npx wrangler secret put CONTACT_TO    # e.g. "hello@yourdomain.com"
 
-# 5. (Optional) let your own server code send mail through /go/email
+# 5. (Optional) let your own server code send mail through /go/email.
+#    Use a long random value: fewer than 16 characters counts as unset.
 npx wrangler secret put GO_EMAIL_SECRET
 
 # 6. Run locally
@@ -55,8 +56,11 @@ npx wrangler dev
 npx wrangler deploy
 ```
 
-Unset means closed. Without `CONTACT_TO`, `/go/contact` answers 503.
-Without `GO_EMAIL_SECRET`, `/go/email` answers 401 to everyone.
+Unset means closed. `/go/contact` answers 503 until it has both
+`CONTACT_TO` and a mail transport (step 3). Without `GO_EMAIL_SECRET`,
+`/go/email` answers 401 to everyone. On a staging deployment that should
+not send mail, set `GO_EMAIL_RECORD_ONLY` to `1`: messages are then
+recorded in KV and not sent, and no transport is needed.
 
 ## Storage layout (single KV namespace, prefix-keyed)
 
@@ -126,11 +130,13 @@ The list is empty by default.
 
 ## Email transport
 
-Out of the box the Worker uses **[Resend](https://resend.com)** if both
-`RESEND_API_KEY` and `RESEND_FROM` are set; otherwise a message is
-written to KV under `email:{id}` for auditing and nothing is sent. Swap
-to Postmark/Sendgrid/SES by editing `src/email.js#deliverViaResend` —
-same shape, different fetch.
+The Worker sends through **[Resend](https://resend.com)** when both
+`RESEND_API_KEY` and `RESEND_FROM` are set. Without them the mail
+endpoints accept nothing (503): a message is never reported as queued
+when nobody will receive it. Record-only mode (`GO_EMAIL_RECORD_ONLY=1`)
+is the exception, and has to be asked for. Every accepted message leaves
+an audit record in KV under `email:{id}`. Swap to Postmark/Sendgrid/SES
+by editing `src/email.js#deliverViaResend` — same shape, different fetch.
 
 ## Built-in templates
 
@@ -169,23 +175,24 @@ To stand it up on a new Pages project:
 
 ```bash
 # 1. KV
-wrangler kv namespace create VB_GO_KV          # copy id into wrangler.toml
+wrangler kv namespace create VB_KV          # copy id into wrangler.toml
 # 2. Optional email transport, contact inbox and server secret
 wrangler pages secret put RESEND_API_KEY
 wrangler pages secret put RESEND_FROM
 wrangler pages secret put CONTACT_TO
 wrangler pages secret put GO_EMAIL_SECRET
-# 3. Bind VB_GO_KV in Pages dashboard → Settings → Functions
+# 3. Bind VB_KV in Pages dashboard → Settings → Functions
 
 # 4. Seed an initial notification so the bell shows something
-wrangler kv key put --binding=VB_GO_KV "msg:welcome" \
+wrangler kv key put --binding=VB_KV "msg:welcome" \
   '{"id":"welcome","type":"update","title":"Welcome","body":"Hi.","date":"2026-04-21T00:00:00Z","read":false,"dismissed":false,"priority":"normal"}'
-wrangler kv key put --binding=VB_GO_KV "index:msgs" '["welcome"]'
+wrangler kv key put --binding=VB_KV "index:msgs" '["welcome"]'
 ```
 
-Until the binding is provisioned, every `/go/*` endpoint returns a
-clean 503 (`service_unavailable`) instead of a 500 — the runtime guard
-lives in `functions/_lib/go/shared.js#requireKV`.
+Until the binding is provisioned, the notify, feed and newsletter
+endpoints return a clean 503 (`service_unavailable`) instead of a 500 —
+the runtime guard lives in `functions/_lib/go/shared.js#requireKV`. The
+two mail endpoints stay closed as described above (401 and 503).
 
 ## Limitations
 

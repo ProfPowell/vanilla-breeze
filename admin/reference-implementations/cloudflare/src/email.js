@@ -7,12 +7,16 @@
  *                              `Authorization: Bearer <GO_EMAIL_SECRET>`
  *
  * No page may call the endpoint. It sends no CORS headers, and while
- * GO_EMAIL_SECRET is unset it answers 401 to every request. A contact form
- * posts to /go/contact, which decides the recipient itself.
+ * GO_EMAIL_SECRET is unset (or shorter than 16 characters) it answers 401
+ * to every request. A contact form posts to /go/contact, which decides the
+ * recipient itself.
  *
- * Two delivery modes (selected by which secrets are configured):
- *  1. Resend  — env.RESEND_API_KEY + env.RESEND_FROM
- *  2. None    — record the message in KV and send nothing; useful for staging.
+ * Delivery, chosen by configuration:
+ *  1. Resend       — env.RESEND_API_KEY + env.RESEND_FROM
+ *  2. Record only  — env.GO_EMAIL_RECORD_ONLY=1: the message is written to
+ *                    KV and not sent. For staging; it has to be asked for.
+ *  3. Neither      — nothing is accepted (503). The code never reports a
+ *                    message as queued when nobody will receive it.
  *
  * Add Postmark, Sendgrid, SES, etc. by following the Resend block as a
  * template. The `template` field names one of the renderers below, the
@@ -35,20 +39,53 @@ const TEMPLATES = {
 /** Audit records expire after 30 days. */
 const RECORD_TTL = 60 * 60 * 24 * 30;
 
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
-const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A shorter secret could be guessed: there is no limit on wrong attempts. */
+const MIN_SECRET_LENGTH = 16;
+
+/** Control characters, and the line and paragraph separators. */
+const LINE_BREAK_OR_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/** Characters that are invisible and never part of an address. */
+const INVISIBLE = /[\u200b-\u200f\u2060\ufeff]/;
+/** One address: nothing that would make it a list or a display name. */
+const ADDRESS = /^[^\s@,;:<>()[\]"\\]+@[^\s@,;:<>()[\]"\\]+\.[^\s@,;:<>()[\]"\\]+$/;
 const BEARER = /^Bearer\s+(.+)$/i;
 
 /**
- * One email address, on one line.
+ * Text that fits on one line: no control characters and no line breaks,
+ * including the Unicode ones.
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function isSingleLine(value) {
+  return !LINE_BREAK_OR_CONTROL.test(value);
+}
+
+/**
+ * One email address, and nothing more: not a list, not a display name.
  * @param {unknown} value
  * @returns {boolean}
  */
 export function isAddress(value) {
   return typeof value === 'string'
     && value.length <= 254
-    && !CONTROL_CHARACTER.test(value)
+    && isSingleLine(value)
+    && !INVISIBLE.test(value)
     && ADDRESS.test(value);
+}
+
+/** @param {unknown} value */
+function isOn(value) {
+  return value === true || ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+/**
+ * How a message would be delivered with this configuration.
+ * @param {any} env
+ * @returns {'send' | 'record' | 'none'}
+ */
+export function deliveryMode(env) {
+  if (isOn(env?.GO_EMAIL_RECORD_ONLY)) return 'record';
+  return env?.RESEND_API_KEY && env?.RESEND_FROM ? 'send' : 'none';
 }
 
 /** @param {string} message */
@@ -60,9 +97,16 @@ function saveRecord(env, record) {
   return env.VB_KV.put(`email:${record.id}`, JSON.stringify(record), { expirationTtl: RECORD_TTL });
 }
 
-async function deliverViaResend(env, to, template, data) {
-  const subject = `[${template}] ${(data && (data.subject || data.title)) || 'Notification'}`;
-  const text = TEMPLATES[template](data || {});
+/** The audit record of a sent message is best-effort: a storage fault must not stop the mail. */
+async function audit(env, record) {
+  try {
+    await saveRecord(env, record);
+  } catch (error) {
+    console.error(`[email] could not write the audit record ${record.id}:`, String(error?.message ?? error));
+  }
+}
+
+async function deliverViaResend(env, to, subject, text) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -81,16 +125,15 @@ async function deliverViaResend(env, to, template, data) {
 }
 
 /**
- * Record a message and send it when a transport is configured. For server
- * code only: the caller decides the recipient, so the caller must not be
- * a browser.
+ * Record a message and send it. For server code only: the caller decides
+ * the recipient, so the caller must not be a browser.
  *
- * @param {{ VB_KV: any, RESEND_API_KEY?: string, RESEND_FROM?: string }} env
+ * @param {any} env
  * @param {{ to?: unknown, template?: unknown, data?: unknown }} [message]
  * @returns {Promise<
  *   { ok: true, id: string, delivery: 'sent' | 'queued' } |
  *   { ok: false, status: number, code: string, message: string }
- * >} `queued` means recorded and not sent, because no transport is configured.
+ * >} `queued` means recorded and not sent, in record-only mode.
  */
 export async function queueEmail(env, { to, template, data } = {}) {
   if (!isAddress(to)) return refuse('to must be one email address');
@@ -98,38 +141,61 @@ export async function queueEmail(env, { to, template, data } = {}) {
     return refuse('template is not registered');
   }
   if (data != null && !isPlainObject(data)) return refuse('data must be an object');
+  const fields = /** @type {Record<string, unknown>} */ (data ?? {});
+
+  // Render before anything is stored or sent: data that does not fit the
+  // template is the caller's mistake, not a delivery failure.
+  let text;
+  try {
+    text = String(TEMPLATES[template](fields));
+  } catch {
+    return refuse('data does not fit the template');
+  }
+  const title = fields.subject || fields.title || 'Notification';
+  const subject = `[${template}] ${String(title).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')}`;
+
+  const mode = deliveryMode(env);
+  if (mode === 'none') {
+    return { ok: false, status: 503, code: 'service_unavailable', message: 'No mail transport is configured' };
+  }
 
   const id = newId('msg');
   const record = {
     id,
     to,
     template,
-    data: data ?? {},
+    data: fields,
     queuedAt: new Date().toISOString(),
     status: 'queued',
   };
 
-  // Persist the record so admins can audit.
-  await saveRecord(env, record);
-
-  if (!(env.RESEND_API_KEY && env.RESEND_FROM)) {
-    console.log(`[email] no transport configured. Recorded ${id} (template=${template})`);
+  if (mode === 'record') {
+    // The record is the delivery here, so it has to be written.
+    try {
+      await saveRecord(env, record);
+    } catch (error) {
+      console.error(`[email] could not record ${id}:`, String(error?.message ?? error));
+      return { ok: false, status: 503, code: 'service_unavailable', message: 'The message could not be recorded' };
+    }
+    console.log(`[email] record-only mode. Recorded ${id} (template=${template})`);
     return { ok: true, id, delivery: 'queued' };
   }
 
+  await audit(env, record);
+
   // A transport that cannot be reached is a failed send, not an exception.
-  const result = await deliverViaResend(env, to, template, data)
+  const result = await deliverViaResend(env, to, subject, text)
     .catch((error) => ({ ok: false, status: 0, body: { message: String(error?.message ?? error) } }));
   if (!result.ok) {
     record.status = 'failed';
     record.lastError = result.body;
-    await saveRecord(env, record);
+    await audit(env, record);
     const reason = result.status ? `Resend returned ${result.status}` : 'Resend could not be reached';
     return { ok: false, status: 502, code: 'upstream_error', message: reason };
   }
   record.status = 'sent';
   record.providerId = result.body?.id;
-  await saveRecord(env, record);
+  await audit(env, record);
   return { ok: true, id, delivery: 'sent' };
 }
 
@@ -151,10 +217,24 @@ async function sameSecret(given, expected) {
   return difference === 0;
 }
 
+/**
+ * The configured secret, or null when none is usable. White space around
+ * it is dropped: a value pasted with a trailing newline should still work.
+ */
+function serverSecret(env) {
+  const secret = typeof env?.GO_EMAIL_SECRET === 'string' ? env.GO_EMAIL_SECRET.trim() : '';
+  if (!secret) return null;
+  if (secret.length < MIN_SECRET_LENGTH) {
+    console.error(`[email] GO_EMAIL_SECRET is shorter than ${MIN_SECRET_LENGTH} characters, so /go/email stays closed. Use a long random value.`);
+    return null;
+  }
+  return secret;
+}
+
 /** Does the request carry the server secret? Never, while none is configured. */
 async function hasServerSecret(request, env) {
-  const expected = env?.GO_EMAIL_SECRET;
-  if (typeof expected !== 'string' || expected === '') return false;
+  const expected = serverSecret(env);
+  if (!expected) return false;
   const given = BEARER.exec(request.headers.get('authorization') ?? '')?.[1]?.trim();
   if (!given) return false;
   return sameSecret(given, expected);

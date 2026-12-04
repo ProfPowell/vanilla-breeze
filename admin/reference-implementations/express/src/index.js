@@ -17,8 +17,8 @@ import { createInMemoryStore } from './store.js';
 import { notifyRouter } from './notify.js';
 import { feedRouter } from './feed.js';
 import { newsletterRouter } from './newsletter.js';
-import { emailRouter } from './email.js';
-import { contactRouter } from './contact.js';
+import { emailRouter, deliveryMode, serverSecret, isOn, MIN_SECRET_LENGTH } from './email.js';
+import { contactRouter, contactInbox } from './contact.js';
 
 const PORT = Number(process.env.PORT ?? 3020);
 
@@ -54,14 +54,22 @@ const store = createInMemoryStore(seed);
 const app = express();
 app.disable('x-powered-by');
 
-// The two mail endpoints come first, so the wildcard CORS below never
-// applies to them.
+// The two mail endpoints come first: before the JSON parser, because each
+// reads its own body only after its own check, and before the wildcard
+// CORS below, which must never apply to them.
 //   /go/contact  the one a page calls. It checks where the request came
-//                from, then reads its own body (smaller limit).
+//                from, then reads its body (32 KB limit).
 //   /go/email    for server code only: bearer secret, no preflight answer.
 app.use('/go/contact', contactRouter(store));
-app.use(express.json({ limit: '64kb' }));
 app.use('/go/email', emailRouter(store));
+
+// Inspector endpoint (dev convenience, not in the contract). It returns
+// every recorded message, so it exists only when asked for by name, and
+// it sits before the CORS middleware: no page on another origin reads it.
+const DEBUG = isOn(process.env.GO_DEBUG);
+if (DEBUG) app.get('/go/__debug/state', (_req, res) => res.json(store.dump()));
+
+app.use(express.json({ limit: '64kb' }));
 
 // Read and subscription endpoints: any origin. Lock this down before
 // deploying if these should not be public either.
@@ -71,9 +79,6 @@ app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS
 app.use('/go/notify', notifyRouter(store));
 app.use('/go/feed', feedRouter(store));
 app.use('/go/newsletter', newsletterRouter(store));
-
-// Inspector endpoint (dev convenience, not in the contract)
-app.get('/go/__debug/state', (_req, res) => res.json(store.dump()));
 
 // 404 envelope for everything else
 app.use((req, res) => {
@@ -119,10 +124,23 @@ const server = app.listen(PORT, () => {
   console.log(`      GET    /go/newsletter/preferences    email-keyed preferences`);
   console.log(`      POST   /go/contact                   contact form, to the configured inbox`);
   console.log(`      POST   /go/email                     queue templated email (server code, bearer secret)`);
-  console.log(`      GET    /go/__debug/state             dump in-memory state`);
+  if (DEBUG) console.log(`      GET    /go/__debug/state             dump in-memory state (GO_DEBUG is on)`);
   console.log(`\n    Mail:`);
-  console.log(`      /go/contact ${process.env.CONTACT_TO ? `sends to ${process.env.CONTACT_TO}` : 'is closed: set CONTACT_TO to open it'}`);
-  console.log(`      /go/email ${process.env.GO_EMAIL_SECRET ? 'needs the GO_EMAIL_SECRET bearer token' : 'is closed: set GO_EMAIL_SECRET to open it'}`);
+  const mode = deliveryMode();
+  const delivery = { send: 'sends through EMAIL_SMTP_URL', record: 'records and does not send (GO_EMAIL_RECORD_ONLY)', none: '' }[mode];
+  const noDelivery = 'no delivery: set EMAIL_SMTP_URL, or GO_EMAIL_RECORD_ONLY=1 for development';
+  const inbox = contactInbox();
+  let contact = `sends to ${inbox}; ${delivery}`;
+  if (!inbox) contact = process.env.CONTACT_TO ? 'is closed: CONTACT_TO is not one email address' : 'is closed: set CONTACT_TO to open it';
+  else if (mode === 'none') contact = `is closed: ${noDelivery}`;
+  let email = mode === 'none' ? `has the secret, but ${noDelivery}` : `needs the GO_EMAIL_SECRET bearer token; ${delivery}`;
+  if (!serverSecret()) {
+    email = process.env.GO_EMAIL_SECRET
+      ? `is closed: GO_EMAIL_SECRET is shorter than ${MIN_SECRET_LENGTH} characters`
+      : 'is closed: set GO_EMAIL_SECRET to open it';
+  }
+  console.log(`      /go/contact ${contact}`);
+  console.log(`      /go/email ${email}`);
   console.log(`\n    Wire up:`);
   console.log(`      VBService.configure({ baseUrl: 'http://localhost:${port}/go' });\n`);
 });

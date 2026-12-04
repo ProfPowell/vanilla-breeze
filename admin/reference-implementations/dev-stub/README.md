@@ -35,7 +35,7 @@ is for server code and is closed until you set `GO_EMAIL_SECRET`.
 |----------|---------|---------|
 | `CONTACT_TO` | `dev-inbox@example.test` | The inbox `/go/contact` records messages for |
 | `GO_ALLOWED_ORIGINS` | `https://vb.test` | Comma-separated origins that may post to `/go/contact` |
-| `GO_EMAIL_SECRET` | none | Bearer token `/go/email` requires; unset means 401 for everyone |
+| `GO_EMAIL_SECRET` | none | Bearer token `/go/email` requires; unset, or shorter than 16 characters, means 401 for everyone |
 
 ```html
 <script>
@@ -92,11 +92,12 @@ curl -s -X POST http://localhost:3010/go/contact \
   -H 'content-type: application/json' \
   -d '{"name":"Ada","email":"ada@example.com","subject":"Hello","message":"hi"}'
 
-# Email — for server code only. Start the stub with GO_EMAIL_SECRET=s3cr3t;
-# without the header (or the variable) this answers 401.
+# Email — for server code only. Start the stub with
+# GO_EMAIL_SECRET=a-long-random-value-here; without the header (or the
+# variable) this answers 401.
 curl -s -X POST http://localhost:3010/go/email \
   -H 'content-type: application/json' \
-  -H 'authorization: Bearer s3cr3t' \
+  -H 'authorization: Bearer a-long-random-value-here' \
   -d '{"to":"user@example.com","template":"newsletter-welcome","data":{"lists":["release-notes"]}}'
 ```
 
@@ -104,7 +105,9 @@ curl -s -X POST http://localhost:3010/go/email \
 
 `GET /go/__debug/state` returns every in-memory collection (notifications,
 subscriptions, feed, newsletter subs, sent emails). Useful when debugging
-why a UI is showing stale data — restart the script to wipe.
+why a UI is showing stale data — restart the script to wipe. It sends no
+CORS header, because it holds every recorded message: read it with curl,
+not from a page.
 
 ## Limitations
 

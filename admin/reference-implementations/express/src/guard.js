@@ -13,8 +13,24 @@
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/**
+ * The configured list as a set of origins. Each entry is reduced to its
+ * origin, so `https://a.example/` and `https://a.example/app` both mean
+ * `https://a.example`. An entry that is not a URL lists nothing, and
+ * neither does `null`: it would admit every sandboxed frame and local
+ * file. A mistake in the setting can only narrow the list.
+ */
 function allowedOrigins() {
-  return new Set((process.env.GO_ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+  const origins = new Set();
+  for (const entry of (process.env.GO_ALLOWED_ORIGINS ?? '').split(',')) {
+    try {
+      const { origin } = new URL(entry.trim());
+      if (origin !== 'null') origins.add(origin);
+    } catch {
+      // Not a URL: it lists nothing.
+    }
+  }
+  return origins;
 }
 
 /** @param {string} origin */

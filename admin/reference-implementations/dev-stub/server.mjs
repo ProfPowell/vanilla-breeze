@@ -36,13 +36,28 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 const PORT = Number(process.env.PORT ?? 3010);
 
 /** The inbox /go/contact sends to. A real backend has no default: unset means closed. */
-const CONTACT_TO = process.env.CONTACT_TO ?? 'dev-inbox@example.test';
-/** Origins, other than this server's own, that may post to /go/contact. */
-const ALLOWED_ORIGINS = new Set(
-  (process.env.GO_ALLOWED_ORIGINS ?? 'https://vb.test').split(',').map((s) => s.trim()).filter(Boolean),
-);
-/** Bearer token for /go/email. No default: without it the endpoint stays closed. */
-const EMAIL_SECRET = process.env.GO_EMAIL_SECRET ?? '';
+const CONTACT_TO = (process.env.CONTACT_TO ?? '').trim() || 'dev-inbox@example.test';
+/**
+ * Origins, other than this server's own, that may post to /go/contact.
+ * Each entry is reduced to its origin; "null" and anything that is not a
+ * URL list nothing.
+ */
+const ALLOWED_ORIGINS = new Set();
+for (const entry of (process.env.GO_ALLOWED_ORIGINS ?? 'https://vb.test').split(',')) {
+  try {
+    const { origin } = new URL(entry.trim());
+    if (origin !== 'null') ALLOWED_ORIGINS.add(origin);
+  } catch {
+    // Not a URL: it lists nothing.
+  }
+}
+/**
+ * Bearer token for /go/email. No default: without it the endpoint stays
+ * closed, and so does a value shorter than 16 characters, which could be
+ * guessed.
+ */
+const EMAIL_SECRET = (process.env.GO_EMAIL_SECRET ?? '').trim();
+const SECRET_USABLE = EMAIL_SECRET.length >= 16;
 const EMAIL_TEMPLATES = ['page-watch-update', 'goodurl-digest', 'contact-form', 'newsletter-welcome'];
 const CONTACT_LIMITS = { name: 200, email: 254, subject: 200, message: 10000, body: 32768 };
 
@@ -147,9 +162,17 @@ function err(res, status, code, message, headers = CORS_HEADERS) {
   send(res, status, { error: code, message, status }, headers);
 }
 
-/** RFC 9457 problem details, the error format of the form endpoints. */
-function sendProblem(res, status, title, { detail, errors } = {}, headers = {}) {
-  const payload = JSON.stringify({ type: 'about:blank', title, status, detail, errors });
+const STATUS_PHRASE = {
+  400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 413: 'Content Too Large',
+  422: 'Unprocessable Content', 500: 'Internal Server Error',
+};
+
+/**
+ * RFC 9457 problem details, the error format of the form endpoints. With
+ * no problem type of its own, the title is the HTTP status phrase.
+ */
+function sendProblem(res, status, { detail, errors } = {}, headers = {}) {
+  const payload = JSON.stringify({ type: 'about:blank', title: STATUS_PHRASE[status] ?? 'Error', status, detail, errors });
   res.writeHead(status, {
     'content-type': 'application/problem+json',
     'content-length': Buffer.byteLength(payload),
@@ -159,12 +182,15 @@ function sendProblem(res, status, title, { detail, errors } = {}, headers = {}) 
 }
 
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
-/** One email address, on one line. */
+/** Text that fits on one line: no control characters and no line breaks, Unicode ones included. */
+const isSingleLine = (value) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value);
+
+/** One email address, and nothing more: not a list, not a display name. */
 function isAddress(value) {
   return typeof value === 'string' && value.length <= 254
-    && !CONTROL_CHARACTER.test(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    && isSingleLine(value) && !/[\u200b-\u200f\u2060\ufeff]/.test(value)
+    && /^[^\s@,;:<>()[\]"\\]+@[^\s@,;:<>()[\]"\\]+\.[^\s@,;:<>()[\]"\\]+$/.test(value);
 }
 
 function hostOf(value) {
@@ -201,6 +227,7 @@ function guard(req) {
 /** The checks of functions/_lib/go/contact.js: at most one error per field. */
 function validateContact(body) {
   const text = (value) => (typeof value === 'string' ? value : '');
+  const count = (value) => [...value].length; // characters, not UTF-16 units
   const name = text(body.name).trim();
   const email = text(body.email).trim();
   const subject = text(body.subject).trim();
@@ -210,17 +237,17 @@ function validateContact(body) {
   const fail = (field, detail) => errors.push({ detail, pointer: `#/${field}` });
 
   if (!name) fail('name', 'Enter your name.');
-  else if (CONTROL_CHARACTER.test(name)) fail('name', 'Name must be a single line.');
-  else if (name.length > CONTACT_LIMITS.name) fail('name', 'Name must be 200 characters or fewer.');
+  else if (!isSingleLine(name)) fail('name', 'Name must be a single line.');
+  else if (count(name) > CONTACT_LIMITS.name) fail('name', 'Name must be 200 characters or fewer.');
 
   if (!email) fail('email', 'Enter your email address.');
   else if (!isAddress(email)) fail('email', 'Enter an email address like name@example.com.');
 
-  if (CONTROL_CHARACTER.test(subject)) fail('subject', 'Subject must be a single line.');
-  else if (subject.length > CONTACT_LIMITS.subject) fail('subject', 'Subject must be 200 characters or fewer.');
+  if (!isSingleLine(subject)) fail('subject', 'Subject must be a single line.');
+  else if (count(subject) > CONTACT_LIMITS.subject) fail('subject', 'Subject must be 200 characters or fewer.');
 
   if (!message.trim()) fail('message', 'Enter a message.');
-  else if (message.length > CONTACT_LIMITS.message) fail('message', 'Message must be 10,000 characters or fewer.');
+  else if (count(message) > CONTACT_LIMITS.message) fail('message', 'Message must be 10,000 characters or fewer.');
 
   return errors.length ? { errors } : { data: { name, email, subject, message } };
 }
@@ -230,13 +257,28 @@ const sha256 = (text) => createHash('sha256').update(text).digest();
 /** Does the request carry GO_EMAIL_SECRET as a bearer token? Never, while it is unset. */
 function hasServerSecret(req) {
   const given = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim();
-  if (!EMAIL_SECRET || !given) return false;
+  if (!SECRET_USABLE || !given) return false;
   return timingSafeEqual(sha256(given), sha256(EMAIL_SECRET));
 }
 
-async function readJson(req) {
+/** Returned by readJson when the body is larger than the limit it was given. */
+const TOO_LARGE = Symbol('too large');
+
+/**
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} [limit] - Bytes. The body is counted as it arrives, so a
+ *   request that declares no length is held to the limit too. Past the
+ *   limit the rest is read and dropped, never kept: answering before the
+ *   client has finished sending would reset the connection.
+ */
+async function readJson(req, limit = Infinity) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= limit) chunks.push(chunk);
+  }
+  if (size > limit) return TOO_LARGE;
   if (!chunks.length) return null;
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -376,18 +418,16 @@ route('GET', '/go/newsletter/preferences', (_req, res, _params, url) => {
 
 route('POST', '/go/contact', async (req, res) => {
   const access = guard(req);
-  if (!access.allowed) return sendProblem(res, 403, 'Cross-site request refused');
+  if (!access.allowed) return sendProblem(res, 403, { detail: 'Requests from another site are not accepted.' });
   const { cors } = access;
 
-  if (Number(req.headers['content-length']) > CONTACT_LIMITS.body) {
-    return sendProblem(res, 413, 'Message too large', {}, cors);
-  }
-  const body = await readJson(req);
-  if (!isPlainObject(body)) return sendProblem(res, 400, 'Body must be a JSON object', {}, cors);
+  const body = await readJson(req, CONTACT_LIMITS.body);
+  if (body === TOO_LARGE) return sendProblem(res, 413, { detail: 'The request is larger than 32 KB.' }, cors);
+  if (!isPlainObject(body)) return sendProblem(res, 400, { detail: 'The body must be a JSON object.' }, cors);
 
   const checked = validateContact(body);
   if (checked.errors) {
-    return sendProblem(res, 422, 'Invalid form data', { detail: 'The message was not sent.', errors: checked.errors }, cors);
+    return sendProblem(res, 422, { detail: 'The message was not sent.', errors: checked.errors }, cors);
   }
 
   const id = `msg_${randomUUID().slice(0, 8)}`;
@@ -430,6 +470,8 @@ route('POST', '/go/email', async (req, res) => {
 
 // Inspector endpoints (dev convenience, not in the contract) ─────────
 
+// No CORS header: this holds every recorded message, so it is for curl
+// and the developer's own tools, not for a page on some other origin.
 route('GET', '/go/__debug/state', (_req, res) => {
   send(res, 200, {
     notifications,
@@ -437,7 +479,7 @@ route('GET', '/go/__debug/state', (_req, res) => {
     feed,
     newsletterSubs: Object.fromEntries([...newsletterSubs].map(([k, v]) => [k, [...v]])),
     sentEmails,
-  });
+  }, {});
 });
 
 // ── Server ──────────────────────────────────────────────────────────
@@ -477,7 +519,12 @@ const server = createServer(async (req, res) => {
       await r.handler(req, res, match.groups ?? {}, url);
     } catch (e) {
       console.error('[handler error]', e);
-      err(res, 500, 'internal', e instanceof Error ? e.message : String(e));
+      // The mail routes say nothing about a fault to other origins.
+      if (url.pathname === '/go/contact' || url.pathname === '/go/email') {
+        err(res, 500, 'internal', 'Internal error', {});
+      } else {
+        err(res, 500, 'internal', e instanceof Error ? e.message : String(e));
+      }
     }
     return;
   }
@@ -510,7 +557,7 @@ server.listen(PORT, () => {
     '',
     '    Mail:',
     `      /go/contact records for ${CONTACT_TO}; accepts posts from this origin and ${others}`,
-    `      /go/email ${EMAIL_SECRET ? 'needs the GO_EMAIL_SECRET bearer token' : 'is closed: set GO_EMAIL_SECRET to open it'}`,
+    `      /go/email ${SECRET_USABLE ? 'needs the GO_EMAIL_SECRET bearer token' : EMAIL_SECRET ? 'is closed: GO_EMAIL_SECRET is shorter than 16 characters' : 'is closed: set GO_EMAIL_SECRET to open it'}`,
     '',
     '    Wire it up:',
     `      VBService.configure({ baseUrl: 'http://localhost:${port}/go' });`,

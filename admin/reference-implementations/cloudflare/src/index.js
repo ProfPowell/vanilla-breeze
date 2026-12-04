@@ -77,6 +77,11 @@ export default {
         return await handler(request, env, match);
       } catch (e) {
         console.error('[handler error]', e);
+        // The mail routes are not for other origins, and say nothing about
+        // a fault: no wildcard CORS header, no exception text.
+        if (url.pathname === '/go/contact' || url.pathname === '/go/email') {
+          return err(500, 'internal', 'Internal error', { cors: false });
+        }
         return err(500, 'internal', e instanceof Error ? e.message : String(e));
       }
     }
