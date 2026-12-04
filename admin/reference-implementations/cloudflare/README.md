@@ -18,10 +18,13 @@ cloudflare/
 └── src/
     ├── index.js       ← router (regex-based, ~50 lines)
     ├── shared.js      ← JSON / error / CORS / id helpers
+    ├── guard.js       ← cross-site check, CORS for listed origins
+    ├── problem.js     ← RFC 9457 error responses
     ├── notify.js      ← /go/notify/messages, /subscribe
     ├── feed.js        ← /go/feed
     ├── newsletter.js  ← /go/newsletter/{subscribe,unsubscribe,preferences}
-    └── email.js       ← /go/email — Resend transport (configurable)
+    ├── contact.js     ← /go/contact — the public contact form
+    └── email.js       ← /go/email — internal sender, Resend transport (configurable)
 ```
 
 ## Setup
@@ -38,13 +41,22 @@ npx wrangler kv namespace create VB_KV
 npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put RESEND_FROM   # e.g. "noreply@yourdomain.com"
 
-# 4. Run locally
+# 4. (Optional) turn on the contact form: the inbox it sends to
+npx wrangler secret put CONTACT_TO    # e.g. "hello@yourdomain.com"
+
+# 5. (Optional) let your own server code send mail through /go/email
+npx wrangler secret put GO_EMAIL_SECRET
+
+# 6. Run locally
 npx wrangler dev
 # Worker comes up at http://localhost:8787 — same paths as production
 
-# 5. Deploy
+# 7. Deploy
 npx wrangler deploy
 ```
+
+Unset means closed. Without `CONTACT_TO`, `/go/contact` answers 503.
+Without `GO_EMAIL_SECRET`, `/go/email` answers 401 to everyone.
 
 ## Storage layout (single KV namespace, prefix-keyed)
 
@@ -57,7 +69,7 @@ npx wrangler deploy
 | `feed:{id}` | Changelog entry (write via the helper exported from `feed.js`) |
 | `index:feed` | JSON array of feed entry ids |
 | `newsletter:{email}` | JSON array of list ids the email is subscribed to |
-| `email:{id}` | 30-day TTL audit log of `/go/email` requests (status, provider id, errors) |
+| `email:{id}` | 30-day TTL audit log of every message queued by `/go/contact` or `/go/email` (status, provider id, errors) |
 
 For multi-user scenarios you'd want per-user index keys (e.g.
 `index:msgs:{userId}`) and an auth layer in front of the Worker. This
@@ -81,13 +93,44 @@ await notify.get('/messages');                 // list
 await notify.patch('/messages/release-3.0', { read: true });
 ```
 
+## Mail: two endpoints
+
+**`POST /go/contact` is the one a page calls.** It takes the contact
+form's fields (`name`, `email`, `subject`, `message`) and sends them to
+the address in `CONTACT_TO`. Nothing in the request can change the
+recipient or the template, so the endpoint cannot be used to send mail
+to anyone else. Its errors are RFC 9457 problem details.
+
+**`POST /go/email` is for server code only.** It takes
+`{ to, template, data }` and requires
+`Authorization: Bearer <GO_EMAIL_SECRET>`. It sends no CORS headers and
+answers no preflight. Never put the secret in a page. Code running in
+this Worker calls `queueEmail(env, message)` from `src/email.js`
+directly.
+
+Before this split, `/go/email` took a recipient from any caller, which
+made a deployment with a mail key an open relay.
+
+### Other origins
+
+A request from another site is refused. If your pages are on a different
+origin from this Worker, list that origin:
+
+```toml
+[vars]
+GO_ALLOWED_ORIGINS = "https://www.yourdomain.com"
+```
+
+Listed origins get a CORS header naming them, and a preflight answer.
+The list is empty by default.
+
 ## Email transport
 
 Out of the box the Worker uses **[Resend](https://resend.com)** if both
-`RESEND_API_KEY` and `RESEND_FROM` are set; otherwise `/go/email`
-returns 202 and writes the request to KV under `email:{id}` for
-auditing without sending. Swap to Postmark/Sendgrid/SES by editing
-`src/email.js#deliverViaResend` — same shape, different fetch.
+`RESEND_API_KEY` and `RESEND_FROM` are set; otherwise a message is
+written to KV under `email:{id}` for auditing and nothing is sent. Swap
+to Postmark/Sendgrid/SES by editing `src/email.js#deliverViaResend` —
+same shape, different fetch.
 
 ## Built-in templates
 
@@ -100,7 +143,8 @@ in the contracts:
 - `newsletter-welcome`
 
 Replace the renderers (or the whole template registry) with your own
-HTML/markdown/MJML pipeline as needed.
+HTML/markdown/MJML pipeline as needed. A template name that is not in
+the registry is refused.
 
 ## Adding endpoints
 
@@ -126,9 +170,11 @@ To stand it up on a new Pages project:
 ```bash
 # 1. KV
 wrangler kv namespace create VB_GO_KV          # copy id into wrangler.toml
-# 2. Optional email transport
+# 2. Optional email transport, contact inbox and server secret
 wrangler pages secret put RESEND_API_KEY
 wrangler pages secret put RESEND_FROM
+wrangler pages secret put CONTACT_TO
+wrangler pages secret put GO_EMAIL_SECRET
 # 3. Bind VB_GO_KV in Pages dashboard → Settings → Functions
 
 # 4. Seed an initial notification so the bell shows something
@@ -145,10 +191,14 @@ lives in `functions/_lib/go/shared.js#requireKV`.
 
 - Single KV namespace shared across all services. Hot keys can hit KV
   write limits (1/sec/key). Split namespaces if you need throughput.
-- No auth. Add `Authorization` header validation in `index.js#fetch`
-  before the route lookup.
-- No rate limiting. Use Cloudflare Workers' built-in rate limit binding
-  or a Durable Object if you need per-user/per-IP caps.
+- No user auth. Only `/go/email` checks a secret. Add `Authorization`
+  header validation in `index.js#fetch` before the route lookup for the
+  rest.
+- No rate limiting. `/go/contact` is public, so anyone can fill your
+  inbox. Use Cloudflare Workers' built-in rate limit binding or a
+  Durable Object if you need per-user/per-IP caps.
+- The cross-site check covers `/go/contact` only. The other endpoints
+  that change state still accept any origin.
 - No background workers. Page-watch server-side polling (re-checking
   watched pages and writing change notifications) needs a Cron Trigger
   — out of scope for this starter; see `src/notify.js#pushNotification`

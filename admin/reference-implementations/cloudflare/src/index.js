@@ -5,6 +5,10 @@
  * a single KV binding (env.VB_KV); email through env.RESEND_API_KEY +
  * env.RESEND_FROM if configured (otherwise records-only).
  *
+ * Mail has two endpoints. A page posts a contact form to /go/contact,
+ * which sends to env.CONTACT_TO and nowhere else. /go/email is for server
+ * code: it needs env.GO_EMAIL_SECRET and answers no CORS preflight.
+ *
  * See ../README.md for setup and deployment.
  */
 
@@ -19,6 +23,7 @@ import {
 import { getFeed } from './feed.js';
 import { subscribe, unsubscribe, preferences } from './newsletter.js';
 import { sendEmail } from './email.js';
+import { submitContact, contactPreflight } from './contact.js';
 
 /** Tiny route table. */
 const routes = [
@@ -34,18 +39,36 @@ const routes = [
   ['POST',   /^\/go\/newsletter\/unsubscribe$/,    (req, env) => unsubscribe(req, env)],
   ['GET',    /^\/go\/newsletter\/preferences$/,    (req, env) => preferences(req, env)],
 
+  ['POST',   /^\/go\/contact$/,                    (req, env) => submitContact(req, env)],
   ['POST',   /^\/go\/email$/,                      (req, env) => sendEmail(req, env)],
 ];
 
 export default {
   /**
    * @param {Request} request
-   * @param {{ VB_KV: KVNamespace, RESEND_API_KEY?: string, RESEND_FROM?: string, NEWSLETTER_LISTS?: string }} env
+   * @param {{
+   *   VB_KV: KVNamespace,
+   *   RESEND_API_KEY?: string,
+   *   RESEND_FROM?: string,
+   *   NEWSLETTER_LISTS?: string,
+   *   GO_EMAIL_SECRET?: string,
+   *   CONTACT_TO?: string,
+   *   GO_ALLOWED_ORIGINS?: string,
+   * }} env
    */
   async fetch(request, env) {
-    if (request.method === 'OPTIONS') return handlePreflight();
-
     const url = new URL(request.url);
+
+    if (request.method === 'OPTIONS') {
+      // The contact form answers a preflight for listed origins only, and
+      // the internal mail sender answers none: no page may call it.
+      if (url.pathname === '/go/contact') return contactPreflight(request, env);
+      if (url.pathname === '/go/email') {
+        return err(404, 'not_found', 'OPTIONS /go/email has no handler', { cors: false });
+      }
+      return handlePreflight();
+    }
+
     for (const [method, pattern, handler] of routes) {
       if (method !== request.method) continue;
       const match = pattern.exec(url.pathname);

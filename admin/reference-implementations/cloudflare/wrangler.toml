@@ -22,8 +22,18 @@ id = "REPLACE_WITH_YOUR_KV_ID"
 [vars]
 NEWSLETTER_LISTS = "weekly-digest,release-notes,security-alerts"
 
+# Optional: origins other than this Worker's own that may post to
+# /go/contact (comma-separated). Empty by default: first party only.
+# GO_ALLOWED_ORIGINS = "https://www.yourdomain.com"
+
 # Email transport — leave blank to run in record-only mode (auditable in KV
 # under the `email:{id}` keys), populate to deliver via Resend.
 # Set with: npx wrangler secret put RESEND_API_KEY
 # RESEND_API_KEY  → secret
 # RESEND_FROM     → "noreply@yourdomain.com" (set as a secret or [vars])
+
+# Mail endpoints. Unset means closed.
+# CONTACT_TO      → the inbox /go/contact sends to (secret or [vars]).
+#                   Without it /go/contact answers 503.
+# GO_EMAIL_SECRET → secret. /go/email needs "Authorization: Bearer <secret>"
+#                   and answers 401 to everyone while this is unset.
