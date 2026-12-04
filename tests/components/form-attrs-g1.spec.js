@@ -496,6 +496,35 @@ test.describe('data-mask', () => {
     expect(await state(p)).toEqual({ value: '+45 12 34 56 7', valid: false });
   });
 
+  test('correcting a value that was left as entered keeps the caret where the user is working', async ({ page }) => {
+    await load(page, `<label for="d">Date</label><input type="text" id="d" data-mask="date">
+      <label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const caret = (locator) => locator.evaluate((/** @type {HTMLInputElement} */ el) => el.selectionStart);
+
+    // 1/5/2026 does not fit. The user adds the two zeros where they belong.
+    const d = page.locator('#d');
+    await enter(d, '1/5/2026');
+    await d.focus();
+    await d.evaluate((/** @type {HTMLInputElement} */ el) => el.setSelectionRange(0, 0));
+    await page.keyboard.type('0');
+    expect(await state(d)).toEqual({ value: '01/5/2026', valid: false });
+    await d.evaluate((/** @type {HTMLInputElement} */ el) => el.setSelectionRange(3, 3));
+    await page.keyboard.type('0');
+    expect(await state(d)).toEqual({ value: '01/05/2026', valid: true });
+    expect(await caret(d)).toBe(4); // after the zero just typed, not at the end
+
+    // A country code is deleted from the front of a telephone number.
+    const p = page.locator('#p');
+    await enter(p, '+1 555 123 4567');
+    await p.focus();
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => el.setSelectionRange(3, 3));
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    expect(await state(p)).toEqual({ value: '(555) 123-4567', valid: true });
+    expect(await caret(p)).toBe(1); // before the first digit
+  });
+
   test('after a value was left as entered, replacing it by typing starts clean', async ({ page }) => {
     await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
     const p = page.locator('#p');

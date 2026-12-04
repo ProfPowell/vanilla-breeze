@@ -383,9 +383,15 @@ function enhanceInput(input) {
     if (whole || asEntered) {
       before = null;
       inputType = '';
+      // The caret stays after the same user character: at the end when the
+      // whole value was replaced, and where the user is working when they
+      // are correcting a value that was left as entered.
+      const at = input.selectionStart ?? input.value.length;
+      const charsBefore = extractRaw(input.value.slice(0, at), pattern, acceptRegex).length;
       const formatted = formatWhole();
       if (formatted !== null && document.activeElement === input) {
-        input.setSelectionRange(formatted.length, formatted.length);
+        const pos = caretFor(charsBefore, formatted, pattern);
+        input.setSelectionRange(pos, pos);
       }
       return;
     }
