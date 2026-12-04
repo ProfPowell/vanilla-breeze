@@ -187,3 +187,48 @@ test.describe('V13: a success always says so', () => {
     await expect(page.locator('#t')).toBeVisible();
   });
 });
+
+test.describe('V5: a redirect is followed by the page', () => {
+  test('the user lands on the page the server named, after one POST', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, form('/__form/redirect'));
+    await Promise.all([page.waitForURL('**/__form/landed'), page.click('#go')]);
+    await expect(page.locator('#landed')).toBeVisible();
+    expect(sent.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/__form/redirect']);
+  });
+
+  // Playwright does not look at a page while it is navigating away, so the
+  // page records its own state as it leaves, and tries the second submit itself.
+  test('until the page is left, the form stays in its sending state, shows no success message and sends nothing more', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, form('/__form/redirect'));
+    await page.evaluate(() => {
+      const el = document.querySelector('form');
+      // The moment the redirect is accepted: a second submission arrives.
+      new MutationObserver(() => {
+        if (el.hasAttribute('data-success')) el.requestSubmit();
+      }).observe(el, { attributes: true, attributeFilter: ['data-success'] });
+      addEventListener('pagehide', () => {
+        sessionStorage.setItem('left', JSON.stringify({
+          submitting: el.hasAttribute('data-submitting'),
+          success: el.hasAttribute('data-success'),
+          message: getComputedStyle(el.querySelector('[data-form-success]')).display,
+          fieldShown: getComputedStyle(document.getElementById('t')).display !== 'none',
+        }));
+      });
+    });
+    await Promise.all([page.waitForURL('**/__form/landed'), page.click('#go')]);
+    const left = JSON.parse(await page.evaluate(() => sessionStorage.getItem('left')));
+    expect(left).toEqual({ submitting: true, success: true, message: 'none', fieldShown: true });
+    expect(sent.filter((r) => r.method === 'POST').length).toBe(1);
+  });
+
+  test('a page restored from the back/forward cache has a usable form (Review Focus 2)', async ({ page }) => {
+    await loadForm(page, form('/__form/hang'));
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-submitting', '');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
+    await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled');
+  });
+});

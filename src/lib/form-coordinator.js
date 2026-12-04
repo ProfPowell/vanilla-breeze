@@ -51,6 +51,12 @@ const DEFAULTS = {
 const BYPASS = new WeakSet();
 /** Bare controls the coordinator marked aria-invalid. */
 const MARKED = new WeakSet();
+/**
+ * For a form with a fetch-mode request pending: the function that ends its
+ * sending state.
+ * @type {WeakMap<HTMLFormElement, () => void>}
+ */
+const PENDING = new WeakMap();
 let uid = 0;
 
 // ── Text helpers ─────────────────────────────────────────────────────
@@ -599,9 +605,11 @@ async function fetchSubmit(form, submitter) {
   if (button) button.setAttribute('aria-disabled', 'true');
 
   const finish = () => {
+    PENDING.delete(form);
     delete form.dataset.submitting;
     if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
   };
+  PENDING.set(form, finish);
 
   try {
     const data = formData(form, submitter);
@@ -615,6 +623,18 @@ async function fetchSubmit(form, submitter) {
       response = await fetch(url, { method });
     } else {
       response = await fetch(action, { method, body: encodeBody(data, type) });
+    }
+
+    // The server answered with a redirect, and fetch has already followed
+    // it. Take the user to that page, as a native form would; showing the
+    // success message here would leave them on a page the server moved
+    // them away from. The form is marked accepted and keeps its sending
+    // state until the page is left, so nothing can be sent twice while the
+    // browser is on its way.
+    if (response.redirected) {
+      form.dataset.success = '';
+      location.assign(response.url);
+      return;
     }
 
     finish();
@@ -875,4 +895,15 @@ export function initFormCoordinator() {
   });
 
   observer.observe(document.body, { childList: true, subtree: true });
+
+  // A page restored from the back/forward cache comes back exactly as it
+  // was left. For a form that was followed by a redirect, that is still in
+  // its sending state: make it usable again.
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    for (const form of document.querySelectorAll('form[data-submitting]')) {
+      PENDING.get(/** @type {HTMLFormElement} */ (form))?.();
+      delete /** @type {HTMLFormElement} */ (form).dataset.success;
+    }
+  });
 }
