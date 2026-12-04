@@ -1,7 +1,7 @@
 ---
 layout: attribute
 title: "data-mask"
-description: "Format a text input as the user types, from a preset (US phone, card, US date, SSN, ZIP) or your own pattern. Incomplete values are invalid, so required works."
+description: "Format a text input as the user types, from a preset (US phone, card, US date, SSN, ZIP) or your own pattern. A value that does not fit is invalid and is never cut or rearranged."
 attributeName: data-mask
 category: form-controls
 attributeType: data
@@ -53,7 +53,7 @@ crumbLabel: Data Attributes
         <td><code>data-mask-message</code></td>
         <td>string</td>
         <td>"Enter the complete value, like <var>placeholder</var>."</td>
-        <td>Validation message while the value is started but not complete.</td>
+        <td>Validation message while the value is started but not complete, or longer than the mask allows (default then: "Enter a value like <var>placeholder</var>.").</td>
       </tr>
       <tr>
         <td><code>data-raw-value</code></td>
@@ -62,10 +62,10 @@ crumbLabel: Data Attributes
         <td>Set by the script: the characters the user typed, without separators (<code>5551234567</code>). For scripts only; it is <strong>not submitted</strong>.</td>
       </tr>
       <tr>
-        <td><code>inputmode</code>, <code>maxlength</code></td>
+        <td><code>inputmode</code></td>
         <td>native</td>
         <td>set if absent</td>
-        <td><code>inputmode="numeric"</code> for digit-only patterns; <code>maxlength</code> = pattern length. Values you author are kept.</td>
+        <td><code>inputmode="numeric"</code> for digit-only patterns. A value you author is kept. No <code>maxlength</code> is set: it would make the browser cut a pasted value before the mask could see that it does not fit.</td>
       </tr>
       <tr>
         <td><code>data-mask-init</code></td>
@@ -78,13 +78,14 @@ crumbLabel: Data Attributes
 
   <h3>Presets</h3>
   <p>The presets are <strong>US formats</strong>. For other countries, write a <code>custom</code> pattern or use <code>data-accept</code>.</p>
+  <p><strong>A value that does not fit is never changed.</strong> A value with more characters than the mask holds, such as a telephone number pasted with its country code, is left exactly as entered and marked invalid. Nothing is removed or moved. Once the user corrects it, it is formatted again.</p>
   <table class="props-table">
     <thead>
       <tr><th>Value</th><th>Pattern</th><th>Example</th></tr>
     </thead>
     <tbody>
       <tr><td><code>phone</code></td><td><code>(###) ###-####</code></td><td>(555) 123-4567 &mdash; US national number</td></tr>
-      <tr><td><code>credit-card</code></td><td><code>#### #### #### ####</code></td><td>1234 5678 9012 3456 &mdash; 16 digits (not 15-digit Amex)</td></tr>
+      <tr><td><code>credit-card</code></td><td><code>#### #### #### #### ###</code></td><td>1234 5678 9012 3456 &mdash; 15 to 19 digits, in groups of four</td></tr>
       <tr><td><code>date</code></td><td><code>##/##/####</code></td><td>01/15/2026 &mdash; US month/day/year order; digits are not checked as a real date</td></tr>
       <tr><td><code>ssn</code></td><td><code>###-##-####</code></td><td>123-45-6789</td></tr>
       <tr><td><code>zip</code></td><td><code>#####</code></td><td>90210 &mdash; five-digit ZIP</td></tr>
@@ -122,7 +123,7 @@ phone.addEventListener('input', () => {
     <li>Give the expected shape in visible text (the label or a hint), not only in <code>placeholder</code>, which disappears once the user types.</li>
     <li>Digit-only masks set <code>inputmode="numeric"</code>, so phones show a number keypad.</li>
     <li>Typing in the middle keeps the caret after the typed character. <kbd>Backspace</kbd> or <kbd>Delete</kbd> next to a separator removes the neighbouring character instead of stalling on the separator.</li>
-    <li>An incomplete value is reported as invalid with a readable message (override it with <code>data-mask-message</code>).</li>
+    <li>A value that is incomplete, or too long for the mask, is reported as invalid with a readable message (override it with <code>data-mask-message</code>). A value that is too long is left as the user entered it, so nothing they typed, pasted or autofilled changes behind their back.</li>
     <li>IME composition is left alone until it ends, so multi-key input methods are not interrupted.</li>
     <li><code>form.reset()</code> restores the authored value, formatted, and refreshes <code>data-raw-value</code>.</li>
   </ul>

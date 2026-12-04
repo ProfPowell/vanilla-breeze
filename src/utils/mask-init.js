@@ -6,14 +6,24 @@
  * ZIP. Custom masks via data-pattern (# = digit, A = letter, * = letter or
  * digit; any other character is a literal). Letters keep the case typed.
  *
- * A value that does not fill the mask is reported through
- * setCustomValidity, so `required` and form-field validation see an
- * incomplete value as invalid. data-raw-value mirrors the unformatted value
- * for scripts; it is not submitted (the form posts the formatted value).
+ * A value that does not fit the mask is reported through
+ * setCustomValidity, so `required` and form-field validation see it as
+ * invalid. There are two ways not to fit:
+ *   - incomplete: started, but shorter than the mask (or than a preset's
+ *     minimum: a card number is complete from 15 digits);
+ *   - too long: more characters than the mask holds, such as a telephone
+ *     number pasted with its country code. Such a value is left exactly as
+ *     entered. Nothing is removed or moved: a mask that drops or shifts a
+ *     digit turns one number into another without saying so.
+ * data-raw-value mirrors the unformatted value for scripts; it is not
+ * submitted (the form posts the formatted value).
+ *
+ * No maxlength is set. It would make the browser cut a pasted value before
+ * the mask could see that it does not fit.
  *
  * @attr {string} data-mask - Mask type: "phone", "credit-card", "date", "ssn", "zip", "custom"
  * @attr {string} data-pattern - Custom pattern when data-mask="custom"
- * @attr {string} data-mask-message - Validation message for an incomplete value
+ * @attr {string} data-mask-message - Validation message for a value that does not fit the mask
  *
  * @example Preset mask
  * <input type="tel" data-mask="phone" placeholder="(555) 123-4567">
@@ -31,7 +41,8 @@ const MASKABLE = new Set(['text', 'tel', 'search']);
 
 const MASKS = {
   phone:         { pattern: '(###) ###-####', accept: /\d/ },
-  'credit-card': { pattern: '#### #### #### ####', accept: /\d/ },
+  // Card numbers run from 15 digits (American Express) to 19.
+  'credit-card': { pattern: '#### #### #### #### ###', accept: /\d/, min: 15 },
   date:          { pattern: '##/##/####', accept: /\d/ },
   ssn:           { pattern: '###-##-####', accept: /\d/ },
   zip:           { pattern: '#####', accept: /\d/ },
@@ -188,31 +199,34 @@ function enhanceInput(input) {
   const { pattern } = config;
   const acceptRegex = config.accept;
   const slots = tokenCount(pattern);
+  /** The shortest value that counts as complete. */
+  const complete = config.min ?? slots;
 
   // Auto-set inputmode for digit-only masks
   if (isAllDigits(pattern) && !input.getAttribute('inputmode')) {
     input.setAttribute('inputmode', 'numeric');
   }
 
-  // Auto-set maxlength from pattern length
-  if (!input.getAttribute('maxlength')) {
-    input.setAttribute('maxlength', String(pattern.length));
-  }
-
   let composing = false;
   /** Value and edit type captured just before each edit. */
   let before = null;
   let inputType = '';
-  /** The incomplete-value message we set, so we never clear someone else's. */
+  /** The message we set for a value that does not fit, so we never clear someone else's. */
   let ownMessage = '';
 
   function validate() {
     const raw = input.dataset.rawValue || '';
-    const incomplete = raw.length > 0 && raw.length < slots;
-    if (incomplete) {
+    const incomplete = raw.length > 0 && raw.length < complete;
+    const tooLong = raw.length > slots;
+    if (incomplete || tooLong) {
       const hint = input.getAttribute('placeholder');
-      ownMessage = input.dataset.maskMessage
-        || (hint ? `Enter the complete value, like ${hint}.` : 'Enter the complete value.');
+      if (input.dataset.maskMessage) {
+        ownMessage = input.dataset.maskMessage;
+      } else if (tooLong) {
+        ownMessage = hint ? `Enter a value like ${hint}.` : 'Enter a value in the expected format.';
+      } else {
+        ownMessage = hint ? `Enter the complete value, like ${hint}.` : 'Enter the complete value.';
+      }
       input.setCustomValidity(ownMessage);
     } else if (ownMessage && input.validationMessage === ownMessage) {
       input.setCustomValidity('');
@@ -220,9 +234,23 @@ function enhanceInput(input) {
     }
   }
 
+  /**
+   * A value with more characters than the mask holds is left exactly as it
+   * is and marked invalid. Cutting it to fit would change the number.
+   * @param {string} raw
+   */
+  function leaveAsEntered(raw) {
+    input.dataset.rawValue = raw;
+    validate();
+  }
+
   /** Format the whole current value (init, reset, programmatic). */
   function formatAll() {
-    const raw = extractRaw(input.value, pattern, acceptRegex).slice(0, slots);
+    const raw = extractRaw(input.value, pattern, acceptRegex);
+    if (raw.length > slots) {
+      leaveAsEntered(raw);
+      return;
+    }
     const formatted = applyMask(raw, pattern);
     // Only write when it changes: a .value write marks the control dirty.
     if (input.value !== formatted) input.value = formatted;
@@ -248,8 +276,10 @@ function enhanceInput(input) {
     // Backspace / Delete over a literal only: the reformat would put it
     // straight back and the caret would stall. Remove the neighbouring
     // user character instead, as the user meant.
+    // (Only when the value before the edit was a formatted one: a value
+    // that was left as entered has no literals of ours to put back.)
     const oldRaw = before != null ? extractRaw(before, pattern, acceptRegex) : null;
-    if (oldRaw != null && raw === oldRaw && before !== input.value) {
+    if (oldRaw != null && oldRaw.length <= slots && raw === oldRaw && before !== input.value) {
       if (inputType === 'deleteContentBackward' && rawBefore > 0) {
         raw = raw.slice(0, rawBefore - 1) + raw.slice(rawBefore);
         rawBefore--;
@@ -260,7 +290,10 @@ function enhanceInput(input) {
     before = null;
     inputType = '';
 
-    raw = raw.slice(0, slots);
+    if (raw.length > slots) {
+      leaveAsEntered(raw);
+      return;
+    }
     const formatted = applyMask(raw, pattern);
 
     input.value = formatted;

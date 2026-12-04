@@ -367,6 +367,74 @@ test.describe('data-mask', () => {
     expect(await page.locator('#e').getAttribute('data-mask-init')).toBeNull();
     expect(errors).toEqual([]);
   });
+
+  const check = (/** @type {HTMLInputElement} */ el) => el.checkValidity();
+
+  test('a value with more digits than the mask holds is left as it is and invalid', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone" placeholder="(555) 123-4567">`);
+    const p = page.locator('#p');
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => {
+      el.value = '+1 555 123 4567';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(await p.inputValue()).toBe('+1 555 123 4567');
+    expect(await p.getAttribute('data-raw-value')).toBe('15551234567');
+    expect(await p.evaluate(check)).toBe(false);
+    expect(await p.evaluate((/** @type {HTMLInputElement} */ el) => el.validationMessage)).toContain('(555) 123-4567');
+  });
+
+  test('typing an eleventh digit keeps every digit, and correcting it formats again (Review Focus 5)', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    expect(await p.getAttribute('maxlength')).toBeNull();
+    await p.pressSequentially('15551234567');
+    expect((await p.inputValue()).replace(/\D/g, '')).toBe('15551234567');
+    expect(await p.evaluate(check)).toBe(false);
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => el.setSelectionRange(2, 2));
+    await page.keyboard.press('Backspace');
+    expect(await p.inputValue()).toBe('(555) 123-4567');
+    expect(await p.getAttribute('data-raw-value')).toBe('5551234567');
+    expect(await p.evaluate(check)).toBe(true);
+  });
+
+  test('deleting a space from a value that was left as entered removes only that space', async ({ page }) => {
+    await load(page, `<label for="p">Phone</label><input type="tel" id="p" data-mask="phone">`);
+    const p = page.locator('#p');
+    await p.evaluate((/** @type {HTMLInputElement} */ el) => {
+      el.value = '+1 555 123 4567';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+      el.setSelectionRange(3, 3); // after the space that follows "+1"
+    });
+    await page.keyboard.press('Backspace');
+    expect(await p.inputValue()).toBe('+1555 123 4567');
+    expect(await p.getAttribute('data-raw-value')).toBe('15551234567');
+  });
+
+  test('credit-card takes 15, 16 and 19 digits without changing them', async ({ page }) => {
+    for (const [digits, shown] of [
+      ['378282246310005', '3782 8224 6310 005'],
+      ['4111111111111111', '4111 1111 1111 1111'],
+      ['6212345678901234567', '6212 3456 7890 1234 567'],
+    ]) {
+      await load(page, `<label for="c">Card</label><input type="text" id="c" data-mask="credit-card">`);
+      const c = page.locator('#c');
+      await c.pressSequentially(digits);
+      expect(await c.inputValue()).toBe(shown);
+      expect(await c.evaluate(check)).toBe(true);
+    }
+  });
+
+  test('a 14-digit card number is incomplete', async ({ page }) => {
+    await load(page, `<label for="c">Card</label><input type="text" id="c" data-mask="credit-card">`);
+    await page.locator('#c').pressSequentially('41111111111111');
+    expect(await page.locator('#c').evaluate(check)).toBe(false);
+  });
+
+  test('an authored maxlength is kept', async ({ page }) => {
+    await load(page, `<label for="z">Zip</label><input type="text" id="z" data-mask="zip" maxlength="5">`);
+    expect(await page.locator('#z').getAttribute('maxlength')).toBe('5');
+  });
 });
 
 /* ------------------------------------------------------------------ */
