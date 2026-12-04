@@ -406,14 +406,45 @@ function getErrorElement(form) {
   return el;
 }
 
-function showNetworkError(form) {
-  form.dataset.error = 'network';
+/**
+ * What an author wrote inside a form's [data-form-error], kept so that a
+ * server's message can borrow the region and the authored content can come
+ * back for a later, generic failure. null means the author wrote nothing.
+ * @type {WeakMap<HTMLElement, ChildNode[] | null>}
+ */
+const AUTHORED_ERROR = new WeakMap();
+
+/**
+ * Show the form-level error region, scrolled into view if it is not.
+ *
+ * @param {HTMLFormElement} form
+ * @param {string[]} [messages] - Messages from the server, shown one per
+ *   line. With none, the region shows what the author wrote in it, else the
+ *   data-message-network text.
+ */
+function showFormError(form, messages = []) {
   const el = getErrorElement(form);
-  if (!el.textContent.trim() || el.hasAttribute('data-vb-generated')) {
+  if (!AUTHORED_ERROR.has(el)) {
+    const authored = !el.hasAttribute('data-vb-generated') && el.textContent.trim() !== '';
+    AUTHORED_ERROR.set(el, authored ? [...el.childNodes] : null);
+  }
+  const authored = AUTHORED_ERROR.get(el);
+
+  if (messages.length) {
+    el.textContent = messages.join('\n');
+  } else if (authored) {
+    el.replaceChildren(...authored);
+  } else {
     el.textContent = text(form, null, 'data-message-network');
     el.setAttribute('data-vb-generated', '');
   }
   el.hidden = false;
+  el.scrollIntoView({ block: 'nearest' });
+}
+
+function showNetworkError(form) {
+  form.dataset.error = 'network';
+  showFormError(form);
 }
 
 function resetStatus(form) {
@@ -556,10 +587,7 @@ async function fetchSubmit(form, submitter) {
       const contentType = response.headers.get('content-type') ?? '';
       if (contentType.includes('application/json')) {
         const body = await response.json();
-        if (body.errors) {
-          mapServerErrors(form, body.errors);
-          return;
-        }
+        if (mapServerErrors(form, body?.errors)) return;
       }
       throw new Error(`Server error: ${response.status}`);
     }
@@ -571,33 +599,94 @@ async function fetchSubmit(form, submitter) {
   }
 }
 
-function mapServerErrors(form, errors) {
-  form.dataset.error = '';
+/**
+ * Mark a control outside <form-field> with a server's message: custom
+ * validity (so the summary lists it and the form will not resubmit as it
+ * is) and aria-invalid. Editing any control of that name clears it.
+ *
+ * @param {HTMLInputElement} control - The control that carries the message
+ * @param {Element[]} group - Every control of that name (a radio group has several)
+ * @param {string} message
+ */
+function markServerError(control, group, message) {
+  control.setCustomValidity(message);
+  control.setAttribute('aria-invalid', 'true');
+  MARKED.add(control);
 
-  const formFields = getFormFields(form);
+  const clear = () => {
+    control.setCustomValidity('');
+    if (control.validity.valid) {
+      control.removeAttribute('aria-invalid');
+      MARKED.delete(control);
+    }
+    for (const el of group) {
+      el.removeEventListener('input', clear);
+      el.removeEventListener('change', clear);
+    }
+  };
+  for (const el of group) {
+    el.addEventListener('input', clear);
+    el.addEventListener('change', clear);
+  }
+}
+
+/**
+ * Put a server's field errors where the user will see them. Each message
+ * goes to the first place that fits:
+ *
+ *  1. the <form-field> that owns a control of that name;
+ *  2. a control of that name that can be validated: it is marked invalid,
+ *     and its message is listed in the summary, or in the form-level
+ *     region when the form has no summary;
+ *  3. the form-level region: a hidden or disabled control, or a name no
+ *     control has, such as `_form`.
+ *
+ * Nothing is dropped. Messages are always set as text, never as HTML.
+ *
+ * @param {HTMLFormElement} form
+ * @param {unknown} errors - `{ name: message }`
+ * @returns {boolean} false when there was no message to show
+ */
+function mapServerErrors(form, errors) {
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return false;
+
+  const summary = /** @type {any} */ (form)._vbSummary;
+  /** @type {string[]} */
+  const formLevel = [];
   let any = false;
 
-  for (const formField of formFields) {
-    const input = formField.input ?? formField.querySelector('input, textarea, select');
-    if (!input) continue;
-    const msg = errors[input.name];
-    if (msg) {
-      formField.setError(String(msg));
-      any = true;
+  for (const [name, value] of Object.entries(errors)) {
+    const message = String(value ?? '').trim();
+    if (!message) continue;
+    any = true;
+
+    const controls = /** @type {any[]} */ ([...form.elements]).filter(el => el.name === name);
+
+    const formField = controls.map(el => owningFormField(el)).find(Boolean);
+    if (formField) {
+      formField.setError(message);
+      // Clear custom validity on next input so resubmission works
+      formField.input?.addEventListener('input', () => formField.clearError(), { once: true });
+      continue;
     }
+
+    const control = controls.find(el => el.willValidate);
+    if (control) {
+      markServerError(control, controls, message);
+      if (!summary) formLevel.push(`${getLabelText(form, control)}: ${message}`);
+      continue;
+    }
+
+    formLevel.push(message);
   }
 
-  if (any) {
-    const summary = /** @type {any} */ (form)._vbSummary;
-    if (summary) updateSummary(form, summary, { focus: true });
-    else firstInvalidControl(form)?.focus();
-  }
+  if (!any) return false;
 
-  // Clear custom validity on next input so resubmission works
-  for (const formField of formFields) {
-    const input = formField.input ?? formField.querySelector('input, textarea, select');
-    input?.addEventListener('input', () => formField.clearError(), { once: true });
-  }
+  form.dataset.error = '';
+  if (summary) updateSummary(form, summary, { focus: true });
+  else firstInvalidControl(form)?.focus();
+  if (formLevel.length) showFormError(form, formLevel);
+  return true;
 }
 
 function submitNatively(form, submitter) {

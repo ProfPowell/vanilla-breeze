@@ -76,3 +76,65 @@ test.describe('V2: an unsupported method or encoding is an error, not a silent c
     expect(sentLines(sent)).toEqual(['GET /__form/ok?title=Hello']);
   });
 });
+
+const UPGRADED = 'form[data-vb-enhanced] form-field[data-upgraded]';
+const INVALID = (head = '') => `<form data-validate data-submit="fetch" action="/__form/invalid" method="post">${head}
+  <form-field><label for="email">Email</label><input id="email" name="email" type="email" value="a@example.com"><output class="error"></output></form-field>
+  <label for="code">Code</label><input id="code" name="code" value="1234">
+  <fieldset><legend>Plan</legend>
+    <label><input type="radio" name="plan" value="a" checked> A</label>
+    <label><input type="radio" name="plan" value="b"> B</label>
+  </fieldset>
+  <input type="hidden" name="token" value="t-1">
+  <button type="submit" id="go">Save</button>
+</form>`;
+
+test.describe('V3: every server error is visible', () => {
+  test('with no summary, each message is at its field or in the form-level region (Review Focus 3)', async ({ page }) => {
+    await loadForm(page, INVALID(), UPGRADED);
+    await page.click('#go');
+    const region = page.locator('[data-form-error]');
+    await expect(region).toBeVisible();
+    await expect(region).toHaveAttribute('role', 'alert');
+    await expect(region).toContainText('Code: That code has expired.');
+    await expect(region).toContainText('Plan: Choose a plan.');
+    await expect(region).toContainText('Your session has expired.');
+    await expect(region).toContainText('We could not save your details.');
+    await expect(region).not.toContainText('already registered');
+    await expect(region).toBeInViewport();
+    await expect(page.locator('form-field')).toContainText('That address is already registered.');
+    await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('[name="plan"]').first()).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('form')).toHaveAttribute('data-error', '');
+    await expect(page.locator('#email')).toBeFocused();
+  });
+
+  test('with a summary, messages for controls are listed there and the rest in the form-level region', async ({ page }) => {
+    await loadForm(page, INVALID(`<section data-form-summary role="alert" tabindex="-1" hidden>
+      <h2 data-summary-heading>Fix</h2><ul data-summary-list></ul></section>`), UPGRADED);
+    await page.click('#go');
+    const summary = page.locator('[data-form-summary]');
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('That address is already registered.');
+    await expect(summary).toContainText('Code: That code has expired.');
+    await expect(summary).toContainText('Plan: Choose a plan.');
+    await expect(summary).toBeFocused();
+    await expect(page.locator('[data-form-error]')).toHaveText('Your session has expired. We could not save your details.');
+  });
+
+  test('editing a field clears its message, and the authored error text returns for a later failure', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, INVALID('<p data-form-error role="alert" hidden>We could not send your message.</p>'), UPGRADED);
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toContainText('We could not save your details.');
+    await page.fill('#email', 'b@example.com');
+    await page.fill('#code', '5678');
+    await page.check('[name="plan"][value="b"]');
+    await expect(page.locator('#code')).not.toHaveAttribute('aria-invalid');
+    await page.evaluate(() => { document.querySelector('form').action = '/__form/error'; });
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toHaveText('We could not send your message.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    expect(sent.map((r) => r.path)).toEqual(['/__form/invalid', '/__form/error']);
+  });
+});

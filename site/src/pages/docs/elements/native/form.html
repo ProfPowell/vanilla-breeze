@@ -298,7 +298,13 @@ crumbLabel: Native Elements
     <h3>Fetch results</h3>
     <ul>
       <li><strong>Success:</strong> <code>data-success</code> on the form hides everything except <code>[data-form-success]</code>, which is shown and focused (it gets <code>tabindex="-1"</code> and <code>role="status"</code> if you did not set them).</li>
-      <li><strong>Server field errors:</strong> a non-OK JSON response with <code>{ "errors": { "fieldName": "message" } }</code> puts each message on its field (via <code>form-field</code>&rsquo;s <code>setError()</code>) and in the summary &mdash; always as text, never HTML.</li>
+      <li><strong>Server field errors:</strong> a non-OK JSON response with <code>{ "errors": { "fieldName": "message" } }</code> shows every message, each in the first place that fits:
+        <ul>
+          <li>a control inside <code>&lt;form-field&gt;</code>: on that field (via <code>setError()</code>), and in the summary;</li>
+          <li>any other control: it is marked invalid and its message is listed in the summary, or in <code>[data-form-error]</code> when the form has no summary;</li>
+          <li>a hidden or disabled control, or a name no control has, such as <code>_form</code>: in <code>[data-form-error]</code>.</li>
+        </ul>
+        Messages are always set as text, never HTML. Editing a field clears its message. An authored <code>[data-form-error]</code> gets its own content back for a later failure that carries no message.</li>
       <li><strong>Network error:</strong> <code>data-error="network"</code> on the form and the <code>[data-form-error]</code> element is shown. Author one (with <code>role="alert"</code>) to control the copy and placement; otherwise a <code>&lt;p data-form-error role="alert"&gt;</code> is created at the top of the form.</li>
       <li>The next submit clears <code>data-success</code>/<code>data-error</code> and re-hides those elements.</li>
     </ul>
