@@ -51,7 +51,7 @@ Attributes that work on any element (or on the native elements named in each pag
 - [data-switch](https://vanilla-breeze.com/docs/attributes/data-switch/): Style a native checkbox as an on/off toggle switch, in three sizes. The look is pure CSS; a small script adds role='switch'.
 - [data-toggle-tags](https://vanilla-breeze.com/docs/attributes/data-toggle-tags/): Style a fieldset of checkboxes as selectable pill chips. Pure CSS; data-max adds a small script that caps the selection and announces the limit.
 - [data-upload](https://vanilla-breeze.com/docs/attributes/data-upload/): Turn a native file input into a drag-and-drop zone with a file list. Dropped files follow the input's accept and multiple rules; rejected files are announced.
-- [data-vb-email-form](https://vanilla-breeze.com/docs/attributes/data-vb-email-form/): Submit any HTML form through VBService('email') using a named template. Progressive enhancement on top of native form action.
+- [data-vb-email-form](https://vanilla-breeze.com/docs/attributes/data-vb-email-form/): Send a contact form to the site's own inbox through VBService('contact'). The server chooses the recipient. Progressive enhancement on top of native form action.
 - [data-vb-newsletter-form](https://vanilla-breeze.com/docs/attributes/data-vb-newsletter-form/): Newsletter signup, unsubscribe, and preferences forms wired through VBService('newsletter'). Progressive enhancement on top of native form action.
 
 ## Formatting
