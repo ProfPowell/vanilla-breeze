@@ -158,6 +158,17 @@ describe('Error normalization', () => {
       assert.equal(err.name, 'VBServiceError');
     }
   });
+
+  it('parses a problem+json error body', async () => {
+    nextResponse = makeResponse({
+      status: 422, contentType: 'application/problem+json',
+      body: { type: 'about:blank', title: 'Invalid form data', status: 422 },
+    });
+    await assert.rejects(
+      () => new VBService('contact').post('/', {}),
+      (e) => e instanceof VBServiceError && e.status === 422 && e.body.title === 'Invalid form data',
+    );
+  });
 });
 
 describe('Global headers', () => {

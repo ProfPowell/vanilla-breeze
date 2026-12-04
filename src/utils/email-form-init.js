@@ -1,21 +1,20 @@
 /**
- * email-form-init: Submit any form through VBService('email').
+ * email-form-init: Send a contact form to the site's own inbox.
  *
- * Add `data-vb-email-form="<template-name>"` to a form to intercept its
- * submit and POST `{ to, template, data }` to /go/email via VBService.
- * The template name maps to the renderer registered server-side
- * (see /docs/extensibility/service-contracts/ §/go/email §Templates).
+ * Add `data-vb-email-form` to a form to intercept its submit and POST the
+ * form's fields to /go/contact via VBService('contact'). The server
+ * decides who receives the message: the page sends no recipient and no
+ * template, and nothing in the markup can choose one
+ * (see /docs/extensibility/service-contracts/ §/go/contact).
  *
- * Recipient address is read from `data-vb-email-to` on the form.
+ * The attribute is boolean. A value is ignored.
  *
  * Progressive enhancement: without JS the form falls back to its
  * native `action` (typically a server-side handler). With JS the
- * submission goes through /go/email instead.
+ * submission goes through /go/contact instead.
  *
  * @example
- *   <form action="/contact" method="POST"
- *         data-vb-email-form="contact-form"
- *         data-vb-email-to="hello@example.com">
+ *   <form action="/contact" method="POST" data-vb-email-form>
  *     <input name="name" required>
  *     <input name="email" type="email" required>
  *     <textarea name="message" required></textarea>
@@ -24,8 +23,8 @@
  *
  * Events fired on the form:
  *   vb-email-form:submitting  before the request goes out
- *   vb-email-form:success     { id }            on 2xx
- *   vb-email-form:error       { error }         on failure
+ *   vb-email-form:success     { id }                     on 2xx
+ *   vb-email-form:error       { error, status?, body? }  on failure
  */
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
@@ -52,12 +51,6 @@ function collectData(form) {
 
 async function handleSubmit(event) {
   const form = /** @type {HTMLFormElement} */ (event.currentTarget);
-  const template = form.getAttribute('data-vb-email-form');
-  const to = form.getAttribute('data-vb-email-to');
-
-  if (!template) return; // markup error — fall through to native submit
-  // `to` may legitimately be empty when the backend determines the
-  // recipient itself (e.g. contact-form routes to a configured inbox).
 
   event.preventDefault();
   if (form.hasAttribute(SUBMITTING)) return; // double-click guard
@@ -76,18 +69,17 @@ async function handleSubmit(event) {
   }
 
   form.dispatchEvent(new CustomEvent('vb-email-form:submitting', {
-    bubbles: true, composed: true, detail: { template },
+    bubbles: true, composed: true, detail: {},
   }));
 
+  // The fields are the whole request. The server chooses the recipient
+  // and the template; a field named `to` is just another field to it.
   const data = collectData(form);
-  // Common pattern: the form has a `subject` field that should be lifted
-  // to top-level for the email subject line. The shared template renderers
-  // already look for it inside `data` — no remapping needed. We just pass
-  // `data` through.
 
   try {
-    const email = new VBService('email');
-    const response = await email.post('/', { to: to || data.to || data.email, template, data });
+    // An empty path posts to the role itself: /go/contact, no trailing slash.
+    const contact = new VBService('contact');
+    const response = await contact.post('', data);
     form.dispatchEvent(new CustomEvent('vb-email-form:success', {
       bubbles: true, composed: true, detail: { id: response?.id },
     }));

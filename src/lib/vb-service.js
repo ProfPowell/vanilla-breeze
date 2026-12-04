@@ -75,7 +75,8 @@ function appendParams(search, params) {
  */
 async function parseResponseBody(response) {
   const ct = response.headers.get('content-type') ?? '';
-  if (ct.includes('application/json')) {
+  // application/json, and any +json type such as application/problem+json.
+  if (/[/+]json\b/i.test(ct)) {
     try { return await response.json(); } catch { return null; }
   }
   try { return await response.text(); } catch { return null; }

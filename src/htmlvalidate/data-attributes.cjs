@@ -1045,7 +1045,6 @@ module.exports = [
   "data-vb-email-status",
   "data-vb-email-submitting",
   "data-vb-email-success",
-  "data-vb-email-to",
   "data-vb-enhanced",
   "data-vb-event",
   "data-vb-event-plan",

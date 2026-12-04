@@ -1,7 +1,7 @@
 ---
 layout: attribute
 title: "data-vb-email-form"
-description: "Submit any HTML form through VBService('email') using a named template. Progressive enhancement on top of native form action."
+description: "Send a contact form to the site's own inbox through VBService('contact'). The server chooses the recipient. Progressive enhancement on top of native form action."
 attributeName: data-vb-email-form
 category: form-controls
 attributeType: data
@@ -13,8 +13,9 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Overview</h2>
-  <p>Add <code>data-vb-email-form="<em>template-name</em>"</code> to any <code>&lt;form&gt;</code> to intercept its submit and POST <code>{ to, template, data }</code> to <a href="/docs/extensibility/service-contracts/">/go/email</a> via <code>VBService('email')</code>. The template name maps to a renderer registered in your backend (see the <a href="/docs/extensibility/service-contracts/">/go/email template registry</a>).</p>
-  <p><strong>Progressive enhancement.</strong> Without JS the form falls back to its native <code>action</code> attribute, so the same markup works as a server-side form post. With JS the submission goes through <code>/go/email</code> &mdash; one indirection layer between the form and whichever provider (Sendgrid, Postmark, SES, …) sits behind the endpoint.</p>
+  <p>Add <code>data-vb-email-form</code> to a <code>&lt;form&gt;</code> to intercept its submit and POST the form&rsquo;s fields to <a href="/docs/extensibility/service-contracts/">/go/contact</a> via <code>VBService('contact')</code>.</p>
+  <p><strong>The server chooses the recipient.</strong> The page sends the fields and nothing else: no address to send to and no template. The endpoint delivers to the inbox set in its own configuration, so the form cannot be used to send mail to anyone else, whatever its markup says.</p>
+  <p><strong>Progressive enhancement.</strong> Without JS the form falls back to its native <code>action</code> attribute, so the same markup works as a server-side form post. With JS the submission goes through <code>/go/contact</code> &mdash; one indirection layer between the form and whichever provider (Sendgrid, Postmark, SES, …) sits behind the endpoint.</p>
 </section>
 
 <section>
@@ -22,14 +23,12 @@ crumbLabel: Data Attributes
   <browser-window
     src="/docs/examples/demos/email-form-contact.html"
     url="https://vanilla-breeze.com/contact"
-    title="Contact form via /go/email"
+    title="Contact form via /go/contact"
     data-demo-height="l"
     shadow>
   </browser-window>
 
-  <code-block language="html" label="Contact form using the contact-form template" data-escape><form action="/contact" method="POST"
-      data-vb-email-form="contact-form"
-      data-vb-email-to="hello@example.com">
+  <code-block language="html" label="Contact form" data-escape><form action="/contact" method="POST" data-vb-email-form>
   <form-field>
     <label for="name">Name</label>
     <input type="text" id="name" name="name" required autocomplete="name"/>
@@ -56,8 +55,7 @@ crumbLabel: Data Attributes
   <table class="props-table">
     <thead><tr><th>Attribute</th><th>Required</th><th>Purpose</th></tr></thead>
     <tbody>
-      <tr><td><code>data-vb-email-form</code></td><td>yes</td><td>Template name. Must match a renderer registered server-side. VB names four built-ins: <code>contact-form</code>, <code>page-watch-update</code>, <code>goodurl-digest</code>, <code>newsletter-welcome</code>.</td></tr>
-      <tr><td><code>data-vb-email-to</code></td><td>typically</td><td>Recipient email. If omitted, the script looks for a form field named <code>to</code> or <code>email</code>; failing that the backend determines the recipient (e.g. a configured contact-form inbox).</td></tr>
+      <tr><td><code>data-vb-email-form</code></td><td>yes</td><td>Boolean. Sends the form&rsquo;s fields to the site&rsquo;s contact endpoint. A value is ignored.</td></tr>
       <tr><td><code>data-vb-email-loading-label</code></td><td>no</td><td>Replaces the submit button label while the request is in flight (e.g. <code>"Sending…"</code>).</td></tr>
       <tr><td><code>data-vb-email-success</code></td><td>no</td><td>Message shown inside <code>[data-vb-email-status]</code> on 2xx. Default: &ldquo;Sent. Thank you.&rdquo;</td></tr>
       <tr><td><code>data-vb-email-error</code></td><td>no</td><td>Message shown inside <code>[data-vb-email-status]</code> on failure. Default: &ldquo;Sorry, the message could not be sent. Try again.&rdquo;</td></tr>
@@ -79,7 +77,7 @@ crumbLabel: Data Attributes
   <table class="props-table">
     <thead><tr><th>Event</th><th>Detail</th><th>When</th></tr></thead>
     <tbody>
-      <tr><td><code>vb-email-form:submitting</code></td><td><code>{ template }</code></td><td>Just before the request goes out</td></tr>
+      <tr><td><code>vb-email-form:submitting</code></td><td><code>{}</code></td><td>Just before the request goes out</td></tr>
       <tr><td><code>vb-email-form:success</code></td><td><code>{ id }</code></td><td>2xx response (id is whatever the backend returns)</td></tr>
       <tr><td><code>vb-email-form:error</code></td><td><code>{ error, status?, body? }</code></td><td>Network failure or non-2xx response</td></tr>
     </tbody>
@@ -89,13 +87,14 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Backend</h2>
-  <p>The Pages Function at <code>functions/go/email.js</code> (and the Cloudflare reference at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">admin/reference-implementations/cloudflare/</a>) accepts the contract as-is and dispatches to a configured transport (Resend by default, fallback to record-only when secrets are absent). Wire any other provider by following <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations">the reference implementations</a> as templates.</p>
+  <p>The Pages Function at <code>functions/go/contact.js</code> (and the Cloudflare reference at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">admin/reference-implementations/cloudflare/</a>) checks the fields and sends them to the address in its <code>CONTACT_TO</code> setting, through a configured transport (Resend by default, record-only when no transport is set). Until <code>CONTACT_TO</code> is set it answers <code>503</code>. Wire any other provider by following <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations">the reference implementations</a> as templates.</p>
+  <p><code>/go/email</code>, the sender behind it, is internal: it needs a server secret and is never called from a page.</p>
 </section>
 
 <section>
   <h2>Related</h2>
   <ul>
-    <li><a href="/docs/extensibility/service-contracts/">Service contracts &rsaquo; /go/email</a> &mdash; the JSON shape this attribute submits</li>
+    <li><a href="/docs/extensibility/service-contracts/">Service contracts &rsaquo; /go/contact</a> &mdash; the JSON shape this attribute submits</li>
     <li><a href="/docs/extensibility/go-convention/">/go/ convention</a> &mdash; the namespace and the lock-in problem it solves</li>
     <li><a href="/docs/patterns/forms/contact/">Contact form patterns</a> &mdash; layout patterns this attribute layers onto</li>
     <li><a href="/docs/elements/custom-elements/form-field/">form-field</a> &mdash; the wrapper used inside the form</li>

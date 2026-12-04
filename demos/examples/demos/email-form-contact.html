@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Contact form via /go/email</title>
+  <title>Contact form via /go/contact</title>
   <link rel="stylesheet" href="/src/main.css"/>
   <style>
     body { padding: var(--size-l); }
@@ -21,11 +21,11 @@
   <layout-center data-layout-max="narrow">
     <layout-card>
       <h1>Get in touch</h1>
-      <p>This form posts to <code>/go/email</code> via <code>VBService('email')</code> using the <code>contact-form</code> template. Without JavaScript it falls back to the native <code>action="/contact"</code> endpoint.</p>
+      <p>This form posts its fields to <code>/go/contact</code> via <code>VBService('contact')</code>. The server decides who receives the message: the page sends no recipient. Without JavaScript it falls back to the native <code>action="/contact"</code> endpoint.</p>
+      <p><small>In this demo the request is answered in the page, because this site has no contact inbox.</small></p>
 
       <form action="/contact" method="POST"
-            data-vb-email-form="contact-form"
-            data-vb-email-to="hello@example.com"
+            data-vb-email-form
             data-vb-email-success="Thanks — we'll be in touch."
             data-vb-email-loading-label="Sending…"
             data-layout="stack" data-layout-gap="m">
@@ -53,6 +53,18 @@
     </layout-card>
   </layout-center>
 
+  <script type="module">
+    // Demo only: this static site has no contact inbox configured, so the
+    // request to /go/contact is answered here. A real site answers it on the server.
+    const realFetch = window.fetch;
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname !== '/go/contact') return realFetch(input, init);
+      return Promise.resolve(new Response('{"status":"queued","id":"msg_demo"}', {
+        status: 202, headers: { 'content-type': 'application/json' },
+      }));
+    };
+  </script>
   <script type="module" src="/src/main.js"></script>
   <script type="module">
     // Fire a toast on success so the demo gives instant feedback
