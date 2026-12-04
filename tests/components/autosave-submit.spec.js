@@ -58,6 +58,31 @@ test.describe('the draft is kept when the submission did not work', () => {
   });
 });
 
+test.describe('the verdict is read after the submit event has finished', () => {
+  test('a listener further up that cancels the submit keeps the draft', async ({ page }) => {
+    await loadForm(page, FORM('action="/__form/landed" method="get"'), READY);
+    // Registered on the document, so it runs after the form's own listeners.
+    await page.evaluate(() => document.addEventListener('submit', (e) => e.preventDefault()));
+    await typeNote(page);
+    await page.click('#go');
+    await page.waitForTimeout(300);
+    expect(await draft(page)).toContain('Something worth keeping');
+    expect(new URL(page.url()).pathname).not.toBe('/__form/landed');
+  });
+
+  test('a validated native form keeps the draft while invalid and deletes it when it goes', async ({ page }) => {
+    await loadForm(page, FORM('data-validate action="/__form/landed" method="get"',
+      '<label for="title">Title</label><input id="title" name="title" required>'), `${READY}[data-vb-enhanced]`);
+    await typeNote(page);
+    await page.click('#go');
+    await expect(page.locator('#title')).toHaveAttribute('aria-invalid', 'true');
+    expect(await draft(page)).toContain('Something worth keeping');
+    await page.fill('#title', 'A title');
+    await Promise.all([page.waitForURL('**/__form/landed?**'), page.click('#go')]);
+    expect(await draft(page)).toBeNull();
+  });
+});
+
 test.describe('the draft is deleted when the submission worked', () => {
   test('a fetch success deletes it, and later typing starts a new one', async ({ page }) => {
     await loadForm(page, FORM(FETCH('/__form/ok')), READY);
@@ -93,6 +118,23 @@ test.describe('the draft is deleted when the submission worked', () => {
     await typeNote(page);
     await page.click('#go');
     await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await expect.poll(() => draft(page)).toBeNull();
+  });
+});
+
+test.describe('the newsletter form', () => {
+  test('a subscription that keeps its field after sending deletes the draft', async ({ page }) => {
+    await page.route('**/go/**', (route) => route.fulfill({
+      status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
+    }));
+    await loadForm(page, `<form data-autosave="draft-test" data-vb-newsletter-form data-vb-newsletter-lists="release-notes"
+        data-vb-newsletter-no-reset action="/subscribe" method="post">
+      <label for="note">Email</label><input id="note" name="email" type="email">
+      <output data-vb-newsletter-status></output><button type="submit" id="go">Subscribe</button></form>`,
+    'form[data-autosave-init][data-vb-newsletter-form-init]');
+    await typeNote(page, 'ada@example.com');
+    await page.click('#go');
+    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
     await expect.poll(() => draft(page)).toBeNull();
   });
 });

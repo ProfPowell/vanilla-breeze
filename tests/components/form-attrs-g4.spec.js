@@ -97,18 +97,43 @@ test.describe('data-autosave', () => {
     });
   });
 
-  test('submit cancels the pending debounced save', async ({ page }) => {
-    await load(page, `<form id="f" data-autosave="g4-submit">
+  // A page that cancels the submit and sends the form itself: the submit
+  // event alone no longer deletes the draft, because the send may fail.
+  const OWN_SENDER = `<form id="f" data-autosave="g4-submit">
         <label for="m">Message</label><textarea id="m" name="m"></textarea>
         <button id="send">Send</button></form>
-      <script>document.getElementById('f').addEventListener('submit', (e) => e.preventDefault());</script>`,
-    { modules: [AUTOSAVE] });
+      <script>document.getElementById('f').addEventListener('submit', (e) => e.preventDefault());</script>`;
+
+  test('a submit the page cancels keeps the draft, with the latest text', async ({ page }) => {
+    await load(page, OWN_SENDER, { modules: [AUTOSAVE] });
     await page.waitForSelector('form[data-autosave-init]');
     await page.fill('#m', 'first');
     await page.waitForTimeout(700);
     expect((await stored(page, 'g4-submit')).data).toEqual({ m: 'first' });
     await page.fill('#m', 'sent message');
     await page.click('#send'); // within the 500ms debounce
+    await page.waitForTimeout(900);
+    expect((await stored(page, 'g4-submit')).data).toEqual({ m: 'sent message' });
+  });
+
+  test('the page says its own send worked: data-success, within the debounce, leaves nothing behind', async ({ page }) => {
+    await load(page, OWN_SENDER, { modules: [AUTOSAVE] });
+    await page.waitForSelector('form[data-autosave-init]');
+    await page.fill('#m', 'first');
+    await page.waitForTimeout(700);
+    await page.fill('#m', 'sent message');
+    await page.click('#send');
+    await page.evaluate(() => { document.getElementById('f').dataset.success = ''; }); // within the 500ms debounce
+    await page.waitForTimeout(900);
+    expect(await stored(page, 'g4-submit')).toBeNull();
+  });
+
+  test('the page says its own send worked: form.reset() deletes the draft', async ({ page }) => {
+    await load(page, OWN_SENDER, { modules: [AUTOSAVE] });
+    await page.waitForSelector('form[data-autosave-init]');
+    await page.fill('#m', 'sent message');
+    await page.click('#send');
+    await page.evaluate(() => /** @type {HTMLFormElement} */ (document.getElementById('f')).reset());
     await page.waitForTimeout(900);
     expect(await stored(page, 'g4-submit')).toBeNull();
   });

@@ -129,3 +129,69 @@ test.describe('V8: with data-validate, nothing is sent until the form is valid',
     expect(sent.length).toBe(1);
   });
 });
+
+test.describe('the utilities and the coordinator: one sender, one request', () => {
+  const slowAccept = (page) => page.route('**/go/**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fulfill({ status: 202, contentType: 'application/json', body: '{"status":"queued","id":"msg_test"}' });
+  });
+
+  // The button is disabled while sending, which already stops a second
+  // Enter. A scripted submit gets past a disabled button, so it is what
+  // shows that the utility's own guard is there.
+  test('email form: Enter twice and a scripted submit send one request', async ({ page }) => {
+    const sent = recordRequests(page);
+    await slowAccept(page);
+    await loadForm(page, CONTACT('data-validate'), `${EMAIL_READY}[data-vb-enhanced]`);
+    await fillContact(page);
+    await page.focus('#n');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => document.querySelector('form').requestSubmit());
+    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.length).toBe(1);
+  });
+
+  test('newsletter form: Enter twice and a scripted submit send one request', async ({ page }) => {
+    const sent = recordRequests(page);
+    await page.route('**/go/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.fulfill({ status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}' });
+    });
+    await loadForm(page, NEWSLETTER('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
+    await page.fill('#e', 'ada@example.com');
+    await page.focus('#e');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => document.querySelector('form').requestSubmit());
+    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.length).toBe(1);
+  });
+
+  test('email form with data-submit alone: the browser validates, then one request goes to /go/contact', async ({ page }) => {
+    const sent = recordRequests(page);
+    await accept(page);
+    await loadForm(page, CONTACT('data-submit'), `${EMAIL_READY}[data-vb-enhanced]`);
+    await page.click('#go');
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
+  });
+
+  test('an authored data-submit="fetch" does not make a second sender, and the console says so', async ({ page }) => {
+    const sent = recordRequests(page);
+    const warned = [];
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+    await accept(page);
+    await loadForm(page, CONTACT('data-validate data-submit="fetch"').replace('action="/contact"', 'action="/__form/ok"'),
+      `${EMAIL_READY}[data-vb-enhanced]`);
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
+    expect(warned.some((line) => /data-submit="fetch"/.test(line) && /data-vb-email-form/.test(line))).toBe(true);
+  });
+});

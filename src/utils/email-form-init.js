@@ -149,9 +149,21 @@ function enhance(form) {
 
   // A form the coordinator gates (data-validate or data-submit) is
   // validated there first. Its event mode hands a valid submission over as
-  // vb:submit, after validation, vb:beforesubmit (bot protection) and the
-  // in-flight guard, in whichever order the scripts loaded.
-  if (isCoordinated(form)) form.dataset.submit = 'event';
+  // vb:submit, after validation and vb:beforesubmit (bot protection), in
+  // whichever order the scripts loaded. This utility is the one sender:
+  // its own guard below stops a second send while one is pending, and an
+  // authored data-submit is replaced, because the coordinator must not
+  // send the form as well.
+  if (isCoordinated(form)) {
+    const authored = form.getAttribute('data-submit');
+    if (authored && authored !== 'event') {
+      console.warn(
+        `[email-form] data-submit="${authored}" is replaced by "event" on a data-vb-email-form form: its fields go to the contact service, so the form coordinator must not send them too.`,
+        form,
+      );
+    }
+    form.dataset.submit = 'event';
+  }
 
   form.addEventListener('submit', (event) => {
     // On a form the coordinator has enhanced, this event is the
