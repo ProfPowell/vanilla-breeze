@@ -159,6 +159,16 @@ describe('Error normalization', () => {
     }
   });
 
+  it('does not parse a type that only starts with "json"', async () => {
+    nextResponse = makeResponse({ body: '{"a":1}\n', contentType: 'application/json-seq' });
+    assert.equal(await new VBService('notify').get('/'), '{"a":1}\n');
+  });
+
+  it('parses JSON that declares a charset', async () => {
+    nextResponse = makeResponse({ body: { a: 1 }, contentType: 'application/json; charset=utf-8' });
+    assert.deepEqual(await new VBService('notify').get('/'), { a: 1 });
+  });
+
   it('parses a problem+json error body', async () => {
     nextResponse = makeResponse({
       status: 422, contentType: 'application/problem+json',
@@ -177,5 +187,19 @@ describe('Global headers', () => {
     await new VBService('notify').get('/');
     const headers = /** @type {Record<string, string>} */ (calls[0].init.headers);
     assert.equal(headers['X-Auth'], 'token');
+  });
+});
+
+describe('A global that something else has put in the configuration\'s place', () => {
+  it('is replaced by the defaults, so it cannot break every service call', () => {
+    // What a page sees when injected markup carries id="__vbServiceConfig".
+    globalThis.__vbServiceConfig = { nodeType: 1, id: '__vbServiceConfig' };
+    try {
+      assert.equal(VBService.resolve('notify'), '/go/notify');
+      VBService.configure({ baseUrl: '/api' });
+      assert.equal(VBService.resolve('notify'), '/api/notify');
+    } finally {
+      VBService._reset();
+    }
   });
 });

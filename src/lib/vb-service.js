@@ -34,9 +34,22 @@ const CONFIG_KEY = '__vbServiceConfig';
 const g = globalThis;
 /** @returns {ServiceConfig} */
 const defaults = () => ({ baseUrl: '/go', headers: {}, services: {} });
-if (!g[CONFIG_KEY]) g[CONFIG_KEY] = defaults();
+/**
+ * Is this the configuration object, and not something else under the same
+ * global name? An element with id="__vbServiceConfig" is reachable as
+ * window.__vbServiceConfig until a real property is set.
+ * @param {any} value
+ */
+const isConfig = (value) => !!value
+  && Object.getPrototypeOf(value) === Object.prototype
+  && typeof value.headers === 'object' && value.headers !== null
+  && typeof value.services === 'object' && value.services !== null;
 /** @returns {ServiceConfig} */
-const getConfig = () => g[CONFIG_KEY];
+const getConfig = () => {
+  if (!isConfig(g[CONFIG_KEY])) g[CONFIG_KEY] = defaults();
+  return g[CONFIG_KEY];
+};
+getConfig();
 
 /** Non-2xx responses throw a VBServiceError with a consistent shape. */
 export class VBServiceError extends Error {
@@ -76,7 +89,8 @@ function appendParams(search, params) {
 async function parseResponseBody(response) {
   const ct = response.headers.get('content-type') ?? '';
   // application/json, and any +json type such as application/problem+json.
-  if (/[/+]json\b/i.test(ct)) {
+  // Not a type that only starts with "json", such as application/json-seq.
+  if (/[/+]json\s*(;|$)/i.test(ct)) {
     try { return await response.json(); } catch { return null; }
   }
   try { return await response.text(); } catch { return null; }

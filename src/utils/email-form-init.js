@@ -95,7 +95,7 @@ async function handleSubmit(event) {
     form.dispatchEvent(new CustomEvent('vb-email-form:error', {
       bubbles: true, composed: true, detail,
     }));
-    showStatus(form, 'error');
+    showStatus(form, 'error', fieldMessages(err));
   } finally {
     form.removeAttribute(SUBMITTING);
     if (submitBtn) {
@@ -105,12 +105,36 @@ async function handleSubmit(event) {
   }
 }
 
-/** Show a status message inside [data-vb-email-status] if present. */
-function showStatus(form, kind) {
+/**
+ * What the server said is wrong with the fields, if it said. /go/contact
+ * answers an invalid form with RFC 9457 problem details: one
+ * `{ detail, pointer }` per field in `errors`. Without these the visitor
+ * would only be told to try again, which never fixes a refused address.
+ *
+ * @param {unknown} err
+ * @returns {string[]}
+ */
+function fieldMessages(err) {
+  const body = err instanceof VBServiceError ? /** @type {any} */ (err.body) : null;
+  if (!body || typeof body !== 'object' || !Array.isArray(body.errors)) return [];
+  return body.errors
+    .map((entry) => (typeof entry?.detail === 'string' ? entry.detail.trim() : ''))
+    .filter(Boolean);
+}
+
+/**
+ * Show a status message inside [data-vb-email-status] if present.
+ * @param {HTMLFormElement} form
+ * @param {'success'|'error'} kind
+ * @param {string[]} [details] - Field messages from the server; they replace the generic error text
+ */
+function showStatus(form, kind, details = []) {
   const target = /** @type {HTMLElement|null} */ (form.querySelector('[data-vb-email-status]'));
   if (!target) return;
   const successMsg = form.dataset.vbEmailSuccess || 'Sent. Thank you.';
-  const errorMsg = form.dataset.vbEmailError || 'Sorry, the message could not be sent. Try again.';
+  const errorMsg = details.length
+    ? details.join(' ')
+    : form.dataset.vbEmailError || 'Sorry, the message could not be sent. Try again.';
   target.dataset.state = kind;
   target.textContent = kind === 'success' ? successMsg : errorMsg;
 }

@@ -40,10 +40,16 @@ test.describe('data-vb-email-form', () => {
     ]);
   });
 
-  test('a refused send keeps what was typed and reports the problem body', async ({ page }) => {
+  test('a refused send keeps what was typed and shows the server\'s field messages', async ({ page }) => {
     await page.route('**/go/**', (route) => route.fulfill({
       status: 422, contentType: 'application/problem+json',
-      body: '{"type":"about:blank","title":"Invalid form data","status":422,"errors":[{"detail":"Enter a message.","pointer":"#/message"}]}',
+      body: JSON.stringify({
+        type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'The message was not sent.',
+        errors: [
+          { detail: 'Enter an email address like name@example.com.', pointer: '#/email' },
+          { detail: 'Enter a message.', pointer: '#/message' },
+        ],
+      }),
     }));
     await loadForm(page, CONTACT(), EMAIL_READY);
     await fillContact(page);
@@ -51,8 +57,21 @@ test.describe('data-vb-email-form', () => {
       document.addEventListener('vb-email-form:error', (e) => resolve({ status: e.detail.status, title: e.detail.body.title }), { once: true });
     }));
     await page.click('#go');
-    expect(await detail).toEqual({ status: 422, title: 'Invalid form data' });
+    expect(await detail).toEqual({ status: 422, title: 'Unprocessable Content' });
     await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'error');
+    await expect(page.locator('[data-vb-email-status]')).toHaveText('Enter an email address like name@example.com. Enter a message.');
+    await expect(page.locator('#m')).toHaveValue('A note.');
+  });
+
+  test('a failure with no field messages shows the form\'s own error text', async ({ page }) => {
+    await page.route('**/go/**', (route) => route.fulfill({
+      status: 503, contentType: 'application/problem+json',
+      body: '{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"The contact form is not set up on this site."}',
+    }));
+    await loadForm(page, CONTACT('data-vb-email-error="We could not send that. Please try later."'), EMAIL_READY);
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('[data-vb-email-status]')).toHaveText('We could not send that. Please try later.');
     await expect(page.locator('#m')).toHaveValue('A note.');
   });
 });

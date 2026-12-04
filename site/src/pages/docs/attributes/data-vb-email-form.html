@@ -31,19 +31,19 @@ crumbLabel: Data Attributes
   <code-block language="html" label="Contact form" data-escape><form action="/contact" method="POST" data-vb-email-form>
   <form-field>
     <label for="name">Name</label>
-    <input type="text" id="name" name="name" required autocomplete="name"/>
+    <input type="text" id="name" name="name" required maxlength="200" autocomplete="name"/>
   </form-field>
   <form-field>
     <label for="email">Email</label>
-    <input type="email" id="email" name="email" required autocomplete="email"/>
+    <input type="email" id="email" name="email" required maxlength="254" autocomplete="email"/>
   </form-field>
   <form-field>
     <label for="subject">Subject</label>
-    <input type="text" id="subject" name="subject"/>
+    <input type="text" id="subject" name="subject" maxlength="200"/>
   </form-field>
   <form-field>
     <label for="message">Message</label>
-    <textarea id="message" name="message" rows="5" required></textarea>
+    <textarea id="message" name="message" rows="5" required maxlength="10000"></textarea>
   </form-field>
   <output data-vb-email-status aria-live="polite"></output>
   <button type="submit">Send</button>
@@ -70,6 +70,7 @@ crumbLabel: Data Attributes
   <code-block language="css" label="Status styling" data-escape>[data-vb-email-status][data-state="success"] { color: var(--color-success); }
 [data-vb-email-status][data-state="error"]   { color: var(--color-error); }</code-block>
   <p>An <code>&lt;output aria-live="polite"&gt;</code> is the natural element &mdash; screen readers announce the status without stealing focus.</p>
+  <p><strong>When the server refuses a field</strong>, its own messages are shown in place of the error text: &ldquo;Enter an email address like name@example.com.&rdquo; says more than &ldquo;try again&rdquo;, and trying again would not help. What was typed is kept. The server checks more than the browser does (an address needs a dot in its domain, a name cannot be only spaces), so give the fields the same <code>maxlength</code> values as the example: 200, 254, 200 and 10,000.</p>
 </section>
 
 <section>
@@ -87,7 +88,7 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Backend</h2>
-  <p>The Pages Function at <code>functions/go/contact.js</code> (and the Cloudflare reference at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">admin/reference-implementations/cloudflare/</a>) checks the fields and sends them to the address in its <code>CONTACT_TO</code> setting, through a configured transport (Resend by default, record-only when no transport is set). Until <code>CONTACT_TO</code> is set it answers <code>503</code>. Wire any other provider by following <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations">the reference implementations</a> as templates.</p>
+  <p>The Pages Function at <code>functions/go/contact.js</code> (and the Cloudflare reference at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">admin/reference-implementations/cloudflare/</a>) checks the fields and sends them to the address in its <code>CONTACT_TO</code> setting, through a configured transport (Resend by default). Until it has both an inbox and a way to deliver it answers <code>503</code>, so a form never reports &ldquo;sent&rdquo; for a message nobody will receive. Wire any other provider by following <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations">the reference implementations</a> as templates.</p>
   <p><code>/go/email</code>, the sender behind it, is internal: it needs a server secret and is never called from a page.</p>
 </section>
 
