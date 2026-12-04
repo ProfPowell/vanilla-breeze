@@ -304,13 +304,19 @@ crumbLabel: Data Attributes
 </form></code-block>
 
   <h3>Clearing a draft from script</h3>
-  <p>Submit and reset clear the draft for you. To drop it from script without resetting the form, remove the key through <code>VB.store</code> (the public VBStore). Typing in the form afterwards starts a new draft.</p>
+  <p>An accepted submission and a reset clear the draft for you. To drop it from script without resetting the form, remove the key through <code>VB.store</code> (the public VBStore). Typing in the form afterwards starts a new draft.</p>
   <code-block language="javascript" show-lines label="Remove a draft" data-escape>// <form data-autosave="contact-form">
 await VB.store.remove('autosave', 'contact-form');
 
 // Without the VB runtime: the raw localStorage key
 localStorage.removeItem('vb:autosave:contact-form');</code-block>
-  <p>The draft is deleted when the <code>submit</code> event reaches the form, whether or not a handler later cancels the submission. If your handler submits with <code>fetch</code> and the request fails, the draft is already gone; the values are still in the fields, so the user can retry.</p>
+  <p>If your own script sends the form (it cancels the <code>submit</code> event and uses <code>fetch</code>), the draft is kept until you say the send worked. Call <code>form.reset()</code>, or set <code>data-success</code> on the form to keep the values on screen. A request that fails changes nothing, so the draft is still there after a reload.</p>
+  <p><code>data-success</code> is the mark the <a href="/docs/elements/native/form/">form coordinator</a> sets on the forms it sends, and clears on their next submit. On a form it does not manage nothing removes the attribute, so remove it yourself when the user starts again. <code>form.reset()</code> needs no such care.</p>
+  <code-block language="javascript" show-lines label="Your own sender" data-escape>form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const response = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+  if (response.ok) form.reset(); // the draft is deleted here, not before
+});</code-block>
 </section>
 
 <section>

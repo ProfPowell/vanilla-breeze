@@ -1,7 +1,7 @@
 ---
 layout: attribute
 title: "data-mask"
-description: "Format a text input as the user types, from a preset (US phone, card, US date, SSN, ZIP) or your own pattern. A value that does not fit is invalid and is never cut or rearranged."
+description: "Format a text input as the user types, from a preset (US phone, card, US date, SSN, ZIP) or your own pattern. A pasted or autofilled value that would have to be changed to fit is left as entered and is invalid."
 attributeName: data-mask
 category: form-controls
 attributeType: data
@@ -59,7 +59,7 @@ crumbLabel: Data Attributes
         <td><code>data-raw-value</code></td>
         <td>string</td>
         <td>&mdash;</td>
-        <td>Set by the script: the characters the user typed, without separators (<code>5551234567</code>). For scripts only; it is <strong>not submitted</strong>.</td>
+        <td>Set by the script: the characters the user typed, without separators (<code>5551234567</code>). For scripts only; it is <strong>not submitted</strong>. While the input is invalid it is the mask&rsquo;s best reading of the value, not something to rely on.</td>
       </tr>
       <tr>
         <td><code>inputmode</code></td>
@@ -78,7 +78,13 @@ crumbLabel: Data Attributes
 
   <h3>Presets</h3>
   <p>The presets are <strong>US formats</strong>. For other countries, write a <code>custom</code> pattern or use <code>data-accept</code>.</p>
-  <p><strong>A value that does not fit is never changed.</strong> A value with more characters than the mask holds, such as a telephone number pasted with its country code, is left exactly as entered and marked invalid. Nothing is removed or moved. Once the user corrects it, it is formatted again.</p>
+  <p><strong>A whole value is never changed to make it fit.</strong> A value that arrives in one piece (pasted over the field, autofilled, set by a script, or authored in the markup) is formatted only when nothing in it would be lost and its grouping would not change. <code>5551234567</code>, <code>555-123-4567</code> and <code>555.123.4567</code> all become <code>(555) 123-4567</code>. Anything else is left exactly as entered and marked invalid:</p>
+  <ul>
+    <li>a value with more characters than the mask holds, such as a telephone number with its country code (<code>+45 12 34 56 78</code> is not <code>(451) 234-5678</code>);</li>
+    <li>a value grouped another way (<code>1/5/2026</code> or <code>2026-01-15</code> in the date mask);</li>
+    <li>a value with a character the mask has no place for (<code>ABC-1234</code> in <code>AA-####</code>).</li>
+  </ul>
+  <p>Such a value stays as entered while the user edits it, and is formatted once it fits. Typing is different, because the user sees each character arrive: a character the mask does not take is refused as it is typed, and a value typed past the end of the mask is left as it is and marked invalid.</p>
   <table class="props-table">
     <thead>
       <tr><th>Value</th><th>Pattern</th><th>Example</th></tr>
@@ -109,7 +115,7 @@ phone.addEventListener('input', () => {
 
 <section>
   <h2>Validation</h2>
-  <p>A value the user has started but not finished (for example <code>(555) 12</code>) is invalid: the mask calls <code>setCustomValidity()</code>, so the form will not submit and <code>&lt;form-field&gt;</code> shows its error. An empty value is valid unless the input is <code>required</code>. The mask clears only its own message, so other validators on the same input keep working. It checks the shape only; it does not check that a date is real or a card number passes its checksum.</p>
+  <p>A value the user has started but not finished (for example <code>(555) 12</code>) is invalid: the mask calls <code>setCustomValidity()</code>, so the form will not submit and <code>&lt;form-field&gt;</code> shows its error. So is a value that was left as entered because it does not fit. An empty value is valid unless the input is <code>required</code>. The mask clears only its own message, so other validators on the same input keep working. It checks the shape only; it does not check that a date is real or a card number passes its checksum.</p>
 </section>
 
 <section>
@@ -123,9 +129,10 @@ phone.addEventListener('input', () => {
     <li>Give the expected shape in visible text (the label or a hint), not only in <code>placeholder</code>, which disappears once the user types.</li>
     <li>Digit-only masks set <code>inputmode="numeric"</code>, so phones show a number keypad.</li>
     <li>Typing in the middle keeps the caret after the typed character. <kbd>Backspace</kbd> or <kbd>Delete</kbd> next to a separator removes the neighbouring character instead of stalling on the separator.</li>
-    <li>A value that is incomplete, or too long for the mask, is reported as invalid with a readable message (override it with <code>data-mask-message</code>). A value that is too long is left as the user entered it, so nothing they typed, pasted or autofilled changes behind their back.</li>
+    <li>A value that is incomplete, or that would have to be changed to fit, is reported as invalid with a readable message (override it with <code>data-mask-message</code>). A pasted or autofilled value that does not fit is left as the user entered it, so it never changes behind their back.</li>
+    <li>With the <code>phone</code> preset use <code>autocomplete="tel-national"</code>. <code>autocomplete="tel"</code> asks the browser for the number with its country code, which the US national mask cannot hold.</li>
     <li>IME composition is left alone until it ends, so multi-key input methods are not interrupted.</li>
-    <li><code>form.reset()</code> restores the authored value, formatted, and refreshes <code>data-raw-value</code>.</li>
+    <li><code>form.reset()</code> restores the authored value, formatted if it fits, and refreshes <code>data-raw-value</code>.</li>
   </ul>
 </section>
 
@@ -143,7 +150,7 @@ phone.addEventListener('input', () => {
     <code-block language="html" show-lines label="Mask presets" data-escape><layout-stack data-layout-gap="m">
   <form-field>
     <label for="phone">Phone (US)</label>
-    <input type="tel" id="phone" name="phone" data-mask="phone" placeholder="(555) 123-4567" autocomplete="tel" />
+    <input type="tel" id="phone" name="phone" data-mask="phone" placeholder="(555) 123-4567" autocomplete="tel-national" />
   </form-field>
   <form-field>
     <label for="card">Card number</label>

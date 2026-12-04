@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Security
 - **`/go/email` no longer sends for a browser (breaking).** It accepted a recipient from any caller, so a deployment with a mail key was an open relay. It now requires a server secret (`GO_EMAIL_SECRET`, at least 16 characters) and answers 401 until one is set. Contact forms use the new `/go/contact`, which sends only to the address in the server's `CONTACT_TO`. `data-vb-email-to` is removed, `data-vb-email-form` is now a boolean attribute, and the three reference implementations follow the same contract. If you deployed one of them with a mail key, update it.
 - **The mail endpoints never report a delivery they cannot make (breaking).** With no mail transport configured they used to record the message and answer 202. They now answer 503, unless record-only mode is asked for by name with `GO_EMAIL_RECORD_ONLY=1`.
+- **`/go/email` refuses a preflight itself.** `OPTIONS /go/email` is answered by the function with 405 and no CORS header. It used to fall through to the static host, which answered with `Access-Control-Allow-Origin: *`.
 - **The Express reference kit's debug route is off by default.** `GET /go/__debug/state` returns every recorded message; it is mounted only with `GO_DEBUG=1`, and neither kit offers it to pages on other origins.
 
 ### Added
@@ -25,6 +26,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - **`data-submit="fetch"` refuses a method or encoding it cannot send (breaking).** `method="put"` used to go out as POST and `enctype="application/json"` as urlencoded; now nothing is sent and the form-level error is shown.
 - **`data-mask` no longer sets `maxlength` (breaking).**
+- **`data-mask` leaves a whole value alone unless it fits (breaking).** A value that is pasted over the field, autofilled, set by a script or authored in the markup is formatted only when nothing in it is lost and its grouping does not change. Otherwise it is left exactly as entered and the field is invalid: `+45 12 34 56 78` in the phone mask used to become `(451) 234-5678`, and `1/5/2026` in the date mask `15/20/26`. Typing is unchanged. With the phone preset use `autocomplete="tel-national"`.
+- **Draft autosave no longer deletes the draft when a submit is cancelled (breaking).** The `submit` event alone used to delete it. A page that cancels `submit` and sends the form itself now says when the send worked: call `form.reset()`, or set `data-success` on the form.
+- **Email and newsletter forms are the one sender on a coordinated form.** They set `data-submit="event"`, replacing a value you wrote, and warn in the console when they replace one.
 - **`VBService` parses any `+json` response**, such as `application/problem+json`, and no longer breaks when markup on the page carries `id="__vbServiceConfig"`.
 - **`npm run preview`** runs the full build before serving `site/dist/pages` on port 3456; it used to skip the bundle and demo builds.
 
@@ -33,13 +37,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **`data-submit="fetch"` no longer sends a form twice.** Further submits are ignored while a request is pending.
-- **A server error is always shown.** A message for a control outside `<form-field>`, or for the form as a whole, used to disappear; it now appears in the summary or in `[data-form-error]`.
-- **A redirect after a fetch submission takes the user to that page.** The response used to be discarded and the success message shown.
+- **A server error is always shown.** A message for a control outside `<form-field>`, or for the form as a whole, used to disappear; it now appears in the summary or in `[data-form-error]`, which takes focus when it carries the messages. A server message describes one attempt: editing the field clears it, and the next submit or a reset clears them all, so an old message never blocks the form.
+- **A redirect after a fetch submission takes the user to that page**, when it leads to a page that loads. The response used to be discarded and the success message shown. A redirect that ends in an error is reported as an error, and a redirect back to the form's own page reloads it without marking the form accepted.
 - **A fetch success with no `[data-form-success]` no longer blanks the form.** A status message is added and the form stays; `data-message-success` sets its text.
 - **`data-submit` works without `data-validate`**, with the browser's own validation messages.
 - **Email and newsletter forms with `data-validate` wait for validation.** They sent an invalid form once and a valid form twice.
 - **Draft autosave keeps the draft when a submission fails**, is stopped by validation or is never answered.
-- **`data-mask` never drops or shifts what was entered.** A value that does not fit is left as it is and marked invalid, and the card preset takes 15 to 19 digits.
+- **`data-mask` no longer cuts a value that is too long**, and the card preset takes 15 to 19 digits. A 16-digit mask used to turn a 19-digit card number into a different, shorter one.
+- **A control named `action` no longer changes where a fetch form is sent**, and a loading button no longer starts for a submission that is refused.
 - **Footer navigation links have a gap.** `nav.horizontal` inside `footer.site` rendered its links touching ("About Pricing Support"), including in the Simple Footer pattern; they are now spaced.
 - **`data-layout="center"` (and `<layout-center>`) no longer collapses inside a stack, cover or grid.** A `<section>` or `<article>` with `data-layout="center"` placed directly in a flex or grid parent shrank to its padding, wrapping text one character per line, unless it also had `data-layout-gap`. It now takes the available width in every parent.
 - **Pattern examples pass `vb-check`:** the checkout, registration and sign-in patterns no longer use `<div>` for layout, the chat patterns no longer use inline styles, and a few missing `scope`, `aria-label` and `autocomplete` values are corrected.

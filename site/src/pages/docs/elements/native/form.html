@@ -266,7 +266,7 @@ crumbLabel: Native Elements
     <p>An element with <code>data-summary-heading</code> is rewritten with a count (&ldquo;Please fix 2 errors:&rdquo;); omit the attribute to keep your own heading. The older <code>&lt;output class="error-summary" role="alert" tabindex="-1"&gt;</code> pattern is still filled the same way. <code>data-validate="summary"</code> hides the inline field errors and shows only the summary.</p>
 
     <h3>Submit modes (data-submit)</h3>
-    <p><code>data-submit</code> also works on its own. Without <code>data-validate</code> the browser shows its own validation messages; once the form is valid, <code>vb:beforesubmit</code> and the chosen mode run as below. The error summary, <code>data-match</code> messages and checkbox-group limits need <code>data-validate</code>.</p>
+    <p><code>data-submit</code> also works on its own. Without <code>data-validate</code> the browser shows its own validation messages. Once the browser finds the form valid, <code>data-match</code> and checkbox-group limits are still checked, then <code>vb:beforesubmit</code> and the chosen mode run as below. A value that fails <code>data-match</code> is reported by the browser on its field; a group outside its limits shows its message in the fieldset, and its first checkbox takes focus. The inline field messages and the error summary for the browser&rsquo;s own constraints need <code>data-validate</code>.</p>
     <table class="props-table">
       <thead>
         <tr>
@@ -292,7 +292,7 @@ crumbLabel: Native Elements
 
     <h3>Events</h3>
     <ul>
-      <li><code>vb:beforesubmit</code> &mdash; cancelable, bubbling, fires after validation passes and before any mode runs; <code>detail</code> is <code>{ form, submitter }</code>. Cancel it to stop the submission (bot protection, confirmation).</li>
+      <li><code>vb:beforesubmit</code> &mdash; cancelable, bubbling, fires after validation passes and before any mode runs; <code>detail</code> is <code>{ form, submitter }</code>. Cancel it to stop the submission (bot protection, confirmation). In fetch mode it does not fire for a method or encoding that cannot be sent, so a loading button never starts for a submission that will not happen.</li>
       <li><code>vb:submit</code> &mdash; <code>data-submit="event"</code> only; <code>detail</code> is the <code>FormData</code>.</li>
     </ul>
 
@@ -302,12 +302,19 @@ crumbLabel: Native Elements
       <li><strong>Server field errors:</strong> a non-OK JSON response with <code>{ "errors": { "fieldName": "message" } }</code> shows every message, each in the first place that fits:
         <ul>
           <li>a control inside <code>&lt;form-field&gt;</code>: on that field (via <code>setError()</code>), and in the summary;</li>
-          <li>any other control: it is marked invalid and its message is listed in the summary, or in <code>[data-form-error]</code> when the form has no summary;</li>
-          <li>a hidden or disabled control, or a name no control has, such as <code>_form</code>: in <code>[data-form-error]</code>.</li>
+          <li>any other control: it is marked invalid and its message is listed in the summary, or in <code>[data-form-error]</code> with its label when the form has no summary. The control then points at its line with <code>aria-describedby</code>;</li>
+          <li>a control that cannot carry a message (a disabled control, a custom element with no <code>setCustomValidity()</code>): in <code>[data-form-error]</code>, with its label;</li>
+          <li>a hidden control, a button, or a name no control has, such as <code>_form</code>: in <code>[data-form-error]</code>, as sent.</li>
         </ul>
-        Messages are always set as text, never HTML. Editing a field clears its message. An authored <code>[data-form-error]</code> gets its own content back for a later failure that carries no message.</li>
+        A message is a string or a number, or a list of them, which is joined with a space; any other value is ignored. Messages are always set as text, never HTML. When <code>[data-form-error]</code> carries messages and no summary took focus, it takes focus itself (it gets <code>tabindex="-1"</code>), so focus and the messages are in one place. A server message describes one attempt: editing a field clears its message, and the next submit or a reset clears them all, so the server judges the new attempt and an old message never blocks it. An authored <code>[data-form-error]</code> gets its own content back for a later failure that carries no message.</li>
       <li><strong>Network error:</strong> <code>data-error="network"</code> on the form and the <code>[data-form-error]</code> element is shown. Author one (with <code>role="alert"</code>) to control the copy and placement; otherwise a <code>&lt;p data-form-error role="alert"&gt;</code> is created at the top of the form.</li>
-      <li><strong>Redirect:</strong> when the server answers with a redirect, the page goes to that address, as it would for a native form. The form is marked <code>data-success</code> and stays in its sending state until the page is left.</li>
+      <li><strong>Redirect:</strong> when the server answers with a redirect that leads to a page that loads, the page goes to that address, as it would for a native form. The form is marked <code>data-success</code> and stays in its sending state until the page is left; if the browser has not left after ten seconds, the form is given back and the success is shown in place. A redirect that leads to an error, or to an answer that is not an HTML page, is handled like any other response: the redirect on its own says nothing about success. Three limits follow from sending with <code>fetch()</code>:
+        <ul>
+          <li>the destination is requested twice, once by <code>fetch()</code> and once when the page goes there, so it must be safe to request again (a one-time message shown on that page may already be used up);</li>
+          <li>a redirect to another site is followed only if that site allows the request (CORS). If it does not, the form reports a failure even though your server accepted the post. For a flow that ends on another site, such as a payment page, submit natively: leave out <code>data-submit</code>;</li>
+          <li>a redirect back to the form&rsquo;s own page reloads it, but is not taken as acceptance: the form is not marked <code>data-success</code>, so a draft saved by <code>data-autosave</code> survives the reload.</li>
+        </ul>
+      </li>
       <li>The next submit clears <code>data-success</code>/<code>data-error</code> and re-hides those elements.</li>
     </ul>
     <code-block language="html" show-lines label="Fetch form with status elements" data-escape><form data-validate data-submit="fetch" action="/api/contact" method="post">
@@ -428,7 +435,7 @@ crumbLabel: Native Elements
 
   <section>
     <h2>Form Autosave (data-autosave)</h2>
-    <p>Add <code>data-autosave="key"</code> to a <code>&lt;form&gt;</code> to automatically save its data to <code>localStorage</code> as the user types. On page reload, the draft is restored and a &ldquo;Draft restored&rdquo; toast appears. Drafts are cleared on submit or reset and expire after 24 hours. Passwords, hidden inputs, buttons, card numbers and one-time codes are never stored. Full reference, including what is stored: <a href="/docs/attributes/data-autosave/"><code>data-autosave</code></a>.</p>
+    <p>Add <code>data-autosave="key"</code> to a <code>&lt;form&gt;</code> to automatically save its data to <code>localStorage</code> as the user types. On page reload, the draft is restored and a &ldquo;Draft restored&rdquo; toast appears. A draft is deleted when a submission is accepted or the form is reset, is kept when a submission fails, and expires after 24 hours. Passwords, hidden inputs, buttons, card numbers and one-time codes are never stored. Full reference, including what is stored: <a href="/docs/attributes/data-autosave/"><code>data-autosave</code></a>.</p>
 
     <browser-window
       src="/docs/examples/demos/autosave-basic.html"

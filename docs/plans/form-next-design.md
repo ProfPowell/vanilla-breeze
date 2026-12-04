@@ -449,6 +449,13 @@ Either way the header is sent only when script sends the request, so it never cl
 
 A proxy's HTML error page, or a login page returned with 401, does not contain the form and is not a 2xx, so it is never rendered over the user's data: it falls through to the `denied`, `busy` or `failure` row.
 
+**Amendment from the step 2 review (2026-12-04): the `redirect` row is too broad as written.** `response.redirected` says only that a redirect was followed. It does not say that the response it led to is a success: a 307 can re-send the post to an endpoint that answers 422, and a 303 can lead to a page that answers 500. Taken as written, the row would navigate away from the user's data in both cases. Step 2 ships the narrower rule, and step 3 should keep it:
+
+- The `redirect` row applies only when the redirected response is a 2xx HTML page. A redirected response with any other status or type falls through to the rows below, exactly like a response that was not redirected.
+- For a redirected response, `content` should be tried before `redirect`. A server that answers an invalid post by redirecting back to the form returns HTML that contains the form. Rendering it in place costs one request and keeps one-time messages; navigating to it costs a second request and loses them. Step 2 has no `content` outcome, so it navigates in that case, but does not mark the form accepted, so a saved draft survives the reload.
+- If the browser never leaves after a redirect (the user stays on a "leave this page?" prompt, or stops the load), the form is given back after ten seconds and shows the success in place.
+- A redirect to another origin is followed by `fetch()` only if that origin allows the request. When it does not, the outcome is `failure` although the server accepted the post. The documentation tells authors to submit natively for a flow that ends on another site. Step 3 could do better for same-origin posts with the 2xx-with-`Location` extension, which is not followed by `fetch()` at all.
+
 **Redirects are the one place where HTTP alone is not enough.** `fetch()` cannot report a redirect without following it. By the time the coordinator sees `response.redirected`, the target page has already been requested once, and navigating to `response.url` requests it again. For a static page that is harmless. For a server that shows a one-time flash message after a redirect, the first request consumes the message and the user never sees it. Three things address this, and they stack:
 
 - The default stays "navigate". Servers that redirect after a write work unchanged, apart from that flash message.

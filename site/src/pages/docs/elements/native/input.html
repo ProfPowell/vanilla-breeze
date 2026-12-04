@@ -565,7 +565,7 @@ crumbLabel: Native Elements
       </thead>
       <tbody>
         <tr><td><code>phone</code></td><td><code>(###) ###-####</code></td><td>(555) 123-4567</td></tr>
-        <tr><td><code>credit-card</code></td><td><code>#### #### #### ####</code></td><td>1234 5678 9012 3456</td></tr>
+        <tr><td><code>credit-card</code></td><td><code>#### #### #### #### ###</code> (15 to 19 digits)</td><td>1234 5678 9012 3456</td></tr>
         <tr><td><code>date</code></td><td><code>##/##/####</code></td><td>01/15/2026</td></tr>
         <tr><td><code>ssn</code></td><td><code>###-##-####</code></td><td>123-45-6789</td></tr>
         <tr><td><code>zip</code></td><td><code>#####</code></td><td>90210</td></tr>
@@ -598,9 +598,10 @@ crumbLabel: Native Elements
     <h3>Behavior</h3>
     <ul>
       <li>Auto-sets <code>inputmode="numeric"</code> for digit-only masks</li>
-      <li>Auto-sets <code>maxlength</code> from the pattern length</li>
+      <li>Never sets <code>maxlength</code>: the browser would cut a pasted value before the mask could see that it does not fit</li>
       <li>Stores the unformatted value in <code>data-raw-value</code> for scripts; the form submits the formatted value</li>
       <li>An incomplete value is invalid (<code>setCustomValidity</code>), so <code>required</code> works</li>
+      <li>A pasted, autofilled or scripted value that would have to be changed to fit is left exactly as entered and is invalid</li>
       <li>Presets are US formats; see <a href="/docs/attributes/data-mask/">data-mask</a> for details</li>
       <li>Without JS, the input works as a standard text field</li>
     </ul>
