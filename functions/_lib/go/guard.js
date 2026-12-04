@@ -7,18 +7,36 @@
  * come from a browser (curl, a server, a script) and carries no user's
  * cookies to abuse, so it passes.
  *
- * `env.GO_ALLOWED_ORIGINS` is a comma-separated list of origins that may
- * post from another site. It is empty by default: first party only.
+ * `env.GO_ALLOWED_ORIGINS` lists the origins that may post from another
+ * site, as comma-separated text or as a list. It is empty by default: first
+ * party only.
  */
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * @param {string | undefined} list
+ * The configured list as a set of origins. It may be the comma-separated
+ * text of an environment variable, or a list. Each entry is reduced to its
+ * origin, so `https://a.example/` and `https://a.example/app` both mean
+ * `https://a.example`. An entry that is not a URL lists nothing, and
+ * neither does `null`: it would admit every sandboxed frame and local
+ * file. A mistake in the setting can only narrow the list.
+ *
+ * @param {unknown} list
  * @returns {Set<string>}
  */
 function allowedOrigins(list) {
-  return new Set((list ?? '').split(',').map((origin) => origin.trim()).filter(Boolean));
+  const entries = Array.isArray(list) ? list : typeof list === 'string' ? list.split(',') : [];
+  const origins = new Set();
+  for (const entry of entries) {
+    try {
+      const { origin } = new URL(String(entry).trim());
+      if (origin !== 'null') origins.add(origin);
+    } catch {
+      // Not a URL: it lists nothing.
+    }
+  }
+  return origins;
 }
 
 /**
@@ -48,7 +66,7 @@ function hostOf(value) {
  * origin on the configured list.
  *
  * @param {{ method: string, url: string, headers: Headers }} request
- * @param {{ GO_ALLOWED_ORIGINS?: string }} env
+ * @param {{ GO_ALLOWED_ORIGINS?: string | string[] }} env
  * @returns {{ allowed: true, cors: Record<string, string> } | { allowed: false }}
  *   `cors` holds the headers to add to the response: empty for this origin,
  *   the origin's own name for a listed one.
@@ -76,7 +94,7 @@ export function guard(request, env) {
  * origin needs one: a page never preflights its own origin.
  *
  * @param {{ headers: Headers }} request
- * @param {{ GO_ALLOWED_ORIGINS?: string }} env
+ * @param {{ GO_ALLOWED_ORIGINS?: string | string[] }} env
  * @param {string} methods - The methods to allow, e.g. `'POST, OPTIONS'`
  * @returns {Response} 204 naming the origin, or 403 with no CORS headers
  */
