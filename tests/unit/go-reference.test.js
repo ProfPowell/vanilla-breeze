@@ -9,6 +9,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -49,12 +50,17 @@ describe('Cloudflare reference implementation', () => {
   });
 });
 
-async function startStub(env = {}) {
-  const child = spawn(process.execPath, [join(REF, 'dev-stub', 'server.mjs')], { env: { ...process.env, PORT: '0', ...env } });
+/**
+ * Start a starter kit as a real process on a free port.
+ * @param {string} entry - Server entry, relative to admin/reference-implementations/
+ * @param {Record<string, string>} [env]
+ */
+async function startServer(entry, env = {}) {
+  const child = spawn(process.execPath, [join(REF, entry)], { env: { ...process.env, PORT: '0', ...env } });
   let out = '';
   try {
     const port = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`the stub did not report a port: ${out}`)), 5000);
+      const timer = setTimeout(() => reject(new Error(`the server did not report a port: ${out}`)), 5000);
       child.stdout.on('data', (chunk) => {
         out += chunk;
         const found = /listening on http:\/\/localhost:(\d+)/.exec(out);
@@ -68,30 +74,48 @@ async function startStub(env = {}) {
   }
 }
 
-describe('development stub', () => {
+/**
+ * The mail contract, checked against a starter kit running as a process.
+ * @param {string} entry - Server entry, relative to admin/reference-implementations/
+ * @param {(state: any) => any[]} emails - Reads the recorded emails from the kit's debug state
+ */
+function checksMailContract(entry, emails) {
   const body = JSON.stringify({ name: 'Ada', email: 'ada@example.com', message: 'Hi', to: 'victim@example.com' });
   const json = { 'content-type': 'application/json' };
 
   it('keeps /go/email closed without the secret and open with it', async () => {
-    const stub = await startStub({ GO_EMAIL_SECRET: 's3cr3t' });
+    const server = await startServer(entry, { GO_EMAIL_SECRET: 's3cr3t' });
     try {
       const message = JSON.stringify({ to: 'reader@example.com', template: 'newsletter-welcome' });
-      assert.equal((await fetch(`${stub.base}/go/email`, { method: 'POST', headers: json, body: message })).status, 401);
-      const ok = await fetch(`${stub.base}/go/email`, { method: 'POST', headers: { ...json, authorization: 'Bearer s3cr3t' }, body: message });
+      assert.equal((await fetch(`${server.base}/go/email`, { method: 'POST', headers: json, body: message })).status, 401);
+      const ok = await fetch(`${server.base}/go/email`, { method: 'POST', headers: { ...json, authorization: 'Bearer s3cr3t' }, body: message });
       assert.equal(ok.status, 202);
-    } finally { stub.stop(); }
+    } finally { server.stop(); }
   });
 
   it('sends a contact message to its configured inbox and refuses other sites', async () => {
-    const stub = await startStub({ CONTACT_TO: 'owner@dev.test' });
+    const server = await startServer(entry, { CONTACT_TO: 'owner@dev.test', GO_ALLOWED_ORIGINS: 'https://vb.test' });
     try {
-      const refused = await fetch(`${stub.base}/go/contact`, { method: 'POST', headers: { ...json, origin: 'https://evil.test' }, body });
+      const refused = await fetch(`${server.base}/go/contact`, { method: 'POST', headers: { ...json, origin: 'https://evil.test' }, body });
       assert.equal(refused.status, 403);
-      const ok = await fetch(`${stub.base}/go/contact`, { method: 'POST', headers: { ...json, origin: 'https://vb.test' }, body });
+      const ok = await fetch(`${server.base}/go/contact`, { method: 'POST', headers: { ...json, origin: 'https://vb.test' }, body });
       assert.equal(ok.status, 202);
-      const state = await (await fetch(`${stub.base}/go/__debug/state`)).json();
-      assert.equal(state.sentEmails.at(-1).to, 'owner@dev.test');
-      assert.equal(state.sentEmails.at(-1).template, 'contact-form');
-    } finally { stub.stop(); }
+      const last = emails(await (await fetch(`${server.base}/go/__debug/state`)).json()).at(-1);
+      assert.equal(last.to, 'owner@dev.test');
+      assert.equal(last.template, 'contact-form');
+    } finally { server.stop(); }
   });
+}
+
+describe('development stub', () => {
+  checksMailContract('dev-stub/server.mjs', (state) => state.sentEmails);
+});
+
+// The Express kit has its own dependencies. CI does not install them, so
+// there this is reported as skipped; with them installed it runs.
+const expressInstalled = existsSync(join(REF, 'express', 'node_modules', 'express'));
+const whyNot = 'its dependencies are not installed: run npm install in admin/reference-implementations/express';
+
+describe('Express reference implementation', { skip: expressInstalled ? false : whyNot }, () => {
+  checksMailContract('express/src/index.js', (state) => state.emails);
 });

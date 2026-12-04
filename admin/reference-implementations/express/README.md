@@ -16,13 +16,15 @@ express/
 ├── README.md
 ├── package.json       ← express + cors; nodemailer is optional
 └── src/
-    ├── index.js       ← app entry: mounts the four routers + 404 + error handler
+    ├── index.js       ← app entry: mounts the five routers + 404 + error handler
     ├── shared.js      ← err() / wrap() / newId() helpers
+    ├── guard.js       ← cross-site check, CORS for listed origins
     ├── store.js       ← createInMemoryStore({ seed }) — swap for a real adapter
     ├── notify.js      ← notifyRouter(store) — list/patch messages, subscribe CRUD
     ├── feed.js        ← feedRouter(store) — GET /go/feed
     ├── newsletter.js  ← newsletterRouter(store) — subscribe/unsubscribe/preferences
-    └── email.js       ← emailRouter(store) — POST with templates, Nodemailer transport
+    ├── contact.js     ← contactRouter(store) — POST /go/contact, the public contact form
+    └── email.js       ← emailRouter(store) — internal sender, Nodemailer transport
 ```
 
 ## Setup
@@ -50,15 +52,44 @@ The server seeds one notification (`release-3.0`) and one feed entry
 </script>
 ```
 
-CORS is wide-open (`Access-Control-Allow-Origin: *`) so the server
-can be reached from any origin during development. Lock that down via
-the `cors` middleware options before deploying.
+CORS is wide-open (`Access-Control-Allow-Origin: *`) on the read and
+subscription endpoints so the server can be reached from any origin
+during development. Lock that down via the `cors` middleware options
+before deploying. The two mail endpoints are mounted before that
+middleware and never get the wildcard.
+
+## Mail: two endpoints
+
+**`POST /go/contact` is the one a page calls.** It takes the contact
+form's fields (`name`, `email`, `subject`, `message`) and sends them to
+the address in `CONTACT_TO`. Nothing in the request can change the
+recipient or the template, so the endpoint cannot be used to send mail
+to anyone else. Its errors are RFC 9457 problem details.
+
+**`POST /go/email` is for server code only.** It takes
+`{ to, template, data }` and requires
+`Authorization: Bearer <GO_EMAIL_SECRET>`. It answers no preflight.
+Never put the secret in a page. Code running in this app calls
+`queueEmail(store, message)` from `src/email.js` directly.
+
+Before this split, `/go/email` took a recipient from any caller, which
+made a deployment with an SMTP account an open relay.
+
+| Variable | Purpose |
+|----------|---------|
+| `CONTACT_TO` | The inbox `/go/contact` sends to. Unset: the endpoint answers 503 |
+| `GO_EMAIL_SECRET` | Bearer token `/go/email` requires. Unset: it answers 401 to everyone |
+| `GO_ALLOWED_ORIGINS` | Comma-separated origins, other than this server's own, that may post to `/go/contact`. Empty by default |
+
+A request from another site is refused. If your pages are served from a
+different origin than this app, list that origin in `GO_ALLOWED_ORIGINS`;
+it then gets a CORS header naming it, and a preflight answer.
 
 ## Email transport
 
-Out of the box the server runs in **stub mode** — every `POST /go/email`
-returns 202 and stores the request in the in-memory audit log without
-sending. To deliver real email via SMTP:
+Out of the box the server runs in **stub mode** — a message is stored in
+the in-memory audit log and nothing is sent. To deliver real email via
+SMTP:
 
 ```bash
 npm install nodemailer
@@ -140,10 +171,20 @@ curl -s -X POST http://localhost:3020/go/newsletter/subscribe \
   -d '{"email":"a@example.com","lists":["weekly-digest"]}'
 curl -s 'http://localhost:3020/go/newsletter/preferences?email=a@example.com' | jq
 
-# Email — returns 202 in stub mode, logs to stdout
+# Contact form — what a page sends. Start the server with
+# CONTACT_TO=owner@example.com; the recipient is that address whatever
+# the request says. Returns 202 in stub mode.
+curl -s -X POST http://localhost:3020/go/contact \
+  -H 'content-type: application/json' \
+  -d '{"name":"Ada","email":"ada@example.com","subject":"Hello","message":"hi"}'
+
+# Email — for server code only. Start the server with
+# GO_EMAIL_SECRET=s3cr3t; without the header (or the variable) this
+# answers 401.
 curl -s -X POST http://localhost:3020/go/email \
   -H 'content-type: application/json' \
-  -d '{"to":"x@y.com","template":"contact-form","data":{"name":"Ada","email":"ada@example.com","message":"hi"}}'
+  -H 'authorization: Bearer s3cr3t' \
+  -d '{"to":"x@example.com","template":"newsletter-welcome","data":{"lists":["release-notes"]}}'
 
 # Inspect everything
 curl -s http://localhost:3020/go/__debug/state | jq
@@ -153,9 +194,13 @@ curl -s http://localhost:3020/go/__debug/state | jq
 
 - **In-memory by default.** State resets on restart. Swap the store
   for a real backend before relying on persistence.
-- **No auth.** Add an Express middleware in front of the routers if
-  the contracts need authentication.
-- **No rate limiting.** Use `express-rate-limit` (or whatever your
-  ingress provides) before hitting these handlers in production.
+- **No user auth.** Only `/go/email` checks a secret. Add an Express
+  middleware in front of the other routers if the contracts need
+  authentication.
+- **No rate limiting.** `/go/contact` is public, so anyone can fill your
+  inbox. Use `express-rate-limit` (or whatever your ingress provides)
+  before hitting these handlers in production.
+- **The cross-site check covers `/go/contact` only.** The other
+  endpoints that change state still accept any origin.
 - **Single-tenant.** `notify` and `feed` use a single global namespace.
   Add per-user keys in your storage adapter if you need isolation.

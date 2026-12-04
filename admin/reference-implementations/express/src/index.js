@@ -18,6 +18,7 @@ import { notifyRouter } from './notify.js';
 import { feedRouter } from './feed.js';
 import { newsletterRouter } from './newsletter.js';
 import { emailRouter } from './email.js';
+import { contactRouter } from './contact.js';
 
 const PORT = Number(process.env.PORT ?? 3020);
 
@@ -52,14 +53,24 @@ const store = createInMemoryStore(seed);
 
 const app = express();
 app.disable('x-powered-by');
-app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
-app.use(express.json({ limit: '64kb' }));
 
-// Mount the four service routers under /go/*
+// The two mail endpoints come first, so the wildcard CORS below never
+// applies to them.
+//   /go/contact  the one a page calls. It checks where the request came
+//                from, then reads its own body (smaller limit).
+//   /go/email    for server code only: bearer secret, no preflight answer.
+app.use('/go/contact', contactRouter(store));
+app.use(express.json({ limit: '64kb' }));
+app.use('/go/email', emailRouter(store));
+
+// Read and subscription endpoints: any origin. Lock this down before
+// deploying if these should not be public either.
+app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
+
+// Mount the remaining service routers under /go/*
 app.use('/go/notify', notifyRouter(store));
 app.use('/go/feed', feedRouter(store));
 app.use('/go/newsletter', newsletterRouter(store));
-app.use('/go/email', emailRouter(store));
 
 // Inspector endpoint (dev convenience, not in the contract)
 app.get('/go/__debug/state', (_req, res) => res.json(store.dump()));
@@ -76,6 +87,13 @@ app.use((req, res) => {
 // Final error middleware — wraps anything wrap() forwarded.
 // eslint-disable-next-line no-unused-vars
 app.use((errObj, req, res, _next) => {
+  // A body the JSON parser refused (too large, not JSON) is the caller's
+  // error, with the status the parser gave it.
+  const status = Number(errObj?.status ?? errObj?.statusCode);
+  if (status >= 400 && status < 500) {
+    res.status(status).json({ error: 'invalid_input', message: 'Body must be valid JSON within the size limit', status });
+    return;
+  }
   console.error('[handler error]', errObj);
   res.status(500).json({
     error: 'internal',
@@ -85,8 +103,10 @@ app.use((errObj, req, res, _next) => {
 });
 
 const server = app.listen(PORT, () => {
+  // The port actually bound: PORT=0 asks the system for a free one.
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
   console.log(`\n🌬️  Vanilla Breeze /go/* Express reference`);
-  console.log(`    listening on http://localhost:${PORT}\n`);
+  console.log(`    listening on http://localhost:${port}\n`);
   console.log(`    Endpoints:`);
   console.log(`      GET    /go/notify/messages           list notifications`);
   console.log(`      PATCH  /go/notify/messages/:id       mark read/dismissed`);
@@ -97,10 +117,14 @@ const server = app.listen(PORT, () => {
   console.log(`      POST   /go/newsletter/subscribe      add to lists`);
   console.log(`      POST   /go/newsletter/unsubscribe    remove from lists`);
   console.log(`      GET    /go/newsletter/preferences    email-keyed preferences`);
-  console.log(`      POST   /go/email                     queue templated email`);
+  console.log(`      POST   /go/contact                   contact form, to the configured inbox`);
+  console.log(`      POST   /go/email                     queue templated email (server code, bearer secret)`);
   console.log(`      GET    /go/__debug/state             dump in-memory state`);
+  console.log(`\n    Mail:`);
+  console.log(`      /go/contact ${process.env.CONTACT_TO ? `sends to ${process.env.CONTACT_TO}` : 'is closed: set CONTACT_TO to open it'}`);
+  console.log(`      /go/email ${process.env.GO_EMAIL_SECRET ? 'needs the GO_EMAIL_SECRET bearer token' : 'is closed: set GO_EMAIL_SECRET to open it'}`);
   console.log(`\n    Wire up:`);
-  console.log(`      VBService.configure({ baseUrl: 'http://localhost:${PORT}/go' });\n`);
+  console.log(`      VBService.configure({ baseUrl: 'http://localhost:${port}/go' });\n`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
