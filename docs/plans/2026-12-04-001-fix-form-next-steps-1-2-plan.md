@@ -986,6 +986,23 @@ bd close rxwfy --reason="/go/email needs a server secret; /go/contact sends to C
 git add .beads/issues.jsonl && git commit -m "chore(beads): close rxwfy" && git push -q origin work/next work/next:main
 ```
 
+### Changes made in the Part A review
+
+An independent review of tasks 1 to 8 found no critical problem and led to these changes. Where they differ from the task text above, the code and its tests are right and the task text is the record of the first intent.
+
+- **No delivery, no acceptance.** The plan had `/go/contact` answer 202 and record the message when no mail transport was configured. A visitor was then told "Sent" for a message nobody would read, which ground rule 7 does not allow. Now `queueEmail` answers 503 without a transport, `/go/contact` is closed (503) until it has both an inbox and a way to deliver, and record-only mode has to be asked for by name: `GO_EMAIL_RECORD_ONLY=1`.
+- **Problem titles are the HTTP status phrases** (RFC 9457, section 4.2.1), with the specifics in `detail`. The helper is `problem(status, { detail, errors, headers })`.
+- **The utility shows the server's field messages** in `[data-vb-email-status]`, and the documented markup carries `maxlength` on each field. The server checks more than the browser does, so "try again" was all a visitor saw for an address the server would never accept.
+- **`GO_EMAIL_SECRET` shorter than 16 characters counts as unset**, and white space around it and around `CONTACT_TO` is ignored.
+- **`GO_ALLOWED_ORIGINS`** accepts a list as well as text, reduces each entry to its origin, and ignores `null` and anything that is not a URL.
+- **One address means one address:** no list, no display name, no Unicode line break or invisible character. Field limits count characters, not UTF-16 units.
+- **Storage and rendering faults:** the audit record of a sent message is best-effort, and data that does not fit a template is a 422, not a 502.
+- **The Express kit** answers a body its parser refuses with a problem response, checks the secret before reading anything, and mounts its debug route only with `GO_DEBUG=1`. The stub reads an oversized body to the end before answering and no longer offers its debug state to other origins.
+- **Tests** now cover the deployed route files, an unset secret in each kit, look-alike origins, CORS on error responses and the audit expiry. Each was checked by breaking the code and seeing the test fail.
+- **Documentation:** the contract page no longer describes mail to an address a visitor typed as something the server sends; it says the cross-site check is not spam protection; the binding name `VB_GO_KV` in the Cloudflare README is corrected to `VB_KV`.
+
+Left for the owner: a rate limit or bot check on `/go/contact`, a `Reply-To` header for the visitor's address, and running the Express kit's tests in CI (its lockfile is not tracked).
+
 ---
 
 # Part B: fix what is broken

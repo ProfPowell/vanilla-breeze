@@ -26,27 +26,35 @@ migrations_dir = "db/migrations"
 #   wrangler kv namespace create VB_KV
 # Then copy the returned id below. The binding name MUST be VB_KV —
 # that's what functions/_lib/go/{notify,feed,newsletter,email,contact}.js read
-# from env. Until this file lands a valid id, every /go/* endpoint
-# returns 503 with a 'service_unavailable' error envelope (see
-# functions/_lib/go/shared.js → requireKV).
+# from env. Until this file lands a valid id, the notify, feed and
+# newsletter endpoints return 503 with a 'service_unavailable' error
+# envelope (see functions/_lib/go/shared.js → requireKV), and the two
+# mail endpoints stay closed as described below.
 [[kv_namespaces]]
 binding = "VB_KV"
 id = "16d05d05f815436f950876a82f577bc4"
 
-# Mail settings. All five live in the Pages secrets store, not in this
-# file, and all are optional. Unset means closed. Set each with:
+# Mail settings. They live in the Pages secrets store, not in this file,
+# and all are optional. Unset means closed. Set each with:
 #   wrangler pages secret put <NAME>
 #
 # RESEND_API_KEY, RESEND_FROM
-#   The mail transport. Without both, a message is recorded in KV under
-#   email:{id} (30-day audit trail) and nothing is sent.
+#   The mail transport. Without both, the mail endpoints accept nothing
+#   (503): no message is reported as queued unless it can be delivered.
+#   Each message that is accepted leaves a 30-day audit record in KV
+#   under email:{id}.
 # CONTACT_TO
-#   The inbox POST /go/contact sends to. Without it the endpoint answers
-#   503 and stores nothing. Nothing in a request can change the recipient.
+#   The inbox POST /go/contact sends to: one address, with no name.
+#   Without it the endpoint answers 503 and stores nothing. Nothing in a
+#   request can change the recipient.
 # GO_EMAIL_SECRET
 #   POST /go/email, the internal sender for server code, needs
 #   "Authorization: Bearer <GO_EMAIL_SECRET>". Without it the endpoint
-#   answers 401 to everyone. Never put it in a page.
+#   answers 401 to everyone. Use a long random value: fewer than 16
+#   characters counts as unset. Never put it in a page.
+# GO_EMAIL_RECORD_ONLY
+#   Set to 1 on a staging site to record messages in KV without sending
+#   them. Then no transport is needed, and a 202 means "recorded".
 # GO_ALLOWED_ORIGINS
 #   Comma-separated origins, other than this site's own, that may post to
 #   /go/contact. Empty by default: first party only.

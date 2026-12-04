@@ -1,5 +1,7 @@
 # April 13 Plan — Notifications, /go/ Service Layer & VBStore
 
+> **Superseded for mail (December 2026).** These notes show a component calling `/go/email` with a recipient. That made the endpoint an open relay. A page now posts a contact form to `/go/contact`, which sends to an address in the server's configuration, and `/go/email` is an internal sender that needs a server secret. The current contract is `site/src/pages/docs/extensibility/service-contracts.html`.
+
 This directory contains the spec documents for VB's notification system, service abstraction layer, and unified storage — refactored from two monolithic documents (GOODURL.md and go-notifications-plan.md) into focused, cross-referenced specs.
 
 ## Document Map

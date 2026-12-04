@@ -21,7 +21,7 @@ currentPath: /docs/extensibility/service-contracts/
   <h2>Common conventions</h2>
   <ul>
     <li><strong>Content type</strong> &mdash; all requests and responses are <code>application/json</code>. <a href="/docs/extensibility/vb-service/"><code>VBService</code></a> sets the request <code>content-type</code> automatically and parses JSON responses.</li>
-    <li><strong>Authentication</strong> &mdash; out of scope for the contract. Inject auth via <code>VB.service.configure({ headers: { Authorization: '…' } })</code> and validate server-side however you like. <code>/go/email</code> is the exception: it requires a server secret.</li>
+    <li><strong>Authentication</strong> &mdash; out of scope for the contract. Inject auth via <code>VB.service.configure({ headers: { Authorization: '…' } })</code> and validate server-side however you like. <code>/go/email</code> is the exception: it requires a server secret, which never goes in a page or in <code>VB.service.configure()</code>.</li>
     <li><strong>HTTP status codes</strong> &mdash; standard. <code>200</code> on read success, <code>201</code> on create, <code>202</code> on async accept, <code>204</code> when there is no body, <code>4xx/5xx</code> on errors.</li>
     <li><strong>Pagination</strong> &mdash; query params <code>limit</code>, <code>since</code> where listed. Beyond v1, add cursor-based pagination as needed.</li>
   </ul>
@@ -29,7 +29,7 @@ currentPath: /docs/extensibility/service-contracts/
 
 <section>
   <h2>Error response</h2>
-  <p>Every <code>/go/</code> endpoint uses a single error envelope on non-2xx responses. <a href="/docs/extensibility/vb-service/">VBService</a> wraps this in a <code>VBServiceError</code> with <code>{ status, body, role, path }</code> for consistent client-side handling.</p>
+  <p>Every <code>/go/</code> endpoint except <code>/go/contact</code> uses a single error envelope on non-2xx responses. <a href="/docs/extensibility/vb-service/">VBService</a> wraps this in a <code>VBServiceError</code> with <code>{ status, body, role, path }</code> for consistent client-side handling.</p>
   <code-block language="json" label="Error response shape" data-escape>{
   "error": "not_found",
   "message": "Subscription sub_abc123 not found",
@@ -84,7 +84,7 @@ currentPath: /docs/extensibility/service-contracts/
   <code-block language="json" label="Response (200)" data-escape>{ "id": "release-3.0", "read": true }</code-block>
 
   <h3>POST /go/notify/subscribe</h3>
-  <p>Subscribe to page-watch or topic notifications. The <code>notify</code> array selects delivery channels &mdash; <code>panel</code> (in-app via notification-wc) and/or <code>email</code> (sent later by the server, to the address stored with the subscription).</p>
+  <p>Subscribe to page-watch or topic notifications. The <code>notify</code> array selects delivery channels &mdash; <code>panel</code> (in-app via notification-wc) and/or <code>email</code> (the address is stored with the subscription). Vanilla Breeze&rsquo;s own functions send nothing to it: the address was typed into a page by anyone, so mail to it has to wait for a confirmed opt-in.</p>
   <code-block language="json" label="Request" data-escape>{
   "url": "/docs/getting-started",
   "type": "page-watch",
@@ -188,7 +188,7 @@ currentPath: /docs/extensibility/service-contracts/
   <code-block language="json" label="Response (202)" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
   <code-block language="json" label="Response (422, application/problem+json)" data-escape>{
   "type": "about:blank",
-  "title": "Invalid form data",
+  "title": "Unprocessable Content",
   "status": 422,
   "detail": "The message was not sent.",
   "errors": [
@@ -204,18 +204,21 @@ currentPath: /docs/extensibility/service-contracts/
       <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
       <tr><td><code>422</code></td><td>A field is missing or invalid; <code>errors</code> names each one</td></tr>
       <tr><td><code>502</code></td><td>The mail provider refused the message</td></tr>
-      <tr><td><code>503</code></td><td>No <code>CONTACT_TO</code> is configured. The endpoint is closed and stores nothing</td></tr>
+      <tr><td><code>503</code></td><td>The endpoint cannot deliver: it has no <code>CONTACT_TO</code>, or no mail transport. It is closed and stores nothing</td></tr>
     </tbody>
   </table>
+  <p>With no problem type of its own, <code>title</code> is the HTTP status phrase and <code>detail</code> says what happened. A <code>202</code> means the message was handed to the mail transport. The one exception is record-only mode (<code>GO_EMAIL_RECORD_ONLY=1</code>, for staging), where it means recorded and not sent.</p>
   <p><strong>Other origins.</strong> The endpoint accepts a post from its own origin. If your pages are served from a different origin than your <code>/go/</code> backend, list that origin in the backend&rsquo;s <code>GO_ALLOWED_ORIGINS</code> (comma-separated, empty by default). A listed origin gets a CORS header naming it, and an answer to its preflight.</p>
+  <p><strong>This is not spam protection.</strong> The check stops another site from using a visitor&rsquo;s browser to post here. A script that is not a browser sends no <code>Origin</code> and is accepted like any other caller, so a public contact form still needs a rate limit or a bot check in front of it.</p>
 </section>
 
 <section>
   <h2>/go/email &mdash; Internal mail sender</h2>
-  <p>For server code only: page-watch alerts, GoodURL digests, newsletter welcomes, and the contact endpoint above. <strong>A page must never call it</strong>, and cannot: it requires a secret that only the server holds, sends no CORS headers and answers no preflight. The contract is template-driven: the caller names the template, the backend renders it.</p>
+  <p>For server code only. <strong>A page must never call it</strong>, and cannot: it requires a secret that only the server holds, sends no CORS headers and answers no preflight. The contract is template-driven: the caller names the template, the backend renders it.</p>
+  <p>Vanilla Breeze&rsquo;s own functions use it for the contact form and nothing else. The other templates exist for your server code. Do not use them to mail an address that a visitor typed into a page (a newsletter welcome, a page-watch alert) until that address has confirmed it wants the mail: otherwise anyone can make your site send mail to anyone.</p>
 
   <h3>POST /go/email</h3>
-  <p>Requires <code>Authorization: Bearer &lt;GO_EMAIL_SECRET&gt;</code>. Without it, or while no secret is configured, the answer is <code>401</code> and nothing is read, stored or sent.</p>
+  <p>Requires <code>Authorization: Bearer &lt;GO_EMAIL_SECRET&gt;</code>. Without it, or while no secret is configured, the answer is <code>401</code> and nothing is read, stored or sent. Use a long random value: a secret shorter than 16 characters counts as not configured.</p>
   <code-block language="json" label="Request" data-escape>{
   "to": "user@example.com",
   "template": "page-watch-update",
@@ -226,7 +229,7 @@ currentPath: /docs/extensibility/service-contracts/
   }
 }</code-block>
   <code-block language="json" label="Response (202)" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
-  <p>A <code>to</code> that is not one email address, or a <code>template</code> that is not registered, gets <code>422</code>.</p>
+  <p>A <code>to</code> that is not one email address, a <code>template</code> that is not registered, or <code>data</code> that does not fit the template gets <code>422</code>. With no mail transport configured the answer is <code>503</code>: nothing is reported as queued unless it can be delivered.</p>
 
   <h3>Template registry</h3>
   <p>VB defines named templates and the data fields each one expects. The backend implements the rendering &mdash; pick whichever templating engine you like.</p>
