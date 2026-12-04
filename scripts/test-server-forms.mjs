@@ -8,8 +8,13 @@
  *
  *   /__form/ok           200, "ok"
  *   /__form/slow?ms=N    200, "ok", after N milliseconds (default 400)
- *   /__form/redirect     303 to /__form/landed
+ *   /__form/redirect     303 to /__form/landed; ?to=NAME goes to
+ *                        /__form/NAME, ?to=/path to that path on this
+ *                        server, and ?status=307 (301, 302, 308) changes
+ *                        the kind of redirect
  *   /__form/landed       200, a small page with <h1 id="landed">
+ *   /__form/back?key=K   200, a page whose form (autosave key K) posts to
+ *                        a redirect that leads back to this same page
  *   /__form/invalid      422, JSON { errors: { name: message } }
  *   /__form/error        500
  *   /__form/hang         never answers
@@ -27,6 +32,38 @@ const INVALID = {
 };
 
 const LANDED = '<!doctype html><title>Landed</title><h1 id="landed">Landed</h1>';
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Where a redirect goes: another form route by name, or a path on this
+ * server. Never another site, whatever the query says.
+ * @param {string | null} to
+ */
+function redirectTarget(to) {
+  if (to && /^\/(?![/\\])/.test(to)) return to;
+  if (to && /^[a-z]+$/.test(to)) return `/__form/${to}`;
+  return '/__form/landed';
+}
+
+/**
+ * A page with a form that posts to a redirect leading back to the page
+ * itself: what a server does when it answers a post by redirecting back.
+ * @param {string} key - The form's autosave key
+ * @param {string} self - This page's own path and query
+ */
+function backPage(key, self) {
+  const safeKey = key.replace(/[^\w-]/g, '');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Back</title>
+<link rel="stylesheet" href="/src/main.css">
+<script type="module" src="/src/main.js"></script>
+</head><body><main>
+<form id="f" data-validate data-submit="fetch" data-autosave="${safeKey}" action="/__form/redirect?to=${encodeURIComponent(self)}" method="post">
+  <label for="note">Note</label><textarea id="note" name="note"></textarea>
+  <button type="submit" id="go">Send</button>
+</form>
+</main></body></html>`;
+}
 
 /**
  * @param {import('node:http').ServerResponse} res
@@ -64,9 +101,18 @@ export function handleFormRoute(req, res) {
       setTimeout(() => send(res, 200, 'text/plain', 'ok'), Number.isFinite(ms) ? ms : 400);
       break;
     }
-    case '/__form/redirect':
-      send(res, 303, 'text/plain', '', { location: '/__form/landed' });
+    case '/__form/redirect': {
+      const status = Number(url.searchParams.get('status'));
+      send(res, REDIRECTS.has(status) ? status : 303, 'text/plain', '', {
+        location: redirectTarget(url.searchParams.get('to')),
+      });
       break;
+    }
+    case '/__form/back': {
+      const key = url.searchParams.get('key') ?? 'back';
+      send(res, 200, 'text/html; charset=utf-8', backPage(key, `/__form/back?key=${key.replace(/[^\w-]/g, '')}`));
+      break;
+    }
     case '/__form/landed':
       send(res, 200, 'text/html; charset=utf-8', LANDED);
       break;

@@ -30,6 +30,27 @@ describe('test server form routes', () => {
     assert.equal(res.headers.get('location'), '/__form/landed');
     assert.match(await (await fetch(`${base}/__form/landed`)).text(), /<h1 id="landed">Landed<\/h1>/);
   });
+  it('redirects where it is told to, with the status it is told to use', async () => {
+    const res = await post('/__form/redirect?to=error&status=307', { redirect: 'manual' });
+    assert.equal(res.status, 307);
+    assert.equal(res.headers.get('location'), '/__form/error');
+    const path = await post('/__form/redirect?to=%2F__form%2Fback%3Fkey%3Dk', { redirect: 'manual' });
+    assert.equal(path.headers.get('location'), '/__form/back?key=k');
+  });
+  it('never redirects to another site', async () => {
+    for (const to of ['%2F%2Fevil.test', 'https%3A%2F%2Fevil.test', '%2F%5Cevil.test']) {
+      const res = await post(`/__form/redirect?to=${to}`, { redirect: 'manual' });
+      assert.equal(res.headers.get('location'), '/__form/landed', to);
+    }
+  });
+  it('serves a page whose form redirects back to that page', async () => {
+    const res = await fetch(`${base}/__form/back?key=draft-1`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /^text\/html/);
+    const html = await res.text();
+    assert.match(html, /data-autosave="draft-1"/);
+    assert.match(html, /action="\/__form\/redirect\?to=%2F__form%2Fback%3Fkey%3Ddraft-1"/);
+  });
   it('answers 422 with a field error map', async () => {
     const res = await post('/__form/invalid');
     assert.equal(res.status, 422);

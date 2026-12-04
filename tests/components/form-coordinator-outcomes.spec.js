@@ -5,7 +5,7 @@
  * Tests the working tree: /src is served from disk, not the build.
  */
 import { test, expect } from 'playwright/test';
-import { loadForm, recordRequests } from '../support/form-page.js';
+import { loadForm, recordRequests, serveSource } from '../support/form-page.js';
 
 /** A fetch-mode form with one field and an authored success message. */
 const form = (action, attrs = 'method="post"') => `
@@ -106,7 +106,11 @@ test.describe('V3: every server error is visible', () => {
     await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('[name="plan"]').first()).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('form')).toHaveAttribute('data-error', '');
-    await expect(page.locator('#email')).toBeFocused();
+    // Focus and view go to one place: the region that carries the messages.
+    await expect(region).toBeFocused();
+    const described = await page.locator('#code').evaluate((el) =>
+      (el.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent).join('|'));
+    expect(described).toBe('Code: That code has expired.');
   });
 
   test('with a summary, messages for controls are listed there and the rest in the form-level region', async ({ page }) => {
@@ -119,7 +123,8 @@ test.describe('V3: every server error is visible', () => {
     await expect(summary).toContainText('Code: That code has expired.');
     await expect(summary).toContainText('Plan: Choose a plan.');
     await expect(summary).toBeFocused();
-    await expect(page.locator('[data-form-error]')).toHaveText('Your session has expired. We could not save your details.');
+    // Each message is a line of its own (a block), so read the text as rendered.
+    await expect(page.locator('[data-form-error]')).toHaveText('Your session has expired. We could not save your details.', { useInnerText: true });
   });
 
   test('editing a field clears its message, and the authored error text returns for a later failure', async ({ page }) => {
@@ -295,5 +300,249 @@ test.describe('V6: data-submit works without data-validate', () => {
       page.locator('form [type="submit"]').filter({ visible: true }).click(),
     ]);
     expect(await page.evaluate(() => sessionStorage.getItem('completes'))).toBe('1');
+  });
+});
+
+test.describe('V5: a redirect is acceptance only when it led somewhere that worked', () => {
+  test('a redirect to a page that fails keeps the user on the form, with an error', async ({ page }) => {
+    await loadForm(page, form('/__form/redirect?to=error'));
+    const url = page.url();
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).not.toHaveAttribute('data-success');
+    await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
+    await expect(page.locator('#t')).toHaveValue('Hello');
+    expect(page.url()).toBe(url);
+  });
+
+  test('a redirect that re-sends the POST to an endpoint with field errors shows them', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, INVALID().replace('action="/__form/invalid"', 'action="/__form/redirect?to=invalid&amp;status=307"'), UPGRADED);
+    const url = page.url();
+    await page.click('#go');
+    await expect(page.locator('form-field')).toContainText('That address is already registered.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', '');
+    expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /__form/redirect', 'POST /__form/invalid']);
+    expect(page.url()).toBe(url);
+  });
+
+  test('a redirect to an answer that is not a page is a success here, not a navigation', async ({ page }) => {
+    await loadForm(page, form('/__form/redirect?to=ok'));
+    const url = page.url();
+    await page.click('#go');
+    await expect(page.locator('[data-form-success]')).toBeFocused();
+    expect(page.url()).toBe(url);
+  });
+
+  test('Back after a redirect returns to the form', async ({ page }) => {
+    await loadForm(page, form('/__form/redirect'));
+    const url = page.url();
+    await Promise.all([page.waitForURL('**/__form/landed'), page.click('#go')]);
+    await page.goBack();
+    expect(page.url()).toBe(url);
+  });
+
+  test('a redirect back to the form\'s own page is not taken as acceptance: the draft survives', async ({ page }) => {
+    await serveSource(page);
+    await page.goto('/__form/back?key=back-1');
+    await page.waitForSelector('form[data-vb-enhanced][data-autosave-init]', { state: 'attached', timeout: 5000 });
+    await page.fill('#note', 'Half a page of work');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('vb:autosave:back-1'))).toContain('Half a page of work');
+    await page.evaluate(() => { window.__before = true; });
+    await page.click('#go');
+    // The server sends the browser back here: the page loads again.
+    await page.waitForFunction(() => !window.__before && !!document.querySelector('form[data-autosave-init]'));
+    await expect(page.locator('#note')).toHaveValue('Half a page of work');
+  });
+
+  test('a restore from the back/forward cache also clears the accepted mark', async ({ page }) => {
+    await loadForm(page, form('/__form/hang'));
+    await page.click('#go');
+    await page.evaluate(() => {
+      document.querySelector('form').dataset.success = '';
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(page.locator('form')).not.toHaveAttribute('data-success');
+    await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
+  });
+
+  test('if the page never leaves, the form is released after a while as a success', async ({ page }) => {
+    await page.clock.install();
+    await loadForm(page, form('/__form/redirect'));
+    await page.evaluate(() => addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; }));
+    page.on('dialog', (dialog) => dialog.dismiss()); // "Stay on this page"
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    await expect(page.locator('form')).toHaveAttribute('data-submitting', '');
+    await page.clock.fastForward(11000);
+    await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
+    await expect(page.locator('[data-form-success]')).toBeVisible();
+  });
+});
+
+test.describe('V3: a server message describes the previous attempt only', () => {
+  test('a second attempt reaches the server even when the flagged field was not edited', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, INVALID(), UPGRADED);
+    await page.click('#go');
+    await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
+    await page.evaluate(() => { document.querySelector('form').setAttribute('action', '/__form/ok'); });
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => r.path)).toEqual(['/__form/invalid', '/__form/ok']);
+    await expect(page.locator('#code')).not.toHaveAttribute('aria-invalid');
+    await expect(page.locator('#code')).not.toHaveAttribute('aria-describedby');
+  });
+
+  test('editing a flagged field removes its line from the form-level region', async ({ page }) => {
+    await loadForm(page, INVALID(), UPGRADED);
+    await page.click('#go');
+    const region = page.locator('[data-form-error]');
+    await expect(region).toContainText('Code: That code has expired.');
+    await page.fill('#code', '5678');
+    await expect(region).not.toContainText('That code has expired.');
+    await expect(region).toContainText('Plan: Choose a plan.');
+    await expect(page.locator('#code')).not.toHaveAttribute('aria-describedby');
+  });
+
+  test('form.reset() clears every server message', async ({ page }) => {
+    await loadForm(page, INVALID(), UPGRADED);
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toBeVisible();
+    await page.evaluate(() => document.querySelector('form').reset());
+    await expect(page.locator('#code')).not.toHaveAttribute('aria-invalid');
+    await expect(page.locator('[data-form-error]')).toBeHidden();
+    expect(await page.locator('form').evaluate((f) => f.checkValidity())).toBe(true);
+  });
+
+  test('an error keyed to the submit button\'s name does not jam the form', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/invalid" method="post">
+      <label for="t">Title</label><input id="t" name="title" value="Hello">
+      <button type="submit" id="go" name="plan" value="pro">Choose Pro</button>
+    </form>`);
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toContainText('Choose a plan.');
+    expect(await page.locator('#go').evaluate((b) => b.validity.valid)).toBe(true);
+    await page.click('#go');
+    await expect.poll(() => sent.length).toBe(2);
+  });
+
+  test('a custom element that cannot carry a message still gets it shown, with its label', async ({ page }) => {
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/invalid" method="post">
+      <x-code name="code" aria-label="Access code"></x-code>
+      <x-plan name="plan" aria-label="Plan"></x-plan>
+      <button type="submit" id="go">Save</button>
+    </form>
+    <script>
+      // Like a form-associated component with no setCustomValidity of its own.
+      customElements.define('x-code', class extends HTMLElement {
+        static formAssociated = true;
+        #internals = this.attachInternals();
+        get name() { return this.getAttribute('name'); }
+        get willValidate() { return this.#internals.willValidate; }
+      });
+      // Like one that has a name attribute and no name property.
+      customElements.define('x-plan', class extends HTMLElement {
+        static formAssociated = true;
+        #internals = this.attachInternals();
+      });
+    </script>`);
+    await page.click('#go');
+    const region = page.locator('[data-form-error]');
+    await expect(region).toContainText('Access code: That code has expired.');
+    await expect(region).toContainText('Plan: Choose a plan.');
+    await expect(region).toContainText('We could not save your details.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', '');
+  });
+
+  test('messages that are lists are joined, and a value that is not a message is not shown as one', async ({ page }) => {
+    await page.route('**/api/errors', (route) => route.fulfill({
+      status: 422, contentType: 'application/json',
+      body: JSON.stringify({ errors: { code: ['Too short.', 'Digits only.'], _form: { nested: true }, other: 7 } }),
+    }));
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/api/errors" method="post">
+      <label for="code">Code</label><input id="code" name="code" value="1">
+      <button type="submit" id="go">Save</button></form>`);
+    await page.click('#go');
+    const region = page.locator('[data-form-error]');
+    await expect(region).toContainText('Code: Too short. Digits only.');
+    await expect(region).not.toContainText('[object Object]');
+    await expect(region).toContainText('7');
+  });
+
+  test('errors that are not a map fall back to the generic message', async ({ page }) => {
+    await page.route('**/api/errors', (route) => route.fulfill({
+      status: 422, contentType: 'application/json', body: JSON.stringify({ errors: 'nope' }),
+    }));
+    await loadForm(page, form('/api/errors'));
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toHaveText('Something went wrong. Please try again.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+  });
+});
+
+test.describe('review fixes: smaller things', () => {
+  test('method="POST" in capitals is a POST', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, form('/__form/ok', 'method="POST" enctype="APPLICATION/X-WWW-FORM-URLENCODED"'));
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => `${r.method} ${r.path} ${r.body}`)).toEqual(['POST /__form/ok title=Hello']);
+  });
+
+  test('a control named "action" does not change where the form is sent', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, form('/__form/ok').replace('<button', '<input type="hidden" name="action" value="save"><button'));
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => r.path)).toEqual(['/__form/ok']);
+  });
+
+  test('a loading button does not start for a method that cannot be sent', async ({ page }) => {
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/ok" method="put">
+      <label for="t">Title</label><input id="t" name="title" value="Hello">
+      <button type="submit" id="go" data-loading="Saving">Save</button></form>`);
+    const realError = [];
+    page.on('console', (m) => { if (m.type() === 'error') realError.push(m.text()); });
+    await page.click('#go');
+    await expect(page.locator('[data-form-error]')).toBeVisible();
+    await expect(page.locator('#go')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled');
+  });
+
+  test('with data-submit alone, a check the browser cannot make is reported by the browser', async ({ page }) => {
+    const sent = recordRequests(page);
+    await loadForm(page, `<form data-submit="fetch" action="/__form/ok" method="post">
+      <label for="a">Password</label><input id="a" name="a" type="password">
+      <label for="b">Again</label><input id="b" name="b" type="password" data-match="a">
+      <button type="submit" id="go">Save</button></form>`);
+    await page.evaluate(() => {
+      window.__reported = 0;
+      const original = HTMLFormElement.prototype.reportValidity;
+      HTMLFormElement.prototype.reportValidity = function reportValidity() { window.__reported += 1; return original.call(this); };
+      // Filled without input events, as autofill or a password manager may do.
+      document.getElementById('a').value = 'one';
+      document.getElementById('b').value = 'two';
+    });
+    await page.click('#go');
+    await expect.poll(() => page.evaluate(() => window.__reported)).toBe(1);
+    expect(await page.locator('#b').evaluate((el) => el.validationMessage)).toBe('Values do not match');
+    expect(sent).toEqual([]);
+  });
+
+  test('scrolling to an invalid field is not animated when the user prefers reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/ok" method="post">
+      <label for="t">Title</label><input id="t" name="title" required>
+      <button type="submit" id="go">Save</button></form>`);
+    await page.evaluate(() => {
+      window.__scrolls = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function scrollIntoView(options) { window.__scrolls.push(options?.behavior ?? 'auto'); return original.call(this, options); };
+    });
+    await page.click('#go');
+    await expect(page.locator('#t')).toBeFocused();
+    expect(await page.evaluate(() => window.__scrolls)).not.toContain('smooth');
   });
 });

@@ -13,6 +13,18 @@ import { join } from 'node:path';
 const REPO = join(import.meta.dirname, '..', '..');
 
 /**
+ * Serve /src/** from the working tree, for any page this test opens. The
+ * test server's own /src is a built copy.
+ *
+ * @param {import('playwright/test').Page} page
+ */
+export async function serveSource(page) {
+  await page.route('**/src/**', (route) => route.fulfill({
+    path: join(REPO, decodeURIComponent(new URL(route.request().url()).pathname)),
+  }));
+}
+
+/**
  * Load a page whose <main> holds `body`, with Vanilla Breeze from /src.
  *
  * @param {import('playwright/test').Page} page
@@ -20,9 +32,7 @@ const REPO = join(import.meta.dirname, '..', '..');
  * @param {string} [ready] - Selector that means the enhancement under test has run
  */
 export async function loadForm(page, body, ready = 'form[data-vb-enhanced]') {
-  await page.route('**/src/**', (route) => route.fulfill({
-    path: join(REPO, decodeURIComponent(new URL(route.request().url()).pathname)),
-  }));
+  await serveSource(page);
   const url = `/__form-page-${Math.random().toString(36).slice(2)}.html`;
   await page.route(`**${url}`, (route) => route.fulfill({
     status: 200,

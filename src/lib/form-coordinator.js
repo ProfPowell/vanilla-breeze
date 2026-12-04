@@ -64,6 +64,17 @@ const MARKED = new WeakSet();
  * @type {WeakMap<HTMLFormElement, () => void>}
  */
 const PENDING = new WeakMap();
+/**
+ * What the server said about a form's last attempt: for each message, the
+ * function that takes it back. A server message describes one attempt. It
+ * goes when the user edits the field, and all of them go when the form is
+ * submitted again or reset, so the server judges the new attempt and a
+ * stale message can never block it.
+ * @type {WeakMap<HTMLFormElement, Set<() => void>>}
+ */
+const SERVER_ERRORS = new WeakMap();
+/** How long a form waits for the browser to leave after a redirect. */
+const NAVIGATION_GRACE_MS = 10000;
 let uid = 0;
 
 // ── Text helpers ─────────────────────────────────────────────────────
@@ -93,10 +104,16 @@ function summaryHeading(form, count) {
 
 // ── Field helpers ────────────────────────────────────────────────────
 
-/** Validatable controls in tree order (form="" association included). */
+/**
+ * Validatable controls in tree order (form="" association included). A
+ * custom element that says it validates but exposes no validity is left
+ * out: reading its validity would stop the whole submission.
+ */
 function getControls(form) {
   return /** @type {HTMLInputElement[]} */ ([...form.elements])
-    .filter(el => /** @type {any} */ (el).willValidate && !('honeypot' in /** @type {HTMLElement} */ (el).dataset));
+    .filter(el => /** @type {any} */ (el).willValidate
+      && /** @type {any} */ (el).validity
+      && !('honeypot' in /** @type {HTMLElement} */ (el).dataset));
 }
 
 /** Text inputs that carry a data-match constraint. */
@@ -117,6 +134,11 @@ function owningFormField(el) {
 function ensureId(el) {
   if (!el.id) el.id = `vb-field-${++uid}`;
   return el.id;
+}
+
+/** Smooth scrolling, unless the user has asked for less motion. */
+function scrollBehavior() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
 function isFocusable(el) {
@@ -372,7 +394,7 @@ function bindSummaryLinks(summary) {
     e.preventDefault();
     const target = document.getElementById((link.getAttribute('href') ?? '#').slice(1));
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       target.focus();
     }
   });
@@ -430,14 +452,33 @@ function getErrorElement(form) {
 const AUTHORED_ERROR = new WeakMap();
 
 /**
- * Show the form-level error region, scrolled into view if it is not.
+ * One line of the form-level region. A line is an element, so a control
+ * can point at its own line with aria-describedby, and the line can go
+ * when the control is corrected.
+ * @param {string} message
+ */
+function errorLine(message) {
+  const line = document.createElement('span');
+  line.setAttribute('data-form-error-line', '');
+  line.id = `vb-form-error-${++uid}`;
+  line.textContent = message;
+  return line;
+}
+
+/**
+ * Show the form-level error region.
  *
  * @param {HTMLFormElement} form
- * @param {string[]} [messages] - Messages from the server, shown one per
- *   line. With none, the region shows what the author wrote in it, else the
- *   data-message-network text.
+ * @param {object} [options]
+ * @param {HTMLElement[]} [options.lines] - Messages from the server, one
+ *   element per line. With none, the region shows what the author wrote in
+ *   it, else the data-message-network text.
+ * @param {boolean} [options.focus] - Move focus to the region, because it
+ *   carries the messages. Focus and view then point at one place.
+ * @param {boolean} [options.scroll] - When focus is not moved here, bring
+ *   the region into view. Off when something beside it already has focus.
  */
-function showFormError(form, messages = []) {
+function showFormError(form, { lines = [], focus = false, scroll = true } = {}) {
   const el = getErrorElement(form);
   if (!AUTHORED_ERROR.has(el)) {
     const authored = !el.hasAttribute('data-vb-generated') && el.textContent.trim() !== '';
@@ -445,8 +486,8 @@ function showFormError(form, messages = []) {
   }
   const authored = AUTHORED_ERROR.get(el);
 
-  if (messages.length) {
-    el.textContent = messages.join('\n');
+  if (lines.length) {
+    el.replaceChildren(...lines);
   } else if (authored) {
     el.replaceChildren(...authored);
   } else {
@@ -454,7 +495,12 @@ function showFormError(form, messages = []) {
     el.setAttribute('data-vb-generated', '');
   }
   el.hidden = false;
-  el.scrollIntoView({ block: 'nearest' });
+  if (focus) {
+    if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
+    el.focus();
+  } else if (scroll) {
+    el.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function showNetworkError(form) {
@@ -463,14 +509,12 @@ function showNetworkError(form) {
 }
 
 function resetStatus(form) {
-  if (form.hasAttribute('data-success')) {
-    delete form.dataset.success;
-    const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
-    if (successEl) {
-      successEl.hidden = true;
-      // An emptied status region announces its text again on the next success.
-      if (successEl.hasAttribute('data-vb-generated')) successEl.textContent = '';
-    }
+  delete form.dataset.success;
+  const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
+  if (successEl) {
+    successEl.hidden = true;
+    // An emptied status region announces its text again on the next success.
+    if (successEl.hasAttribute('data-vb-generated')) successEl.textContent = '';
   }
   delete form.dataset.error;
   const errorEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-error]'));
@@ -592,21 +636,38 @@ function encodeBody(data, type) {
   return new URLSearchParams(pairs);
 }
 
-async function fetchSubmit(form, submitter) {
-  // A method or encoding this mode cannot send is an authoring error, and
-  // says so. Sending something else in its place would hide the mistake.
-  const plan = requestPlan(form, submitter);
-  if ('unsupported' in plan) {
-    console.error(`[form-coordinator] data-submit="fetch" cannot send ${plan.unsupported}. Nothing was sent.`, plan.on);
-    showNetworkError(form);
-    return;
+/** @param {Response} response */
+function isHtml(response) {
+  return /^\s*(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') ?? '');
+}
+
+/**
+ * Is this the address of the page the user is on? The fragment is ignored.
+ * @param {string} url
+ */
+function isThisPage(url) {
+  try {
+    const there = new URL(url, document.baseURI);
+    return there.origin === location.origin && there.pathname === location.pathname && there.search === location.search;
+  } catch {
+    return false;
   }
+}
+
+/**
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement|null} submitter
+ * @param {{ method: 'GET'|'POST', type: string }} plan - From requestPlan()
+ */
+async function fetchSubmit(form, submitter, plan) {
   const { method, type } = plan;
 
   const button = submitter ?? defaultButton(form);
+  // The action is read as an attribute: form.action is the control named
+  // "action" when the form has one.
   const action = submitter?.hasAttribute('formaction')
     ? /** @type {HTMLButtonElement} */ (submitter).formAction
-    : form.action;
+    : new URL(form.getAttribute('action') ?? '', document.baseURI).href;
 
   form.dataset.submitting = '';
   if (button) button.setAttribute('aria-disabled', 'true');
@@ -632,15 +693,29 @@ async function fetchSubmit(form, submitter) {
       response = await fetch(action, { method, body: encodeBody(data, type) });
     }
 
-    // The server answered with a redirect, and fetch has already followed
-    // it. Take the user to that page, as a native form would; showing the
-    // success message here would leave them on a page the server moved
-    // them away from. The form is marked accepted and keeps its sending
-    // state until the page is left, so nothing can be sent twice while the
-    // browser is on its way.
-    if (response.redirected) {
-      form.dataset.success = '';
+    // The server answered with a redirect, fetch has already followed it,
+    // and it led to a page. Take the user to that page, as a native form
+    // would; showing the success message here would leave them on a page
+    // the server moved them away from. The form keeps its sending state
+    // until the page is left, so nothing can be sent twice on the way.
+    //
+    // Only a redirect that led somewhere that worked counts. A redirect to
+    // an error, or to an answer that is not a page, is handled below like
+    // any other response: the redirect itself says nothing about success.
+    if (response.redirected && response.ok && isHtml(response)) {
+      // A redirect back to this very page is how some servers answer an
+      // invalid post, with their own one-time messages. It is not taken as
+      // acceptance: the page loads again, but the form is not marked
+      // data-success, so a saved draft survives the reload.
+      if (!isThisPage(response.url)) form.dataset.success = '';
       location.assign(response.url);
+      // If the browser never leaves (the user stays on a "leave this
+      // page?" prompt, or stops the load), give the form back.
+      setTimeout(() => {
+        if (PENDING.get(form) !== finish) return;
+        finish();
+        if (form.hasAttribute('data-success')) showSuccess(form);
+      }, NAVIGATION_GRACE_MS);
       return;
     }
 
@@ -663,34 +738,107 @@ async function fetchSubmit(form, submitter) {
 }
 
 /**
+ * @param {HTMLFormElement} form
+ * @param {() => void} undo
+ */
+function rememberServerError(form, undo) {
+  if (!SERVER_ERRORS.has(form)) SERVER_ERRORS.set(form, new Set());
+  SERVER_ERRORS.get(form)?.add(undo);
+}
+
+/**
+ * Take back everything the server said about the last attempt.
+ * @param {HTMLFormElement} form
+ */
+function clearServerErrors(form) {
+  const undos = SERVER_ERRORS.get(form);
+  if (!undos) return;
+  SERVER_ERRORS.delete(form);
+  for (const undo of undos) undo();
+}
+
+/**
+ * @param {Element} control
+ * @param {string} id
+ * @param {boolean} on
+ */
+function setDescribedBy(control, id, on) {
+  const ids = (control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean).filter(x => x !== id);
+  if (on) ids.push(id);
+  if (ids.length) control.setAttribute('aria-describedby', ids.join(' '));
+  else control.removeAttribute('aria-describedby');
+}
+
+/**
  * Mark a control outside <form-field> with a server's message: custom
- * validity (so the summary lists it and the form will not resubmit as it
- * is) and aria-invalid. Editing any control of that name clears it.
+ * validity (so the summary lists it), aria-invalid, and a pointer to its
+ * line in the form-level region when it has one. Editing any control of
+ * that name takes the message back, and so does the next submit or a reset.
  *
+ * @param {HTMLFormElement} form
  * @param {HTMLInputElement} control - The control that carries the message
  * @param {Element[]} group - Every control of that name (a radio group has several)
  * @param {string} message
+ * @param {HTMLElement|null} line - The control's line in the form-level region
  */
-function markServerError(control, group, message) {
+function markServerError(form, control, group, message, line) {
   control.setCustomValidity(message);
   control.setAttribute('aria-invalid', 'true');
   MARKED.add(control);
+  if (line) setDescribedBy(control, line.id, true);
 
-  const clear = () => {
+  const undo = () => {
+    for (const el of group) {
+      el.removeEventListener('input', undo);
+      el.removeEventListener('change', undo);
+    }
+    SERVER_ERRORS.get(form)?.delete(undo);
     control.setCustomValidity('');
     if (control.validity.valid) {
       control.removeAttribute('aria-invalid');
       MARKED.delete(control);
     }
-    for (const el of group) {
-      el.removeEventListener('input', clear);
-      el.removeEventListener('change', clear);
+    if (line) {
+      setDescribedBy(control, line.id, false);
+      const region = line.parentElement;
+      line.remove();
+      // The last message has gone: so does the region.
+      if (region && !region.querySelector('[data-form-error-line]')) region.hidden = true;
     }
   };
   for (const el of group) {
-    el.addEventListener('input', clear);
-    el.addEventListener('change', clear);
+    el.addEventListener('input', undo);
+    el.addEventListener('change', undo);
   }
+  rememberServerError(form, undo);
+}
+
+/**
+ * A message as the server sent it for one name: text, a number, or a list
+ * of those. Anything else (an object, null) is not a message.
+ * @param {unknown} value
+ */
+function messageText(value) {
+  return (Array.isArray(value) ? value : [value])
+    .filter(part => typeof part === 'string' || typeof part === 'number')
+    .map(part => String(part).trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * A control's name. Some form-associated custom elements have the
+ * attribute and no property.
+ * @param {any} el
+ */
+function controlName(el) {
+  return (typeof el.name === 'string' && el.name) || el.getAttribute?.('name') || '';
+}
+
+/** @param {any} el */
+function isButton(el) {
+  return el instanceof HTMLButtonElement
+    || (el instanceof HTMLInputElement && ['submit', 'image', 'reset', 'button'].includes(el.type));
 }
 
 /**
@@ -698,11 +846,14 @@ function markServerError(control, group, message) {
  * goes to the first place that fits:
  *
  *  1. the <form-field> that owns a control of that name;
- *  2. a control of that name that can be validated: it is marked invalid,
- *     and its message is listed in the summary, or in the form-level
- *     region when the form has no summary;
- *  3. the form-level region: a hidden or disabled control, or a name no
- *     control has, such as `_form`.
+ *  2. a control of that name that can carry a message: it is marked
+ *     invalid, and its message is listed in the summary, or in the
+ *     form-level region (with its label) when the form has no summary;
+ *  3. the form-level region: with its label for a control that cannot
+ *     carry a message (a custom element without setCustomValidity, a
+ *     disabled control), and alone for a hidden control or a name no
+ *     control has, such as `_form`. A button is never marked: nothing
+ *     the user does to a button would take the message back.
  *
  * Nothing is dropped. Messages are always set as text, never as HTML.
  *
@@ -714,41 +865,52 @@ function mapServerErrors(form, errors) {
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return false;
 
   const summary = /** @type {any} */ (form)._vbSummary;
-  /** @type {string[]} */
-  const formLevel = [];
+  /** @type {HTMLElement[]} */
+  const lines = [];
   let any = false;
 
   for (const [name, value] of Object.entries(errors)) {
-    const message = String(value ?? '').trim();
+    const message = messageText(value);
     if (!message) continue;
     any = true;
 
-    const controls = /** @type {any[]} */ ([...form.elements]).filter(el => el.name === name);
+    const controls = /** @type {any[]} */ ([...form.elements])
+      .filter(el => controlName(el) === name && !isButton(el));
 
     const formField = controls.map(el => owningFormField(el)).find(Boolean);
     if (formField) {
       formField.setError(message);
       // Clear custom validity on next input so resubmission works
       formField.input?.addEventListener('input', () => formField.clearError(), { once: true });
+      rememberServerError(form, () => formField.clearError());
       continue;
     }
 
-    const control = controls.find(el => el.willValidate);
+    const control = controls.find(el => el.willValidate && typeof el.setCustomValidity === 'function');
     if (control) {
-      markServerError(control, controls, message);
-      if (!summary) formLevel.push(`${getLabelText(form, control)}: ${message}`);
+      const line = summary ? null : errorLine(`${getLabelText(form, control)}: ${message}`);
+      markServerError(form, control, controls, message, line);
+      if (line) lines.push(line);
       continue;
     }
 
-    formLevel.push(message);
+    const shown = controls.find(el => el.type !== 'hidden');
+    lines.push(errorLine(shown ? `${getLabelText(form, shown)}: ${message}` : message));
   }
 
   if (!any) return false;
 
   form.dataset.error = '';
-  if (summary) updateSummary(form, summary, { focus: true });
-  else firstInvalidControl(form)?.focus();
-  if (formLevel.length) showFormError(form, formLevel);
+  const inSummary = summary && collectErrors(form).length > 0;
+  if (inSummary) updateSummary(form, summary, { focus: true });
+
+  if (lines.length) {
+    // The region takes focus when it carries the messages, so that focus
+    // and view point at one place. Beside a focused summary it is shown.
+    showFormError(form, { lines, focus: !inSummary, scroll: false });
+  } else if (!inSummary) {
+    firstInvalidControl(form)?.focus();
+  }
   return true;
 }
 
@@ -813,6 +975,8 @@ function enhanceForm(form) {
 
     const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
     resetStatus(form);
+    // What the server said was about the last attempt. This is a new one.
+    clearServerErrors(form);
 
     // formnovalidate on the submitter skips validation, as it does natively
     // (the form itself carries novalidate, so the browser can't do it).
@@ -830,10 +994,15 @@ function enhanceForm(form) {
     if (!valid) {
       if (summary) {
         updateSummary(form, summary, { focus: true });
+      } else if (!form.hasAttribute('data-validate') && !form.reportValidity()) {
+        // data-submit alone: the browser reports its own way. It let the
+        // submit through, so this is a check only the coordinator makes
+        // (data-match on values filled without input events, for one).
+        // The browser has now shown the message on the first invalid control.
       } else {
         const first = firstInvalidControl(form);
         if (first) {
-          first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          first.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
           first.focus();
         }
       }
@@ -841,6 +1010,23 @@ function enhanceForm(form) {
     }
 
     clearSummary(summary);
+
+    const submitMode = form.dataset.submit ?? 'native';
+
+    // A method or encoding fetch mode cannot send is an authoring error,
+    // and says so. Sending something else in its place would hide the
+    // mistake. This is settled before vb:beforesubmit, so nothing (a
+    // loading button, bot protection) starts for a submission that will
+    // not happen.
+    let plan = null;
+    if (submitMode === 'fetch') {
+      plan = requestPlan(form, submitter);
+      if ('unsupported' in plan) {
+        console.error(`[form-coordinator] data-submit="fetch" cannot send ${plan.unsupported}. Nothing was sent.`, plan.on);
+        showNetworkError(form);
+        return;
+      }
+    }
 
     // Bot protection / loading-state hook — fires before submission
     const beforeEvent = new CustomEvent('vb:beforesubmit', {
@@ -851,10 +1037,8 @@ function enhanceForm(form) {
     form.dispatchEvent(beforeEvent);
     if (beforeEvent.defaultPrevented) return;
 
-    const submitMode = form.dataset.submit ?? 'native';
-
-    if (submitMode === 'fetch') {
-      fetchSubmit(form, submitter);
+    if (plan && !('unsupported' in plan)) {
+      fetchSubmit(form, submitter, plan);
     } else if (submitMode === 'event') {
       form.dispatchEvent(new CustomEvent('vb:submit', {
         bubbles: true,
@@ -864,6 +1048,17 @@ function enhanceForm(form) {
     } else {
       submitNatively(form, submitter);
     }
+  });
+
+  // A reset returns the form to neutral: the server's messages and the
+  // status regions go too. The event fires before the values change and
+  // can still be cancelled, so act after the dispatch.
+  form.addEventListener('reset', (e) => {
+    setTimeout(() => {
+      if (e.defaultPrevented) return;
+      clearServerErrors(form);
+      resetStatus(form);
+    });
   });
 
   // Once the summary has been shown, keep it current on blur/change only —
