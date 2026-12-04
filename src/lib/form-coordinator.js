@@ -454,16 +454,46 @@ function formData(form, submitter) {
   }
 }
 
+/** The encodings HTML defines, and the only ones fetch mode sends. */
+const ENCODINGS = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
+
 /**
- * The authored encoding: the submitter's formenctype, else the form's
- * enctype attribute. Neither authored means multipart (fetch mode's
- * default, so file inputs keep working), not the native urlencoded.
+ * What fetch mode will send, or the authored value it cannot send.
+ *
+ * The method is the submitter's formmethod, else the form's method, else
+ * POST. For a POST the encoding is the submitter's formenctype, else the
+ * form's enctype, else multipart (fetch mode's default, so file inputs
+ * keep working), not the native urlencoded.
+ *
+ * Both are read from the attributes as authored. The IDL properties map a
+ * value they do not know to a default, which is how method="put" used to
+ * go out as POST and enctype="application/json" as urlencoded, silently.
+ *
  * @param {HTMLFormElement} form
  * @param {HTMLElement|null} submitter
+ * @returns {{ method: 'GET'|'POST', type: string } | { unsupported: string, on: HTMLElement }}
  */
-function enctype(form, submitter) {
-  if (submitter?.hasAttribute('formenctype')) return /** @type {HTMLButtonElement} */ (submitter).formEnctype;
-  return form.hasAttribute('enctype') ? form.enctype : 'multipart/form-data';
+function requestPlan(form, submitter) {
+  /**
+   * @param {Element|null} el
+   * @param {string} attr
+   */
+  const authored = (el, attr) => el?.getAttribute(attr)?.trim().toLowerCase() || '';
+
+  const buttonMethod = authored(submitter, 'formmethod');
+  const method = buttonMethod || authored(form, 'method') || 'post';
+  if (method !== 'get' && method !== 'post') {
+    return { unsupported: `method="${method}"`, on: buttonMethod && submitter ? submitter : form };
+  }
+  // A GET has no body, so its encoding is not looked at, as in the browser.
+  if (method === 'get') return { method: 'GET', type: '' };
+
+  const buttonType = authored(submitter, 'formenctype');
+  const type = buttonType || authored(form, 'enctype') || 'multipart/form-data';
+  if (!ENCODINGS.includes(type)) {
+    return { unsupported: `enctype="${type}"`, on: buttonType && submitter ? submitter : form };
+  }
+  return { method: 'POST', type };
 }
 
 /**
@@ -483,9 +513,17 @@ function encodeBody(data, type) {
 }
 
 async function fetchSubmit(form, submitter) {
+  // A method or encoding this mode cannot send is an authoring error, and
+  // says so. Sending something else in its place would hide the mistake.
+  const plan = requestPlan(form, submitter);
+  if ('unsupported' in plan) {
+    console.error(`[form-coordinator] data-submit="fetch" cannot send ${plan.unsupported}. Nothing was sent.`, plan.on);
+    showNetworkError(form);
+    return;
+  }
+  const { method, type } = plan;
+
   const button = submitter ?? defaultButton(form);
-  const rawMethod = (submitter?.getAttribute('formmethod') || form.getAttribute('method') || 'post').toLowerCase();
-  const method = rawMethod === 'get' ? 'GET' : 'POST';
   const action = submitter?.hasAttribute('formaction')
     ? /** @type {HTMLButtonElement} */ (submitter).formAction
     : form.action;
@@ -509,7 +547,7 @@ async function fetchSubmit(form, submitter) {
       }
       response = await fetch(url, { method });
     } else {
-      response = await fetch(action, { method, body: encodeBody(data, enctype(form, submitter)) });
+      response = await fetch(action, { method, body: encodeBody(data, type) });
     }
 
     finish();
