@@ -131,7 +131,7 @@ phone.addEventListener('input', () => {
     <li>Digit-only masks set <code>inputmode="numeric"</code>, so phones show a number keypad.</li>
     <li>Typing in the middle keeps the caret after the typed character. <kbd>Backspace</kbd> or <kbd>Delete</kbd> next to a separator removes the neighbouring character instead of stalling on the separator.</li>
     <li>A value that is incomplete, or that would have to be changed to fit, is reported as invalid with a readable message (override it with <code>data-mask-message</code>). A pasted or autofilled value that does not fit is left as the user entered it, so it never changes behind their back.</li>
-    <li>With the <code>phone</code> preset use <code>autocomplete="tel-national"</code>. <code>autocomplete="tel"</code> asks the browser for the number with its country code, which the US national mask cannot hold.</li>
+    <li>With the <code>phone</code> preset use <code>autocomplete="tel-national"</code> on a text field (<code>type="text"</code> with <code>inputmode="tel"</code>). <code>autocomplete="tel"</code> asks the browser for the number with its country code, which the US national mask cannot hold, and HTML allows <code>tel-national</code> only on a text field, not on <code>type="tel"</code>.</li>
     <li>IME composition is left alone until it ends, so multi-key input methods are not interrupted.</li>
     <li><code>form.reset()</code> restores the authored value, formatted if it fits, and refreshes <code>data-raw-value</code>.</li>
   </ul>
@@ -151,7 +151,7 @@ phone.addEventListener('input', () => {
     <code-block language="html" show-lines label="Mask presets" data-escape><layout-stack data-layout-gap="m">
   <form-field>
     <label for="phone">Phone (US)</label>
-    <input type="tel" id="phone" name="phone" data-mask="phone" placeholder="(555) 123-4567" autocomplete="tel-national" />
+    <input type="text" inputmode="tel" id="phone" name="phone" data-mask="phone" placeholder="(555) 123-4567" autocomplete="tel-national" />
   </form-field>
   <form-field>
     <label for="card">Card number</label>
