@@ -185,6 +185,10 @@ test('step keys only act while focus is in the card', async ({ page }) => {
   await expect(page.locator('.page-tour-card')).toBeVisible();
   await page.keyboard.press('ArrowRight');
   expect(await tourStep(page)).toBe('1');
+  // The tour moves focus to the step's heading one frame after the step
+  // changes. Wait for that: if it lands after the focus() below, focus is
+  // back in the card and the keys are the tour's again.
+  await expect(page.locator('.page-tour-content h3')).toBeFocused();
 
   // On the step's target the keys are the page's, not the tour's
   await page.locator('#t1').focus();
