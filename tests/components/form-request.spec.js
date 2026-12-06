@@ -1,5 +1,5 @@
 import { test, expect } from 'playwright/test';
-import { loadForm } from '../support/form-page.js';
+import { loadForm, recordRequests } from '../support/form-page.js';
 
 /** A form-associated element that submits the entries its attribute lists. */
 const X_ENTRIES = `<script type="module">
@@ -352,4 +352,185 @@ test('toRequest makes the Request the plan describes, with what the caller adds'
     accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8', type: 'application/json', match: '7',
     credentials: 'same-origin', redirect: 'follow', body: '{"t":"T"}', aborts: [false, true],
   });
+});
+
+// ── data-value-type at the gate ──────────────────────────────────────
+
+test('[F-J9] a value that cannot be coerced stops the submission, with a message at the field', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" enctype="application/json" data-validate data-submit="fetch">
+    <form-field><label for="n">Quantity</label><input id="n" name="n" inputmode="numeric" data-value-type="integer" data-message-value-type="Enter a whole number." value="two">
+      <output class="error" for="n"></output></form-field>
+    <button id="go">Send</button><button id="skip" formnovalidate>Save draft</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('form-field output.error')).toHaveText('Enter a whole number.');
+  await expect(page.locator('form-field')).toHaveAttribute('data-invalid', '');
+  await expect(page.locator('#n')).toHaveAttribute('aria-invalid', 'true');
+  expect(sent).toHaveLength(0);
+
+  await page.fill('#n', '2');
+  await expect(page.locator('form-field')).not.toHaveAttribute('data-invalid', /.*/);
+  await expect(page.locator('form-field output.error')).toHaveText('');
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('{"n":2}');
+});
+
+test('[F-J9] with formnovalidate the text is sent as it is', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" enctype="application/json" data-validate data-submit="fetch">
+    <input name="n" aria-label="Quantity" data-value-type="integer" value="two"><button id="skip" formnovalidate>Save draft</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#skip');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('{"n":"two"}');
+});
+
+test('data-value-type is checked in a urlencoded form too', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <input name="n" aria-label="Quantity" data-value-type="number" value="abc"><button id="go">Send</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await page.waitForTimeout(200);
+  expect(sent).toHaveLength(0);
+  expect(await page.locator('[name="n"]').evaluate((el) => /** @type {HTMLInputElement} */ (el).validationMessage)).toBe('Enter a valid value.');
+  await expect(page.locator('[name="n"]')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('[name="n"]')).toBeFocused();
+
+  // Typing a value that fits takes the message back at once.
+  await page.fill('[name="n"]', '1,234.5');
+  expect(await page.locator('[name="n"]').evaluate((el) => /** @type {HTMLInputElement} */ (el).validity.valid)).toBe(true);
+  await expect(page.locator('[name="n"]')).not.toHaveAttribute('aria-invalid', /.*/);
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('n=1%2C234.5');
+});
+
+test('[F-J9 F-J13] the gate reads a number as the JSON will: by the locale for typed text, as code writes it elsewhere', async ({ page }) => {
+  await loadForm(page, `<form id="f" lang="de" action="/__form/ok" method="post" enctype="application/json" data-validate data-submit="fetch" data-message-value-type="Bitte eine Zahl eingeben.">
+    <input id="typed" name="typed" aria-label="Betrag" data-value-type="number" value="1.5">
+    <input type="hidden" name="total" value="1234.56" data-value-type="number">
+    <button id="go">Senden</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  // "1.5" in a German page could be 15: refused, with the form's own message.
+  expect(await page.locator('#typed').evaluate((el) => /** @type {HTMLInputElement} */ (el).validationMessage)).toBe('Bitte eine Zahl eingeben.');
+  expect(sent).toHaveLength(0);
+  await page.fill('#typed', '1,5');
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('{"typed":1.5,"total":1234.56}');
+});
+
+test('[F-J9] the type check sets and takes back only its own message', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <input id="n" name="n" aria-label="Number" data-value-type="number" value="abc"><button id="go">Send</button></form>`);
+  const message = () => page.locator('#n').evaluate((el) => /** @type {HTMLInputElement} */ (el).validationMessage);
+  await page.click('#go');
+  expect(await message()).toBe('Enter a valid value.');
+
+  // Another check now speaks for the same control (a page's own, or a server's).
+  await page.evaluate(() => /** @type {HTMLInputElement} */ (document.getElementById('n')).setCustomValidity('That number is taken.'));
+  await page.fill('#n', 'xyz');
+  expect(await message()).toBe('That number is taken.');
+  await page.fill('#n', '5');
+  expect(await message()).toBe('That number is taken.');
+
+  // Once that check lets go, the type check is in charge again.
+  await page.evaluate(() => /** @type {HTMLInputElement} */ (document.getElementById('n')).setCustomValidity(''));
+  await page.fill('#n', 'xyz');
+  expect(await message()).toBe('Enter a valid value.');
+  await page.fill('#n', '6');
+  expect(await message()).toBe('');
+});
+
+test('[F-J9] the summary lists a value that does not fit, beside what the other checks found', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <section data-form-summary role="alert" tabindex="-1" hidden><h2 data-summary-heading></h2><ul data-summary-list></ul></section>
+    <form-field><label for="a">Amount</label><input id="a" name="a" data-value-type="number" value="abc"><output class="error" for="a"></output></form-field>
+    <form-field><label for="b">Again</label><input id="b" name="b" data-value-type="number" data-match="a" value="5"><output class="error" for="b"></output></form-field>
+    <button id="go">Send</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('[data-summary-list] li')).toHaveText(['Amount: Enter a valid value.', 'Again: Values do not match']);
+  await page.fill('#a', '5');
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+});
+
+/** A form-associated element with a value and no validity of its own. */
+const X_TEXT = `<script type="module">
+  customElements.define('x-text', class extends HTMLElement {
+    static formAssociated = true;
+    constructor() { super(); this.internals = this.attachInternals(); this.tabIndex = 0; }
+    get value() { return this.getAttribute('value') ?? ''; }
+    set value(v) { this.quietly(v); this.dispatchEvent(new Event('input', { bubbles: true })); }
+    /** Change the value as a script does, with no event. */
+    quietly(v) { this.setAttribute('value', v); this.internals.setFormValue(v); }
+    connectedCallback() { this.internals.setFormValue(this.value); }
+  });
+</script>`;
+
+test('[F-J9] a custom element in a form-field: the field carries the message and the submission stops', async ({ page }) => {
+  await loadForm(page, `${X_TEXT}<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <section data-form-summary role="alert" tabindex="-1" hidden><h2 data-summary-heading></h2><ul data-summary-list></ul></section>
+    <form-field><label for="x">Amount</label><x-text id="x" name="amount" value="abc" data-value-type="number"></x-text><output class="error" for="x"></output></form-field>
+    <button id="go">Send</button></form>`);
+  await page.waitForSelector('form-field[data-upgraded]', { state: 'attached' });
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('form-field output.error')).toHaveText('Enter a valid value.');
+  await expect(page.locator('[data-summary-list] li')).toHaveText(['Amount: Enter a valid value.']);
+  await expect(page.locator('[data-form-summary]')).toBeFocused();
+  await page.waitForTimeout(150);
+  expect(sent).toHaveLength(0);
+
+  await page.evaluate(() => { /** @type {any} */ (document.getElementById('x')).value = '5'; });
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('amount=5');
+});
+
+test('[F-J9] a custom element put right by a script, with no event: the field\'s message goes when the form is sent', async ({ page }) => {
+  await loadForm(page, `${X_TEXT}<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <form-field><label for="x">Amount</label><x-text id="x" name="amount" value="abc" data-value-type="number"></x-text><output class="error" for="x"></output></form-field>
+    <button id="go">Send</button></form>`);
+  await page.waitForSelector('form-field[data-upgraded]', { state: 'attached' });
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('form-field')).toHaveAttribute('data-invalid', '');
+  await page.evaluate(() => /** @type {any} */ (document.getElementById('x')).quietly('5'));
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(page.locator('form-field')).not.toHaveAttribute('data-invalid', /.*/);
+  await expect(page.locator('form-field output.error')).toHaveText('');
+});
+
+test('[F-J9] a custom element outside a form-field has nowhere to carry a message: its text is sent for the server to judge', async ({ page }) => {
+  await loadForm(page, `${X_TEXT}<form id="f" action="/__form/ok" method="post" enctype="application/json" data-validate data-submit="fetch">
+    <x-text name="amount" value="abc" data-value-type="number" aria-label="Amount"></x-text><button id="go">Send</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toBe('{"amount":"abc"}');
+});
+
+test('[F-J9] an unchecked box and a field added later are judged by what they would send', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <input type="checkbox" name="extra" value="many" aria-label="Extra" data-value-type="number"><button id="go">Send</button></form>`);
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(1); // unchecked: it sends nothing, so nothing is wrong
+
+  await page.evaluate(() => {
+    const input = Object.assign(document.createElement('input'), { name: 'late', value: 'abc' });
+    input.setAttribute('data-value-type', 'number');
+    input.setAttribute('aria-label', 'Late');
+    document.getElementById('f').prepend(input);
+  });
+  await page.click('#go');
+  await page.waitForTimeout(150);
+  expect(sent).toHaveLength(1);
+  // The field was added after the form was enhanced, and typing in it is still followed.
+  await page.fill('[name="late"]', '7');
+  expect(await page.locator('[name="late"]').evaluate((el) => /** @type {HTMLInputElement} */ (el).validity.valid)).toBe(true);
 });

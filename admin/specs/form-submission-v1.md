@@ -119,7 +119,7 @@ A custom element is the one control the form cannot see inside, so its shape fol
 - A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group. A `<combo-box multiple>` whose input is named `tags[]` gives `[]`, `["a"]` and `["a", "b"]`.
 - `data-value-type` on the element gives its type: `<star-rating name="stars" data-value-type="integer">` gives `4`, not `"4"`.
 
-`data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` (default "Enter a valid value.").
+`data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` on the control, else on the form (default "Enter a valid value."). A native control whose value does not fit becomes invalid with that message, and valid again as soon as the value fits. A custom element has no validity a form can set: inside a `<form-field>` the field carries the message and the submission stops; outside one its text is sent and the server decides. A box that is not checked is not judged, since it sends nothing.
 
 | Type | Accepts | Empty text |
 | --- | --- | --- |

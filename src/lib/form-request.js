@@ -363,6 +363,45 @@ function kindOf(el) {
   return tag.includes('-') ? 'custom' : 'none';
 }
 
+/**
+ * How a control's value is to be read: the type its `data-value-type`
+ * names, and the locale when a person typed the text (F-J13). null when
+ * it names no type, or one the contract does not know.
+ *
+ * @param {Element} el
+ * @returns {{ type: Parameters<typeof coerceValue>[1], locale: string | undefined } | null}
+ */
+function readingOf(el) {
+  const type = el.getAttribute('data-value-type') ?? '';
+  if (!VALUE_TYPES.has(type)) return null;
+  return {
+    type: /** @type {Parameters<typeof coerceValue>[1]} */ (type),
+    locale: kindOf(el) === 'text' ? localeOf(el) : undefined,
+  };
+}
+
+/**
+ * Does a control's value fit its `data-value-type` (F-J9)? It is read as
+ * formToJSON() reads it, so a caller that checks before sending and the
+ * JSON that is sent agree. A control that states no type fits, and so
+ * does one that would send nothing: a box that is not checked.
+ *
+ * @param {Element} control
+ * @returns {boolean}
+ */
+export function valueFits(control) {
+  const reading = readingOf(control);
+  if (reading === null) return true;
+  const kind = kindOf(control);
+  if ((kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (control).checked)) return true;
+
+  const value = /** @type {any} */ (control).value;
+  const texts = kind === 'select-multiple'
+    ? [.../** @type {HTMLSelectElement} */ (control).selectedOptions].map((option) => option.value)
+    : Array.isArray(value) ? value.map(String) : [value == null ? '' : String(value)];
+  return texts.every((text) => coerceValue(text, reading.type, reading.locale).ok);
+}
+
 /** No key at all. */
 const NO_VALUE = Symbol('no value');
 
@@ -466,12 +505,10 @@ export function formToJSON(form, submitter = null, data = new FormData(form, sub
 
     // The type: what a control of this name states, else a number for
     // number and range inputs. Only text a person typed follows the locale.
-    const typed = controls.find((el) => VALUE_TYPES.has(el.getAttribute('data-value-type') ?? ''));
-    const type = /** @type {Parameters<typeof coerceValue>[1] | null} */ (
-      typed?.getAttribute('data-value-type')
-        ?? (controls.length > 0 && controls.every((el) => kindOf(el) === 'number') ? 'number' : null)
-    );
-    const locale = typed && kindOf(typed) === 'text' ? localeOf(typed) : undefined;
+    const typed = controls.find((el) => readingOf(el) !== null);
+    const reading = typed ? readingOf(typed) : null;
+    const type = reading?.type ?? (controls.length > 0 && controls.every((el) => kindOf(el) === 'number') ? 'number' : null);
+    const locale = reading?.locale;
     let fits = true;
     const typedValue = (/** @type {string | boolean | null} */ text) => {
       if (type === null || typeof text !== 'string') return text;

@@ -39,12 +39,13 @@
  *   data-message-max-checked             "Select no more than {max}"
  *   data-message-invalid-selection       fallback fieldset message
  *   data-message-match                   "Values do not match"
+ *   data-message-value-type              "Enter a valid value." (a value that does not fit its data-value-type)
  *   data-message-network                 network error text
  *   data-message-success                 success text, when no [data-form-success] is authored
  */
 
 import { COORDINATED } from './form-coordinated.js';
-import { checkForm, planRequest, toRequest } from './form-request.js';
+import { checkForm, planRequest, toRequest, valueFits, listedElements } from './form-request.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -59,12 +60,27 @@ const DEFAULTS = {
   'data-message-match': 'Values do not match',
   'data-message-network': 'Something went wrong. Please try again.',
   'data-message-success': 'Sent. Thank you.',
+  'data-message-value-type': 'Enter a valid value.',
 };
 
 /** Forms whose next submit event must pass through untouched (native mode). */
 const BYPASS = new WeakSet();
 /** Bare controls the coordinator marked aria-invalid. */
 const MARKED = new WeakSet();
+/**
+ * Controls whose custom validity is the type check's own message, and
+ * that message. Another check's message (data-match, a server's) is never
+ * cleared by this one.
+ * @type {WeakMap<Element, string>}
+ */
+const TYPE_ERRORS = new WeakMap();
+/**
+ * For a form's last submit: the custom elements whose value does not fit
+ * its type. They have no validity the coordinator can set, so the message
+ * is on their <form-field> and they are listed here for the summary.
+ * @type {WeakMap<HTMLFormElement, { control: HTMLElement, field: HTMLElement, message: string }[]>}
+ */
+const TYPE_BLOCKED = new WeakMap();
 /**
  * For a form with a fetch-mode request pending: the function that ends its
  * sending state.
@@ -227,6 +243,67 @@ function checkMatch(field, form) {
   }
 }
 
+// ── Typed values: data-value-type ────────────────────────────────────
+
+/**
+ * Hold a control to its data-value-type (F-J9 of the form submission
+ * contract), whatever the form's encoding: a value that cannot be read as
+ * that type makes the control invalid, with `data-message-value-type` (on
+ * the control, else the form) as its message, and a value that can takes
+ * the message back.
+ *
+ * A custom element has no custom validity the coordinator can set. Inside
+ * a <form-field> the field carries the message (on submit only), and the
+ * element is returned so the caller can stop the submission. Outside one
+ * there is nowhere to say it, and the text is left for the server.
+ *
+ * @param {HTMLElement} control
+ * @param {HTMLFormElement} form
+ * @param {boolean} [submitting] - Show the result at the field now
+ * @returns {{ control: HTMLElement, field: HTMLElement, message: string } | null}
+ */
+function checkValueType(control, form, submitting = false) {
+  const fits = valueFits(control);
+  const field = owningFormField(control);
+  const native = /** @type {HTMLInputElement} */ (control);
+
+  const ours = TYPE_ERRORS.get(control);
+
+  if (typeof native.setCustomValidity !== 'function' || !native.validity) {
+    if (!field || !submitting) return null;
+    if (fits) {
+      // The value was put right without an edit the field saw.
+      if (ours !== undefined) {
+        TYPE_ERRORS.delete(control);
+        field.clearError();
+        field.validate();
+      }
+      return null;
+    }
+    const message = text(form, control, 'data-message-value-type');
+    TYPE_ERRORS.set(control, message);
+    field.setError(message);
+    return { control, field, message };
+  }
+
+  const free = !native.validity.customError || native.validationMessage === ours;
+  if (!fits && free) {
+    const message = text(form, control, 'data-message-value-type');
+    native.setCustomValidity(message);
+    TYPE_ERRORS.set(control, message);
+  } else if (fits && ours !== undefined) {
+    if (free) native.setCustomValidity('');
+    TYPE_ERRORS.delete(control);
+  }
+  if (submitting) field?.validate();
+  return null;
+}
+
+/** The form's controls that state a type, in tree order. */
+function getTypedControls(form) {
+  return /** @type {HTMLElement[]} */ (listedElements(form)).filter(el => el.hasAttribute('data-value-type') && !el.matches(':disabled'));
+}
+
 // ── Checkbox group: data-min-checked / data-max-checked ──────────────
 
 function checkFieldset(form, fieldset) {
@@ -289,6 +366,13 @@ function collectErrors(form) {
       label: fs.querySelector(':scope > legend')?.textContent?.trim() || text(form, fs, 'data-label-group'),
       message: output?.textContent?.trim() || text(form, fs, 'data-message-invalid-selection'),
     });
+  }
+
+  // Custom elements held to a data-value-type: their field carries the
+  // message until the user edits it, and no validity says so.
+  for (const { control, field, message } of TYPE_BLOCKED.get(form) ?? []) {
+    if (!field.hasAttribute('data-invalid') || errors.some(e => e.target === control)) continue;
+    errors.push({ target: control, label: getLabelText(form, control), message });
   }
 
   errors.sort((a, b) =>
@@ -942,6 +1026,16 @@ function enhanceForm(form) {
     fs.addEventListener('change', () => checkFieldset(form, fs));
   }
 
+  // A typed value is checked as it changes. The listener is on the form,
+  // so it covers a control added later, and it runs in the capture phase,
+  // so the validity is up to date when a <form-field> looks at it.
+  const recheckType = (/** @type {Event} */ e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    if (el.hasAttribute?.('data-value-type')) checkValueType(el, form);
+  };
+  form.addEventListener('input', recheckType, true);
+  form.addEventListener('change', recheckType, true);
+
   form.addEventListener('input', unmarkIfValid);
   form.addEventListener('change', unmarkIfValid);
 
@@ -968,14 +1062,19 @@ function enhanceForm(form) {
     // (the form itself carries novalidate, so the browser can't do it).
     const skip = !!submitter?.hasAttribute('formnovalidate');
 
+    /** Custom elements whose value does not fit its type: no validity says so. */
+    let mistyped = [];
     if (!skip) {
       for (const ff of getFormFields(form)) ff.validate();
       for (const field of getMatchFields(form)) checkMatch(field, form);
+      // After data-match, which clears the custom validity it owns.
+      mistyped = getTypedControls(form).map(control => checkValueType(control, form, true)).filter(found => found !== null);
       for (const fs of groupFieldsets(form)) checkFieldset(form, fs);
       markBareControls(form);
     }
+    TYPE_BLOCKED.set(form, mistyped);
 
-    const valid = skip || (form.checkValidity() && !form.querySelector('fieldset[data-invalid]'));
+    const valid = skip || (form.checkValidity() && !form.querySelector('fieldset[data-invalid]') && mistyped.length === 0);
 
     if (!valid) {
       if (summary) {
