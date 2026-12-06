@@ -217,7 +217,7 @@ Both bubble from the form. `vb:beforesubmit` (`{ form, submitter }`, cancelable)
 | F-O4 | Any other 2xx is `success`. A 205 also resets the form. |
 | F-O5 | 400, 409, 412, 422 or 428 with JSON is `invalid`. |
 | F-O6 | 401 and 403 are `denied`. |
-| F-O7 | 429, and 503 with `Retry-After`, are `busy`: the form can be sent again after the stated delay, at most 60 seconds, or at once when none is given. Until then the submit control is `aria-disabled` and a submit is dropped; a submit that closes a dialog is not. |
+| F-O7 | 429, and 503 with `Retry-After`, are `busy`: the form can be sent again after the stated delay, at most 60 seconds, or at once when none is given. Until then the submit control is `aria-disabled` and a submit is dropped; a submit that closes a dialog is not dropped, and it leaves the wait and its message as they are. |
 | F-O8 | Anything else is `failure`. A 413 shows the server's `detail` when it gives one. |
 | F-O9 | For a redirected response, `content` is tried before `redirect`. |
 | F-O10 | A response from another origin is never rendered. Its outcome comes from the status and from JSON. |
@@ -396,7 +396,7 @@ The design document left some points to the builder, and the work narrowed other
 - A 2xx answer labelled as HTML with nothing in it is `success`, not `content` (F-O3). A server that answers a post with "200 OK" and no body often labels it `text/html`, and the form would otherwise be replaced by nothing.
 - Files go to the re-rendered form only after a refusal (F-R6). The design carried them over in every case, which would offer an accepted upload to the server again.
 - A re-render ends with focus on the first element that arrived when nothing in F-R5's list is there, and `<noscript>` content stays text (F-R4, F-R5). The design did not say.
-- A time limit never applies to a request with a file, whatever `data-timeout` says (F-L1), and a submit that closes a dialog is not held back by a `busy` delay (F-O7).
+- A time limit never applies to a request with a file, whatever `data-timeout` says (F-L1), and a submit that closes a dialog is not held back by a `busy` delay, nor does it end one (F-O7).
 - A message the server rendered into a `<form-field>` is not made the control's custom validity (F-K1), and every message about the last attempt is taken back at the click that starts the next one where the browser validates the form (section 8): a message about the last attempt never stops the next.
 - A summary the server rendered is left as it is until the next submit. The form's own summary is kept current as fields change; the server's is the server's account of the last attempt.
 - A server answers a `fetch()` with 204 and `Location`, not 200 (F-Z3).

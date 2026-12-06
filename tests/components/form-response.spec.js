@@ -276,6 +276,33 @@ test('[F-O7] a dialog can still be cancelled while its form waits', async ({ pag
   await expect(page.locator('#d')).not.toHaveAttribute('open', /.*/);
 });
 
+test('[F-O7] cancelling the dialog does not end the wait: opened again, the form is still held and still says why', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, `<dialog id="d"><form id="f" action="${answer({ status: '429', 'h.retry-after': '30' })}" method="post" data-submit="fetch">
+    <label for="t">Title</label><input id="t" name="t" value="T">
+    <button id="go">Send</button><button id="no" formmethod="dialog" formnovalidate>Cancel</button></form></dialog>`);
+  const sent = recordRequests(page);
+  const open = () => page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById('d')).showModal());
+  await open();
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await page.click('#no');
+  await expect(page.locator('#d')).not.toHaveAttribute('open', /.*/);
+
+  await open();
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('The server is busy. Wait a moment, then try again.');
+  await page.locator('#t').press('Enter');
+  await page.clock.fastForward(1000);
+  expect(posts(sent)).toBe(1);
+
+  await page.clock.fastForward(30000);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+  await page.locator('#t').press('Enter');
+  await expect.poll(() => posts(sent)).toBe(2);
+});
+
 test('[F-L1 F-L2 F-O1] past the time limit: a failure that says no answer arrived, and nothing is lost', async ({ page }) => {
   await loadForm(page, FORM('/__form/hang', 'data-timeout="300"'));
   await page.fill('#t', 'my text');

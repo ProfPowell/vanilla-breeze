@@ -1528,16 +1528,19 @@ function enhanceForm(form) {
     const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
 
     // The server asked for a pause (F-O7): until it is over the form is not
-    // sent again. A dialog's Cancel sends nothing, so it is not held back.
+    // sent again. A dialog's Cancel sends nothing, so it is not held back,
+    // and it is not a new attempt either: the wait goes on, and so does the
+    // message that says why the form cannot be sent.
     const waiting = WAITING.get(form);
-    if (waiting) {
-      if (waiting.until > Date.now() && submitMethod(form, submitter) !== 'dialog') return;
-      waiting.end();
-    }
+    const held = waiting !== undefined && waiting.until > Date.now();
+    if (held && submitMethod(form, submitter) !== 'dialog') return;
 
-    resetStatus(form);
-    // What the server said was about the last attempt. This is a new one.
-    forgetLastAttempt(form);
+    if (!held) {
+      waiting?.end();
+      resetStatus(form);
+      // What the server said was about the last attempt. This is a new one.
+      forgetLastAttempt(form);
+    }
 
     // formnovalidate on the submitter skips validation, as it does natively
     // (the form itself carries novalidate, so the browser can't do it).
