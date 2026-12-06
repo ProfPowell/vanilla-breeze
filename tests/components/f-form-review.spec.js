@@ -250,10 +250,10 @@ test.describe('loading button', () => {
 });
 
 test.describe('submission', () => {
-  test('fetch mode without method attribute POSTs', async ({ page }) => {
-    let method = '';
-    await page.route('**/__ep', (route) => {
-      method = route.request().method();
+  test('[F-M1] fetch mode without a method attribute sends a GET, as the browser does', async ({ page }) => {
+    let sent = '';
+    await page.route('**/__ep**', (route) => {
+      sent = `${route.request().method()} ${new URL(route.request().url()).search}`;
       return route.fulfill({ status: 200, body: '{}', contentType: 'application/json' });
     });
     await load(page, `
@@ -263,7 +263,7 @@ test.describe('submission', () => {
       </form>`);
     await page.click('button');
     await expect(page.locator('form')).toHaveAttribute('data-success', '');
-    expect(method).toBe('POST');
+    expect(sent).toBe('GET ?a=1');
   });
 
   test('fetch GET builds a querystring including the submitter', async ({ page }) => {

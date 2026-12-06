@@ -76,12 +76,13 @@ export async function loadFormNoScript(browser, body) {
 
 /**
  * What the contract endpoint received for a case
- * (/__form/contract/echo?case=ID, or /invalid): { method, encoding, data,
- * headers }, or null when nothing has arrived yet.
+ * (/__form/contract/echo?case=ID, or /invalid), or null when nothing has
+ * arrived yet: `method` is the one the server acts on (after `_method`),
+ * `sent` the one that was on the wire.
  *
  * @param {import('playwright/test').Page} page
  * @param {string} id
- * @returns {Promise<{ method: string, encoding: string, data: Record<string, any>, headers: Record<string, string> } | null>}
+ * @returns {Promise<{ method: string, sent: string, encoding: string, data: Record<string, any>, headers: Record<string, string> } | null>}
  */
 export async function received(page, id) {
   const response = await page.request.get(`/__form/contract/received?case=${encodeURIComponent(id)}`);

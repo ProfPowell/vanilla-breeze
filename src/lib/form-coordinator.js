@@ -14,9 +14,12 @@
  *   - absent / "native": validate then submit natively (requestSubmit with
  *     the original submitter, so its name/value/formaction/formmethod apply)
  *   - "event": validate then dispatch cancelable `vb:submit` with FormData
- *   - "fetch": validate then send via fetch with loading/success/error states
- *     (honours the submitter's formaction, formmethod and formenctype; not
- *     formtarget: the response is handled in the page)
+ *   - "fetch": validate then send via fetch with loading/success/error states.
+ *     The request is the one the markup asks for, by the form submission
+ *     contract (admin/specs/form-submission-v1.md): method (with _method),
+ *     address, encoding (JSON included), data-header and data-response. It
+ *     honours the submitter's formaction, formmethod and formenctype; not
+ *     formtarget: the response is handled in the page.
  *
  * A submitter with `formnovalidate` skips validation in every mode.
  *
@@ -38,6 +41,7 @@
  */
 
 import { COORDINATED } from './form-coordinated.js';
+import { checkForm, planRequest, toRequest } from './form-request.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -583,62 +587,18 @@ function formData(form, submitter) {
   }
 }
 
-/** The encodings HTML defines, and the only ones fetch mode sends. */
-const ENCODINGS = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
-
 /**
- * What fetch mode will send, or the authored value it cannot send.
- *
- * The method is the submitter's formmethod, else the form's method, else
- * POST. For a POST the encoding is the submitter's formenctype, else the
- * form's enctype, else multipart (fetch mode's default, so file inputs
- * keep working), not the native urlencoded.
- *
- * Both are read from the attributes as authored. The IDL properties map a
- * value they do not know to a default, which is how method="put" used to
- * go out as POST and enctype="application/json" as urlencoded, silently.
+ * A form's markup asks for something that cannot be sent (the contract's
+ * authoring errors). Say so where the author looks, show the form-level
+ * error where the user does, and send nothing: sending something else in
+ * its place would hide the mistake.
  *
  * @param {HTMLFormElement} form
- * @param {HTMLElement|null} submitter
- * @returns {{ method: 'GET'|'POST', type: string } | { unsupported: string, on: HTMLElement }}
+ * @param {{ error: string, on: Element }} mistake - From checkForm() or planRequest()
  */
-function requestPlan(form, submitter) {
-  /**
-   * @param {Element|null} el
-   * @param {string} attr
-   */
-  const authored = (el, attr) => el?.getAttribute(attr)?.trim().toLowerCase() || '';
-
-  const buttonMethod = authored(submitter, 'formmethod');
-  const method = buttonMethod || authored(form, 'method') || 'post';
-  if (method !== 'get' && method !== 'post') {
-    return { unsupported: `method="${method}"`, on: buttonMethod && submitter ? submitter : form };
-  }
-  // A GET has no body, so its encoding is not looked at, as in the browser.
-  if (method === 'get') return { method: 'GET', type: '' };
-
-  const buttonType = authored(submitter, 'formenctype');
-  const type = buttonType || authored(form, 'enctype') || 'multipart/form-data';
-  if (!ENCODINGS.includes(type)) {
-    return { unsupported: `enctype="${type}"`, on: buttonType && submitter ? submitter : form };
-  }
-  return { method: 'POST', type };
-}
-
-/**
- * Fetch body for an encoding. urlencoded and text/plain send a file's name,
- * as native submission does; fetch sets the matching Content-Type.
- * @param {FormData} data
- * @param {string} type
- * @returns {FormData|URLSearchParams|string}
- */
-function encodeBody(data, type) {
-  if (type === 'multipart/form-data') return data;
-  const pairs = [...data].map(([k, v]) => [k, typeof v === 'string' ? v : v.name]);
-  if (type === 'text/plain') {
-    return pairs.map(([k, v]) => `${k}=${v}\r\n`).join('');
-  }
-  return new URLSearchParams(pairs);
+function refuseToSend(form, mistake) {
+  console.error(`[form-coordinator] data-submit="fetch" cannot send this form: ${mistake.error}. Nothing was sent.`, mistake.on);
+  showNetworkError(form);
 }
 
 /** @param {Response} response */
@@ -660,24 +620,14 @@ function isThisPage(url) {
 }
 
 /**
+ * Send the form as the request its markup asks for
+ * (src/lib/form-request.js: method, address, encoding, headers, Accept).
+ *
  * @param {HTMLFormElement} form
  * @param {HTMLElement|null} submitter
- * @param {{ method: 'GET'|'POST', type: string }} plan - From requestPlan()
  */
-async function fetchSubmit(form, submitter, plan) {
-  const { method, type } = plan;
-
+async function fetchSubmit(form, submitter) {
   const button = submitter ?? defaultButton(form);
-  // The action is read as an attribute: form.action is the control named
-  // "action" when the form has one. With no action the form goes to the
-  // page's own address, as the platform has it, whatever <base> says.
-  const authoredAction = form.getAttribute('action');
-  let action = document.URL;
-  if (submitter?.hasAttribute('formaction')) {
-    action = /** @type {HTMLButtonElement} */ (submitter).formAction;
-  } else if (authoredAction) {
-    action = new URL(authoredAction, document.baseURI).href;
-  }
 
   form.dataset.submitting = '';
   if (button) button.setAttribute('aria-disabled', 'true');
@@ -690,18 +640,17 @@ async function fetchSubmit(form, submitter, plan) {
   PENDING.set(form, finish);
 
   try {
-    const data = formData(form, submitter);
-    let response;
-    if (method === 'GET') {
-      const url = new URL(action, document.baseURI);
-      url.search = '';
-      for (const [k, v] of data) {
-        if (typeof v === 'string') url.searchParams.append(k, v);
-      }
-      response = await fetch(url, { method });
-    } else {
-      response = await fetch(action, { method, body: encodeBody(data, type) });
+    // The form data set is built here, after vb:beforesubmit, so a field a
+    // listener added (bot protection does) is part of the request.
+    const plan = planRequest(form, submitter);
+    if ('error' in plan) {
+      finish();
+      refuseToSend(form, plan);
+      return;
     }
+    for (const warning of plan.warnings) console.warn(`[form-coordinator] ${warning}`, form);
+
+    const response = await fetch(toRequest(plan));
 
     // The server answered with a redirect, fetch has already followed it,
     // and it led to a page. Take the user to that page, as a native form
@@ -1023,17 +972,14 @@ function enhanceForm(form) {
 
     const submitMode = form.dataset.submit ?? 'native';
 
-    // A method or encoding fetch mode cannot send is an authoring error,
-    // and says so. Sending something else in its place would hide the
-    // mistake. This is settled before vb:beforesubmit, so nothing (a
-    // loading button, bot protection) starts for a submission that will
-    // not happen.
-    let plan = null;
+    // What the markup alone gets wrong (a method, an encoding, a header
+    // name fetch mode cannot send) is settled before vb:beforesubmit, so
+    // nothing (a loading button, bot protection) starts for a submission
+    // that will not happen.
     if (submitMode === 'fetch') {
-      plan = requestPlan(form, submitter);
-      if ('unsupported' in plan) {
-        console.error(`[form-coordinator] data-submit="fetch" cannot send ${plan.unsupported}. Nothing was sent.`, plan.on);
-        showNetworkError(form);
+      const mistake = checkForm(form, submitter);
+      if (mistake) {
+        refuseToSend(form, mistake);
         return;
       }
     }
@@ -1047,8 +993,8 @@ function enhanceForm(form) {
     form.dispatchEvent(beforeEvent);
     if (beforeEvent.defaultPrevented) return;
 
-    if (plan && !('unsupported' in plan)) {
-      fetchSubmit(form, submitter, plan);
+    if (submitMode === 'fetch') {
+      fetchSubmit(form, submitter);
     } else if (submitMode === 'event') {
       form.dispatchEvent(new CustomEvent('vb:submit', {
         bubbles: true,

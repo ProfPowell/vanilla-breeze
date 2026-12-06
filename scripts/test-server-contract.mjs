@@ -10,9 +10,10 @@
  *   /__form/answer?status=&type=&body=&h.NAME=VALUE
  *       Answers exactly that. Defaults: 200, text/plain, an empty body.
  *   /__form/contract/echo?case=ID
- *       Reads the form and remembers { method, encoding, data, headers }
- *       under ID: the method after `_method`, a file as { "file": name },
- *       header names in lower case. Then it answers as a server does after
+ *       Reads the form and remembers { method, sent, encoding, data,
+ *       headers } under ID: the method after `_method`, the method that
+ *       was on the wire, a file as { "file": name }, header names in lower
+ *       case. Then it answers as a server does after
  *       a write: 303 to /__form/landed for a navigation, 204 with Location
  *       for a script that accepts HTML, the record as JSON for any other
  *       client.
@@ -56,7 +57,7 @@ const json = (body) => new Response(body, { headers: { 'content-type': 'applicat
  */
 function remember(request, url, read) {
   const record = JSON.stringify(
-    { method: read.method, encoding: read.encoding, data: read.data, headers: Object.fromEntries(request.headers) },
+    { method: read.method, sent: request.method, encoding: read.encoding, data: read.data, headers: Object.fromEntries(request.headers) },
     (key, value) => (value instanceof File ? { file: value.name } : value),
   );
   const id = url.searchParams.get('case') ?? (typeof read.data.case === 'string' ? read.data.case : null);

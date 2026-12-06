@@ -1,0 +1,79 @@
+import { test, expect } from 'playwright/test';
+import { loadForm, loadFormNoScript, received, comparable } from '../support/form-page.js';
+
+/**
+ * Each case is sent twice: by the browser alone, and by fetch mode. The
+ * server must understand the same thing both times (ground rule 3 of the
+ * contract). `form(id)` returns the markup; `id` is unique to one test run.
+ */
+const echo = (id) => `/__form/contract/echo?case=${id}`;
+const CASES = [
+  { name: 'm-put', rules: 'F-M2 F-M5 F-Z1',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input type="hidden" name="_method" value="put"><input name="title" value="T"><button id="go">Save</button></form>`,
+    expect: { method: 'PUT', data: { title: 'T' } },
+    // Fetch mode sends the real method; the browser alone sends a POST that asks for it.
+    check: (got, mode) => expect(got.sent).toBe(mode === 'fetch' ? 'PUT' : 'POST') },
+  { name: 'm-delete-button', rules: 'F-M4 F-M6 F-Z1',
+    form: (id) => `<form id="f" action="/__form/error" method="post" data-submit="fetch"><input type="hidden" name="case" value="${id}"><input name="id" value="7"><button id="go" name="_method" value="delete" formaction="${echo(id)}">Delete</button></form>`,
+    expect: { method: 'DELETE', data: { id: '7' } },
+    check: (got, mode) => expect([got.sent, got.encoding]).toEqual(mode === 'fetch' ? ['DELETE', 'query'] : ['POST', 'urlencoded']) },
+  { name: 'm-get', rules: 'F-M1 F-M6',
+    form: (id) => `<form id="f" action="${echo(id)}" data-submit="fetch"><input type="hidden" name="case" value="${id}"><input name="q" value="hello"><button id="go">Search</button></form>`,
+    expect: { method: 'GET', data: { q: 'hello' } } },
+  { name: 'e-paths', rules: 'F-E1 F-N1',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input name="customer[email]" value="a@example.com"><input name="items[0][sku]" value="A-100"><input type="checkbox" name="tags[]" value="a" checked><input type="checkbox" name="tags[]" value="b" checked><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { customer: { email: 'a@example.com' }, items: [{ sku: 'A-100' }], tags: ['a', 'b'] } },
+    check: (got) => expect(got.encoding).toBe('urlencoded') },
+  { name: 'e-json', rules: 'F-E2 F-J2 F-J3',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" enctype="application/json" data-submit="fetch"><input name="items[0][qty]" type="number" value="2"><input name="gift" type="checkbox"><input name="note" value="hi"><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { items: [{ qty: 2 }], gift: false, note: 'hi' } },
+    check: (got, mode) => {
+      expect(got.encoding).toBe(mode === 'fetch' ? 'json' : 'urlencoded');
+      // The same structure either way; only JSON can say a number and a false.
+      expect(got.data).toEqual(mode === 'fetch' ? { items: [{ qty: 2 }], gift: false, note: 'hi' } : { items: [{ qty: '2' }], note: 'hi' });
+    } },
+  { name: 'e-multipart', rules: 'F-E1 F-Z1',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" enctype="multipart/form-data" data-submit="fetch"><input name="customer[email]" value="a@example.com"><input type="file" name="doc"><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { customer: { email: 'a@example.com' } } },
+    check: (got) => expect(got.encoding).toBe('multipart') },
+  { name: 'h-token', rules: 'F-H1',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input type="hidden" name="csrf_token" value="tok" data-header="X-CSRF-Token"><input name="t" value="T"><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { t: 'T' } }, ignore: ['csrf_token'],
+    check: (got, mode) => {
+      expect(got.headers['x-csrf-token'] ?? got.data.csrf_token).toBe('tok');
+      expect('csrf_token' in got.data).toBe(mode !== 'fetch');
+    } },
+  { name: 'a-accept', rules: 'F-A1 F-A2',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input name="t" value="T"><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { t: 'T' } },
+    check: (got, mode) => {
+      expect(got.headers['x-requested-with']).toBeUndefined();
+      if (mode === 'fetch') expect(got.headers.accept).toBe('text/html, application/problem+json;q=0.9, application/json;q=0.8');
+      else expect(got.headers['sec-fetch-mode']).toBe('navigate');
+    } },
+];
+
+/**
+ * A GET or DELETE puts the form's entries in place of the address's own
+ * query, so those forms carry the case id as a hidden field. It, and a field
+ * a case names in `ignore`, are left out of the comparison.
+ */
+const without = (data, keys) => Object.fromEntries(Object.entries(data).filter(([k]) => !keys.includes(k)));
+
+for (const c of CASES) {
+  for (const mode of ['script off', 'fetch']) {
+    test(`[${c.rules}] ${c.name}: ${mode}`, async ({ page, browser }, testInfo) => {
+      const id = `${c.name}-${mode === 'fetch' ? 'f' : 's'}-${testInfo.project.name}-${Date.now()}`;
+      const off = mode === 'fetch' ? null : await loadFormNoScript(browser, c.form(id));
+      const target = off ? off.page : page;
+      if (!off) await loadForm(page, c.form(id));
+      await target.click('#go');
+      await expect.poll(() => received(target, id)).not.toBeNull();
+      const got = await received(target, id);
+      expect(got.method).toBe(c.expect.method);
+      expect(comparable(without(got.data, ['case', ...(c.ignore ?? [])]))).toEqual(comparable(c.expect.data));
+      c.check?.(got, mode);
+      await off?.context.close();
+    });
+  }
+}

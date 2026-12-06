@@ -43,11 +43,11 @@ test.describe('V1: one request per submission', () => {
 
 test.describe('V2: an unsupported method or encoding is an error, not a silent change', () => {
   for (const [name, attrs, button, said] of [
-    ['method="put"', 'method="put"', '', /cannot send method="put"/],
-    ['formmethod="delete" on the button', 'method="post"', 'formmethod="delete"', /cannot send method="delete"/],
-    ['method="dialog"', 'method="dialog"', '', /cannot send method="dialog"/],
-    ['enctype="application/json"', 'method="post" enctype="application/json"', '', /cannot send enctype="application\/json"/],
-    ['formenctype="application/json" on the button', 'method="post"', 'formenctype="application/json"', /cannot send enctype="application\/json"/],
+    ['[F-M3] method="query"', 'method="query"', '', /cannot send this form: method="query"/],
+    ['[F-M3] formmethod="trace" on the button', 'method="post"', 'formmethod="trace"', /cannot send this form: method="trace"/],
+    ['[F-M3] method="dialog"', 'method="dialog"', '', /cannot send this form: method="dialog"/],
+    ['[F-E2] enctype="text/xml"', 'method="post" enctype="text/xml"', '', /cannot send this form: enctype="text\/xml"/],
+    ['[F-E2] formenctype="text/xml" on the button', 'method="post"', 'formenctype="text/xml"', /cannot send this form: enctype="text\/xml"/],
   ]) {
     test(`${name}: nothing is sent and the form says so`, async ({ page }) => {
       const sent = recordRequests(page);
@@ -569,7 +569,7 @@ test.describe('review fixes: smaller things', () => {
   });
 
   test('a loading button does not start for a method that cannot be sent', async ({ page }) => {
-    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/ok" method="put">
+    await loadForm(page, `<form data-validate data-submit="fetch" action="/__form/ok" method="query">
       <label for="t">Title</label><input id="t" name="title" value="Hello">
       <button type="submit" id="go" data-loading="Saving">Save</button></form>`);
     const realError = [];

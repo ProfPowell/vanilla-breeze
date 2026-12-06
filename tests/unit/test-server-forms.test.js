@@ -129,6 +129,10 @@ describe('test server contract routes', () => {
     await post('/__form/contract/echo', { body: 'case=u2&_method=delete&id=7', headers: { ...FORM, ...JSON_ONLY } });
     const record = await received('u2');
     assert.deepEqual([record.method, record.data], ['DELETE', { case: 'u2', id: '7' }]);
+    // What was on the wire is kept too, so a test can tell a real DELETE from a POST that asks for one.
+    assert.equal(record.sent, 'POST');
+    await fetch(`${base}/__form/contract/echo?case=u2b&id=7`, { method: 'DELETE', headers: JSON_ONLY });
+    assert.deepEqual([(await received('u2b')).method, (await received('u2b')).sent], ['DELETE', 'DELETE']);
   });
 
   it('echo reads a query, JSON and a file', async () => {

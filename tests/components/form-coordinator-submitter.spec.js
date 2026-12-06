@@ -139,8 +139,14 @@ test.describe('data-submit="fetch" encoding', () => {
     return { type: (await req.allHeaders())['content-type'], body: req.postData() };
   }
 
-  test('no enctype authored: multipart', async ({ page }) => {
-    const { type } = await captureBody(page, '');
+  test('[F-E1] no enctype authored: urlencoded, as the browser sends it', async ({ page }) => {
+    const { type, body } = await captureBody(page, '');
+    expect(type).toMatch(/^application\/x-www-form-urlencoded/);
+    expect(body).toBe('title=Hello&title=&note=a+b%26c');
+  });
+
+  test('[F-E1] form enctype multipart', async ({ page }) => {
+    const { type } = await captureBody(page, 'enctype="multipart/form-data"');
     expect(type).toMatch(/^multipart\/form-data; boundary=/);
   });
 

@@ -131,18 +131,21 @@
 
   <script type="module" src="/src/main.js"></script>
   <script type="module">
-    // Mock fetch for the contact form demo
+    // Demo only: this static site has no /api/contact, so the request is
+    // answered here. The form coordinator sends a Request, as fetch() takes.
     const originalFetch = window.fetch;
-    window.fetch = async (url, options) => {
-      if (new URL(String(url), location.href).pathname === '/api/contact') {
-        console.log('[Mock] POST /api/contact', Object.fromEntries(options.body));
+    window.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (new URL(request.url).pathname === '/api/contact') {
+        const fields = Object.fromEntries(new URLSearchParams(await request.clone().text()));
+        console.log(`[Mock] ${request.method} /api/contact`, fields);
         await new Promise(r => setTimeout(r, 1500)); // Simulate latency
         return new Response(JSON.stringify({ ok: true }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      return originalFetch(url, options);
+      return originalFetch(input, init);
     };
 
     // Event-only form handler
