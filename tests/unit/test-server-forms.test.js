@@ -68,6 +68,18 @@ describe('test server form routes', () => {
     const outcome = await post('/__form/hang', { signal: AbortSignal.timeout(300) }).then(() => 'answered', () => 'gave up');
     assert.equal(outcome, 'gave up');
   });
+  it('stall answers with its headers and a few bytes, then nothing', async () => {
+    const res = await post('/__form/stall');
+    assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'text/html; charset=utf-8']);
+    const reader = res.body.getReader();
+    assert.equal(new TextDecoder().decode((await reader.read()).value), '<!doctype html>');
+    const next = await Promise.race([
+      reader.read().then(() => 'more'),
+      new Promise((resolve) => { setTimeout(() => resolve('nothing'), 300); }),
+    ]);
+    assert.equal(next, 'nothing');
+    await reader.cancel();
+  });
   it('leaves other paths to the static server', async () => {
     assert.equal((await fetch(`${base}/docs/`)).status, 404);
   });

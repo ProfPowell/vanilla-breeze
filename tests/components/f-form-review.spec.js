@@ -362,7 +362,7 @@ test.describe('submission', () => {
     await expect(err).toBeVisible();
     await expect(err).toHaveAttribute('role', 'alert');
     await expect(err).toHaveText('Réseau indisponible');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
 
     fail = false;
     await page.click('button');

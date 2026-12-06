@@ -18,6 +18,7 @@
  *   /__form/invalid      422, JSON { errors: { name: message } }
  *   /__form/error        500
  *   /__form/hang         never answers
+ *   /__form/stall        200 and the first bytes of a page, then nothing
  *
  * /__form/answer and /__form/contract/* are in test-server-contract.mjs:
  * an answer made to order, and an endpoint that follows the form
@@ -133,6 +134,12 @@ export function handleFormRoute(req, res) {
       break;
     case '/__form/hang':
       // Never answered: the client gives up, or the test ends.
+      break;
+    case '/__form/stall':
+      // The answer begins and never ends: its headers, a few bytes of
+      // body, then nothing. A client waiting for the body waits for ever.
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.write('<!doctype html>');
       break;
     default:
       send(res, 404, 'text/plain', `No form route ${url.pathname}`);

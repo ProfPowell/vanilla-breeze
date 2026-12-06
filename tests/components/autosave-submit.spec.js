@@ -25,7 +25,7 @@ test.describe('the draft is kept when the submission did not work', () => {
     await loadForm(page, FORM(FETCH('/__form/error')), READY);
     await typeNote(page);
     await page.click('#go');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
     expect(await draft(page)).toContain('Something worth keeping');
     await page.reload();
     await expect(page.locator('#note')).toHaveValue('Something worth keeping');

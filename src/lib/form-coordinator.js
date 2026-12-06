@@ -45,7 +45,10 @@
  */
 
 import { COORDINATED } from './form-coordinated.js';
-import { checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod } from './form-request.js';
+import {
+  checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod,
+  classify, isHtmlType, isJsonType, readErrors,
+} from './form-request.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -59,8 +62,25 @@ const DEFAULTS = {
   'data-message-invalid-selection': 'Invalid selection',
   'data-message-match': 'Values do not match',
   'data-message-network': 'Something went wrong. Please try again.',
+  'data-message-timeout': 'No answer arrived. What you entered is still here. Try again.',
+  'data-message-too-large': 'This is too large to send. Remove or shrink an attachment, then try again.',
+  'data-message-denied': 'This was refused. Sign in again, then try once more.',
+  'data-message-busy': 'The server is busy. Wait a moment, then try again.',
+  'data-message-rejected': 'This was not accepted. Check what you entered and try again.',
+  'data-message-sending': 'Sending…',
   'data-message-success': 'Sent. Thank you.',
   'data-message-value-type': 'Enter a valid value.',
+};
+
+/**
+ * The attribute that holds the form-level text for each outcome that is not an acceptance.
+ * @type {Record<'failure' | 'denied' | 'busy' | 'invalid', keyof typeof DEFAULTS>}
+ */
+const OUTCOME_MESSAGE = {
+  failure: 'data-message-network',
+  denied: 'data-message-denied',
+  busy: 'data-message-busy',
+  invalid: 'data-message-rejected',
 };
 
 /** Forms whose next submit event must pass through untouched (native mode). */
@@ -578,17 +598,22 @@ function errorLine(message) {
 /**
  * Show the form-level error region.
  *
+ * Its text is the first of these that exists: the server's own messages;
+ * the outcome's `data-message-*` attribute on the form; what the author
+ * wrote in the region; the default for that attribute.
+ *
  * @param {HTMLFormElement} form
  * @param {object} [options]
  * @param {HTMLElement[]} [options.lines] - Messages from the server, one
- *   element per line. With none, the region shows what the author wrote in
- *   it, else the data-message-network text.
+ *   element per line.
+ * @param {keyof typeof DEFAULTS} [options.message] - The attribute that
+ *   holds the text for this outcome.
  * @param {boolean} [options.focus] - Move focus to the region, because it
  *   carries the messages. Focus and view then point at one place.
  * @param {boolean} [options.scroll] - When focus is not moved here, bring
  *   the region into view. Off when something beside it already has focus.
  */
-function showFormError(form, { lines = [], focus = false, scroll = true } = {}) {
+function showFormError(form, { lines = [], message = 'data-message-network', focus = false, scroll = true } = {}) {
   const el = getErrorElement(form);
   if (!AUTHORED_ERROR.has(el)) {
     const authored = !el.hasAttribute('data-vb-generated') && el.textContent.trim() !== '';
@@ -598,10 +623,12 @@ function showFormError(form, { lines = [], focus = false, scroll = true } = {}) 
 
   if (lines.length) {
     el.replaceChildren(...lines);
+  } else if (form.hasAttribute(message)) {
+    el.textContent = form.getAttribute(message);
   } else if (authored) {
     el.replaceChildren(...authored);
   } else {
-    el.textContent = text(form, null, 'data-message-network');
+    el.textContent = DEFAULTS[message];
     el.setAttribute('data-vb-generated', '');
   }
   el.hidden = false;
@@ -613,9 +640,26 @@ function showFormError(form, { lines = [], focus = false, scroll = true } = {}) 
   }
 }
 
-function showNetworkError(form) {
-  form.setAttribute('data-error', 'network');
-  showFormError(form);
+/**
+ * Show an outcome that is not an acceptance. `data-error` on the form
+ * names it (F-S2), and the form-level region says what happened: in the
+ * server's own words when it sent any (a problem's `detail`), else by the
+ * rule showFormError() follows.
+ *
+ * @param {HTMLFormElement} form
+ * @param {'invalid' | 'denied' | 'busy' | 'failure'} outcome
+ * @param {object} [facts]
+ * @param {number} [facts.status] - The response's status, 0 when none arrived
+ * @param {unknown} [facts.data] - The parsed JSON body, when there was one
+ * @param {boolean} [facts.timedOut] - The time limit passed
+ */
+function showOutcome(form, outcome, { status = 0, data = undefined, timedOut = false } = {}) {
+  form.setAttribute('data-error', outcome);
+  /** @type {keyof typeof DEFAULTS} */
+  let message = OUTCOME_MESSAGE[outcome];
+  if (outcome === 'failure' && timedOut) message = 'data-message-timeout';
+  else if (outcome === 'failure' && status === 413) message = 'data-message-too-large';
+  showFormError(form, { lines: readErrors(data).form.map(errorLine), message });
 }
 
 /** Clear data-error and hide the form-level error region. */
@@ -704,12 +748,7 @@ function formData(form, submitter) {
  */
 function refuseToSend(form, mistake) {
   console.error(`[form-coordinator] data-submit="fetch" cannot send this form: ${mistake.error}. Nothing was sent.`, mistake.on);
-  showNetworkError(form);
-}
-
-/** @param {Response} response */
-function isHtml(response) {
-  return /^\s*(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') ?? '');
+  showOutcome(form, 'failure');
 }
 
 /**
@@ -726,40 +765,169 @@ function isThisPage(url) {
 }
 
 /**
- * Send the form as the request its markup asks for
- * (src/lib/form-request.js: method, address, encoding, headers, Accept).
+ * Put a form in its sending state (F-S1): `data-submitting` and
+ * `aria-busy="true"` on the form, `aria-disabled` on the submit control.
+ * While it lasts, further submits are dropped.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} button - The control that submitted
+ * @returns {() => void} Ends the state, and gives back an `aria-busy` the author had set
+ */
+function hold(form, button) {
+  const busyBefore = form.getAttribute('aria-busy');
+  form.setAttribute('data-submitting', '');
+  form.setAttribute('aria-busy', 'true');
+  if (button) button.setAttribute('aria-disabled', 'true');
+
+  const release = () => {
+    if (PENDING.get(form) === release) PENDING.delete(form);
+    form.removeAttribute('data-submitting');
+    if (busyBefore === null) form.removeAttribute('aria-busy');
+    else form.setAttribute('aria-busy', busyBefore);
+    if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
+  };
+  PENDING.set(form, release);
+  return release;
+}
+
+/**
+ * Did this address answer from the page's own origin?
+ * @param {string} url - A response's final address ('' when it has none)
+ */
+function isOwnOrigin(url) {
+  try {
+    return new URL(url).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Take the user to the page the server named, as a native form would. The
+ * form is held until the page is left, so nothing can be sent twice on the
+ * way.
+ *
+ * A redirect back to this very page is how some servers answer an invalid
+ * post, with their own one-time messages. It is not taken as acceptance:
+ * the page loads again, but the form is not marked data-success, so a
+ * saved draft survives the reload.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} button
+ * @param {string} target - An absolute http(s) address
+ */
+function followRedirect(form, button, target) {
+  if (!isThisPage(target)) form.setAttribute('data-success', '');
+  const release = hold(form, button);
+  location.assign(target);
+  // If the browser never leaves (the user stays on a "leave this page?"
+  // prompt, or stops the load), give the form back.
+  setTimeout(() => {
+    if (PENDING.get(form) !== release) return;
+    release();
+    if (form.hasAttribute('data-success')) showSuccess(form);
+  }, NAVIGATION_GRACE_MS);
+}
+
+/**
+ * Where a `redirect` outcome leads: the address a followed redirect ended
+ * on, else the `Location` the answer names, read against the address that
+ * answered. Only http and https are places to go: a `Location` of any
+ * other scheme (javascript:, data:) is not followed.
+ *
+ * @param {Response} response
+ * @returns {string | null}
+ */
+function redirectTarget(response) {
+  if (response.redirected) return response.url;
+  try {
+    const target = new URL(response.headers.get('location') ?? '', response.url);
+    return target.protocol === 'http:' || target.protocol === 'https:' ? target.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Show what a submission came to (the rendering half of the contract's
+ * section 7). The form has been released by now.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} button
+ * @param {ReturnType<typeof classify>} outcome
+ * @param {object} facts
+ * @param {Response | null} facts.response - null when no answer arrived
+ * @param {unknown} facts.data - The parsed JSON body, when there was one
+ */
+function renderOutcome(form, button, outcome, { response, data }) {
+  const status = response?.status ?? 0;
+  if (outcome === 'redirect' && response) {
+    const target = redirectTarget(response);
+    if (target) {
+      followRedirect(form, button, target);
+      return;
+    }
+    outcome = 'success'; // a 2xx that names nowhere a page can go
+  }
+  switch (outcome) {
+    case 'content': // task 21 renders the page; until then it is an acceptance like any other
+    case 'success':
+      // 205 Reset Content: the server asks for the form to be emptied.
+      if (status === 205) HTMLFormElement.prototype.reset.call(form);
+      showSuccess(form);
+      return;
+    case 'invalid':
+      // Task 17 reads problem JSON. Until then: the map of name to message.
+      if (mapServerErrors(form, /** @type {any} */ (data)?.errors)) return;
+      showOutcome(form, 'invalid', { status, data });
+      return;
+    case 'denied':
+    case 'busy':
+    case 'failure':
+      showOutcome(form, outcome, { status, data });
+      return;
+    default:
+  }
+}
+
+/**
+ * Send the form as the request its markup asks for, and show what came of
+ * it (src/lib/form-request.js holds the rules of both halves). In order:
+ *
+ *  1. the sending state;
+ *  2. the plan, the Request, and vb:request;
+ *  3. fetch(): no answer is the outcome `failure`;
+ *  4. the whole body, as text, and as JSON when its type says so;
+ *  5. classify();
+ *  6. the form is released;
+ *  7. vb:response (task 19);
+ *  8. the outcome is rendered.
  *
  * @param {HTMLFormElement} form
  * @param {HTMLElement|null} submitter
  */
 async function fetchSubmit(form, submitter) {
   const button = submitter ?? defaultButton(form);
+  const release = hold(form, button);
 
-  form.setAttribute('data-submitting', '');
-  if (button) button.setAttribute('aria-disabled', 'true');
-
-  const finish = () => {
-    PENDING.delete(form);
-    form.removeAttribute('data-submitting');
-    if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
-  };
-  PENDING.set(form, finish);
-
+  /** @type {import('./form-request.js').RequestPlan} */
+  let plan;
   /** @type {Request} */
   let request;
   try {
     // The form data set is built here, after vb:beforesubmit, so a field a
     // listener added (bot protection does) is part of the request.
-    const plan = planRequest(form, submitter);
-    if ('error' in plan) {
-      finish();
-      refuseToSend(form, plan);
+    const planned = planRequest(form, submitter);
+    if ('error' in planned) {
+      release();
+      refuseToSend(form, planned);
       return;
     }
+    plan = planned;
     for (const warning of plan.warnings) console.warn(`[form-coordinator] ${warning}`, form);
     request = toRequest(plan);
   } catch (error) {
-    finish();
+    release();
     refuseToSend(form, { error: `its request could not be built (${error instanceof Error ? error.message : error})`, on: form });
     return;
   }
@@ -770,72 +938,58 @@ async function fetchSubmit(form, submitter) {
   const asking = new CustomEvent('vb:request', { bubbles: true, cancelable: true, detail });
   form.dispatchEvent(asking);
   if (asking.defaultPrevented) {
-    finish();
+    release();
     return;
   }
   if (!(detail.request instanceof Request)) {
-    finish();
+    release();
     refuseToSend(form, { error: 'a vb:request listener left something that is not a Request', on: form });
     return;
   }
 
-  /** @type {Response} */
-  let response;
+  /** @type {Response | null} */
+  let response = null;
+  let body = '';
   try {
     response = await fetch(detail.request);
+    // A body can be read once, so it is read here, to its end.
+    body = await response.text();
   } catch (error) {
-    finish();
+    response = null;
     // The browser reports a failed connection itself. This line is for the
     // rest: a vb:request listener that used up the request's body, for one
     // (a listener that needs the body reads request.clone()).
-    console.warn('[form-coordinator] The request could not be sent.', error);
-    showNetworkError(form);
-    return;
+    console.warn('[form-coordinator] The request could not be sent, or its answer could not be read.', error);
   }
 
-  try {
-    // The server answered with a redirect, fetch has already followed it,
-    // and it led to a page. Take the user to that page, as a native form
-    // would; showing the success message here would leave them on a page
-    // the server moved them away from. The form keeps its sending state
-    // until the page is left, so nothing can be sent twice on the way.
-    //
-    // Only a redirect that led somewhere that worked counts. A redirect to
-    // an error, or to an answer that is not a page, is handled below like
-    // any other response: the redirect itself says nothing about success.
-    if (response.redirected && response.ok && isHtml(response)) {
-      // A redirect back to this very page is how some servers answer an
-      // invalid post, with their own one-time messages. It is not taken as
-      // acceptance: the page loads again, but the form is not marked
-      // data-success, so a saved draft survives the reload.
-      if (!isThisPage(response.url)) form.setAttribute('data-success', '');
-      location.assign(response.url);
-      // If the browser never leaves (the user stays on a "leave this
-      // page?" prompt, or stops the load), give the form back.
-      setTimeout(() => {
-        if (PENDING.get(form) !== finish) return;
-        finish();
-        if (form.hasAttribute('data-success')) showSuccess(form);
-      }, NAVIGATION_GRACE_MS);
-      return;
-    }
-
-    finish();
-
-    if (!response.ok) {
-      const contentType = response.headers.get('content-type') ?? '';
-      if (contentType.includes('application/json')) {
-        const body = await response.json();
-        if (mapServerErrors(form, body?.errors)) return;
+  /** @type {ReturnType<typeof classify>} */
+  let outcome = 'failure';
+  /** @type {unknown} */
+  let data;
+  if (response) {
+    const type = response.headers.get('content-type');
+    if (isJsonType(type)) {
+      try {
+        data = JSON.parse(body);
+      } catch {
+        data = undefined; // said to be JSON, and is not
       }
-      throw new Error(`Server error: ${response.status}`);
     }
-
-    showSuccess(form);
-  } catch {
-    finish();
-    showNetworkError(form);
+    outcome = classify({
+      status: response.status,
+      redirected: response.redirected,
+      html: isHtmlType(type),
+      json: isJsonType(type),
+      location: response.headers.get('location'),
+      retryAfter: response.headers.get('retry-after'),
+      mode: plan.response,
+      sameOrigin: isOwnOrigin(response.url),
+      containsForm: false, // task 21
+    });
   }
+
+  release();
+  renderOutcome(form, button, outcome, { response, data });
 }
 
 /**
@@ -1001,7 +1155,7 @@ function mapServerErrors(form, errors) {
 
   if (!any) return false;
 
-  form.setAttribute('data-error', '');
+  form.setAttribute('data-error', 'invalid');
   const inSummary = summary && collectErrors(form).length > 0;
   if (inSummary) updateSummary(form, summary, { focus: true });
 

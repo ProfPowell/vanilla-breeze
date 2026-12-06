@@ -35,7 +35,7 @@ test.describe('V1: one request per submission', () => {
     const sent = recordRequests(page);
     await loadForm(page, form('/__form/error'));
     await page.click('#go');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
     await page.click('#go');
     await expect.poll(() => sent.length).toBe(2);
   });
@@ -59,7 +59,7 @@ test.describe('V2: an unsupported method or encoding is an error, not a silent c
       await page.click('#go');
       await expect(page.locator('[data-form-error]')).toBeVisible();
       await expect(page.locator('[data-form-error]')).toHaveText('Something went wrong. Please try again.');
-      await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+      await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
       await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
       await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled');
       await expect(page.locator('#t')).toHaveValue('Hello');
@@ -105,7 +105,7 @@ test.describe('V3: every server error is visible', () => {
     await expect(page.locator('form-field')).toContainText('That address is already registered.');
     await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('[name="plan"]').first()).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.locator('form')).toHaveAttribute('data-error', '');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'invalid');
     // Focus and view go to one place: the region that carries the messages.
     await expect(region).toBeFocused();
     const described = await page.locator('#code').evaluate((el) =>
@@ -139,7 +139,7 @@ test.describe('V3: every server error is visible', () => {
     await page.evaluate(() => { document.querySelector('form').action = '/__form/error'; });
     await page.click('#go');
     await expect(page.locator('[data-form-error]')).toHaveText('We could not send your message.');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
     expect(sent.map((r) => r.path)).toEqual(['/__form/invalid', '/__form/error']);
   });
 });
@@ -208,7 +208,7 @@ test.describe('V13: a success always says so', () => {
       f.setAttribute('action', '/__form/error');
     });
     await page.evaluate(() => document.querySelector('form').requestSubmit());
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
     await expect(page.locator('[data-form-success]')).toBeHidden();
   });
 
@@ -335,7 +335,7 @@ test.describe('V5: a redirect is acceptance only when it led somewhere that work
     await loadForm(page, form('/__form/redirect?to=error'));
     const url = page.url();
     await page.click('#go');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
     await expect(page.locator('form')).not.toHaveAttribute('data-success');
     await expect(page.locator('form')).not.toHaveAttribute('data-submitting');
     await expect(page.locator('#t')).toHaveValue('Hello');
@@ -349,7 +349,7 @@ test.describe('V5: a redirect is acceptance only when it led somewhere that work
       const url = page.url();
       await page.click('#go');
       await expect(page.locator('form-field')).toContainText('That address is already registered.');
-      await expect(page.locator('form')).toHaveAttribute('data-error', '');
+      await expect(page.locator('form')).toHaveAttribute('data-error', 'invalid');
       expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /__form/redirect', 'POST /__form/invalid']);
       expect(page.url()).toBe(url);
     });
@@ -493,7 +493,7 @@ test.describe('V3: a server message describes the previous attempt only', () => 
     // No label of any kind: the name attribute is the last resort, as for a native control.
     await expect(region).toContainText('token: Your session has expired.');
     await expect(region).toContainText('We could not save your details.');
-    await expect(page.locator('form')).toHaveAttribute('data-error', '');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'invalid');
   });
 
   test('a custom element in a form-field with a name attribute and no name property gets the message on its field', async ({ page }) => {
@@ -523,14 +523,14 @@ test.describe('V3: a server message describes the previous attempt only', () => 
     await expect(region).toContainText('7');
   });
 
-  test('errors that are not a map fall back to the generic message', async ({ page }) => {
+  test('[F-O5] errors that are not a map: the data was refused, and the form says so in its own words', async ({ page }) => {
     await page.route('**/api/errors', (route) => route.fulfill({
       status: 422, contentType: 'application/json', body: JSON.stringify({ errors: 'nope' }),
     }));
     await loadForm(page, form('/api/errors'));
     await page.click('#go');
-    await expect(page.locator('[data-form-error]')).toHaveText('Something went wrong. Please try again.');
-    await expect(page.locator('form')).toHaveAttribute('data-error', 'network');
+    await expect(page.locator('[data-form-error]')).toHaveText('This was not accepted. Check what you entered and try again.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'invalid');
   });
 });
 
