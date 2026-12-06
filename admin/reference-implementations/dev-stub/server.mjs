@@ -212,11 +212,32 @@ function isNavigation(req) {
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** A small complete page, for an endpoint that has none of its own. */
+/**
+ * The page a form was posted from, when it is one of this site's own: the
+ * address a page that reports errors links back to. Another site's address
+ * is never put on a page.
+ */
+function sameOriginReferer(req) {
+  try {
+    const referer = new URL(req.headers.referer ?? '');
+    return referer.origin === `http://${req.headers.host}` ? referer.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A small complete page, for an endpoint that has none of its own. With
+ * `back` it says how to return to the form; when `back` is an address, it
+ * links there too.
+ */
 function sendPage(res, status, { title, messages = [], list = [], back = false }, headers = {}) {
   const parts = [`<h1>${escapeHtml(title)}</h1>`, ...messages.map((text) => `<p>${escapeHtml(text)}</p>`)];
   if (list.length) parts.push(`<ul>\n${list.map((text) => `<li>${escapeHtml(text)}</li>`).join('\n')}\n</ul>`);
-  if (back) parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
+  if (back) {
+    parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
+    if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">Or open the form again, empty</a></p>`);
+  }
   const payload = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(title)}</title>\n</head>\n<body>\n<main>\n${parts.join('\n')}\n</main>\n</body>\n</html>\n`;
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(payload), ...headers });
   res.end(payload);
@@ -231,14 +252,14 @@ function sendSeeOther(req, res, location, headers = {}) {
 /** Invalid data, always 422: a page for a navigation, problem JSON for a script. */
 function sendInvalid(req, res, { detail, errors }, headers = {}) {
   if (isNavigation(req)) {
-    return sendPage(res, 422, { title: 'There is a problem', messages: [detail], list: errors.map((error) => error.detail), back: true }, headers);
+    return sendPage(res, 422, { title: 'There is a problem', messages: [detail], list: errors.map((error) => error.detail), back: sameOriginReferer(req) ?? true }, headers);
   }
   return sendProblem(res, 422, { detail, errors }, headers);
 }
 
 /** A refusal that is not about the fields: a page for a navigation, problem JSON otherwise. */
 function refuse(req, res, status, detail, headers = {}) {
-  if (isNavigation(req)) return sendPage(res, status, { title: 'There is a problem', messages: [detail], back: true }, headers);
+  if (isNavigation(req)) return sendPage(res, status, { title: 'There is a problem', messages: [detail], back: sameOriginReferer(req) ?? true }, headers);
   return sendProblem(res, status, { detail }, headers);
 }
 

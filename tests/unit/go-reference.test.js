@@ -303,6 +303,13 @@ function checksMailContract(entry, emails, base = {}) {
       const wrong = await raw(server.base, '/go/contact', { headers: NAVIGATION, body: 'name=&email=x' });
       assert.equal(wrong.status, 422);
       assert.match(wrong.text, /Enter your name\./);
+      // Posted from a page of this site, the answer links back to it; from anywhere else it names no page.
+      const from = (referer) => raw(server.base, '/go/contact', { headers: { ...NAVIGATION, referer }, body: 'name=&email=x' });
+      const own = await from(`${server.base}/contact/?a=1&b=<2>`);
+      assert.ok(own.text.includes(`<a href="${server.base}/contact/?a=1&amp;b=%3C2%3E">Or open the form again, empty</a>`), own.text);
+      for (const referer of ['https://evil.test/contact/', 'not a url']) {
+        assert.ok(!(await from(referer)).text.includes('<a '), referer);
+      }
       // A script that posts the same form reads problem JSON.
       const script = await raw(server.base, '/go/contact', { headers: { ...NAVIGATION, 'sec-fetch-mode': 'cors', accept: 'text/html, application/problem+json;q=0.9' }, body: 'name=&email=x' });
       assert.equal(script.status, 422);
