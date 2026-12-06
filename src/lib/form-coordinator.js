@@ -455,6 +455,16 @@ function findSummary(form) {
   return null;
 }
 
+/**
+ * Does this authored summary say something: is it not hidden, with errors
+ * in its list? That is how a server renders one, and how the stylesheet
+ * knows to show it before any script has run.
+ * @param {Element} el - A [data-form-summary]
+ */
+function isFilledSummary(el) {
+  return !el.hasAttribute('hidden') && el.querySelector('[data-summary-list] > li') !== null;
+}
+
 function buildLinks(errors) {
   return errors.map(e => {
     const li = document.createElement('li');
@@ -920,6 +930,126 @@ function redirectTarget(response) {
 }
 
 /**
+ * What of an HTML answer takes the form's place (F-R1, F-R2): the element
+ * with the form's id; failing that what is in the page's <main>; failing
+ * that what is in its <body>. For a fragment that is all of it.
+ *
+ * The HTML is the application's own, so nothing is sanitised, but it is
+ * not a page that loads: its scripts are taken out (F-R4), and what it
+ * keeps in <noscript> for a browser without script goes back to being
+ * text, as it is in any page where script runs. (A parser with scripting
+ * off, which is how an answer is parsed, reads that markup as elements: a
+ * hidden field in it would have become a field of the form.)
+ *
+ * @param {Document} doc - The answer, parsed
+ * @param {string | null} id - The form's own id attribute
+ * @returns {{ nodes: Node[], containsForm: boolean, empty: boolean }} The
+ *   nodes, still in `doc`. `empty`: there is nothing in them to show.
+ */
+function contentOf(doc, id) {
+  const same = id ? doc.getElementById(id) : null;
+  const root = same ?? doc.querySelector('main') ?? doc.body;
+  if (!root) return { nodes: [], containsForm: false, empty: true };
+  for (const script of root.querySelectorAll('script')) script.remove();
+  for (const el of root.querySelectorAll('noscript')) el.textContent = el.innerHTML;
+  const nodes = same ? [same] : [...root.childNodes];
+  const says = (/** @type {Node} */ node) => node.nodeType === Node.ELEMENT_NODE
+    || (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '');
+  return { nodes, containsForm: same !== null, empty: !nodes.some(says) };
+}
+
+/**
+ * Does this page hold the form again: a form with the same action, as the
+ * author wrote it? Another form in the page (a search box in its header)
+ * is not this one.
+ * @param {Document} doc
+ * @param {HTMLFormElement} form
+ */
+function holdsFormAgain(doc, form) {
+  const action = form.getAttribute('action');
+  return [...doc.querySelectorAll('form')].some(other => other.getAttribute('action') === action);
+}
+
+let noIdSaid = false;
+/**
+ * Say, once for a page, what a form with no id misses: the server sent it
+ * back rendered again, and it could not be found in the answer.
+ * A redirect that fetch followed is left out: the page then loads again,
+ * which needs no id.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Response} response
+ */
+function hintNoId(form, response) {
+  if (noIdSaid || (response.redirected && response.ok)) return;
+  noIdSaid = true;
+  const done = response.ok
+    ? 'what is in the page\'s <main> was put in the form\'s place'
+    : 'the page was not shown';
+  console.warn(`[form-coordinator] The server answered ${response.status} with a page that holds this form again, and the form has no id to be found by in it, so ${done}. Give the form an id, and keep it in the page the server renders, to have the form itself re-rendered in place.`, form);
+}
+
+/** Is this element laid out: could a person see it, and focus reach it? */
+const isRendered = (/** @type {Element} */ el) => el.getClientRects().length > 0;
+
+/**
+ * Put an HTML answer in the form's place (F-R1 to F-R6). The observers
+ * that enhance a form added to the page enhance the one that arrives.
+ *
+ * @param {HTMLFormElement} form - The form that goes
+ * @param {Node[]} nodes - What takes its place, from contentOf()
+ * @param {object} how
+ * @param {boolean} how.accepted - The server took the data (a 2xx that no
+ *   redirect led to): the form that goes is marked data-success first, for
+ *   what watches it. Draft autosave clears on that.
+ * @param {boolean} how.refused - The server refused the data (not a 2xx):
+ *   the files the user had chosen go with them to the form that arrives.
+ */
+function replaceForm(form, nodes, { accepted, refused }) {
+  if (!form.isConnected) return;
+  if (accepted) form.setAttribute('data-success', '');
+
+  const incoming = nodes.map(node => document.importNode(node, true));
+  const elements = /** @type {HTMLElement[]} */ (incoming.filter(node => node.nodeType === Node.ELEMENT_NODE));
+  /** Every element that arrives and matches, in document order. */
+  const all = (/** @type {string} */ selector) => elements.flatMap(el => /** @type {HTMLElement[]} */ (
+    [...(el.matches(selector) ? [el] : []), ...el.querySelectorAll(selector)]));
+
+  // F-R6. A full reload would lose the files; here the same FileList is
+  // given to the input of the same name. Only after a refusal: files the
+  // server has taken are not offered to it a second time.
+  if (refused) {
+    const named = (/** @type {Element[]} */ list, /** @type {string | null} */ name) => list.filter(el => el.getAttribute('name') === name);
+    const chosen = /** @type {HTMLInputElement[]} */ (listedElements(form)).filter(el => el.type === 'file' && el.files?.length);
+    const fresh = all('input[type="file"]');
+    for (const input of chosen) {
+      const name = input.getAttribute('name');
+      const target = /** @type {HTMLInputElement | undefined} */ (named(fresh, name)[named(chosen, name).indexOf(input)]);
+      if (target) target.files = input.files;
+    }
+  }
+
+  form.replaceWith(...incoming);
+
+  // F-R5: the visible error summary; failing that the first control marked
+  // invalid; failing that an element with autofocus; failing that the first
+  // heading or status region. Failing all of those, the first element that
+  // arrived: the form that had focus is gone, and focus is not left on
+  // nothing. The move is also what announces the change.
+  const target = all('[data-form-summary]').filter(isFilledSummary).find(isRendered)
+    ?? all('[aria-invalid="true"]').find(isRendered)
+    ?? all('[autofocus]').find(isRendered)
+    ?? all('h1, h2, h3, h4, h5, h6, [role="heading"], [role="status"], [role="alert"]').find(isRendered)
+    ?? elements.find(isRendered);
+  if (!target) return;
+  target.focus();
+  if (!target.contains(document.activeElement)) {
+    target.setAttribute('tabindex', '-1');
+    target.focus();
+  }
+}
+
+/**
  * Show what a submission came to (the rendering half of the contract's
  * section 7). The form has been released by now.
  *
@@ -930,8 +1060,9 @@ function redirectTarget(response) {
  * @param {Response | null} facts.response - null when no answer arrived
  * @param {unknown} facts.data - The parsed JSON body, when there was one
  * @param {boolean} [facts.timedOut] - No answer arrived because the time limit passed
+ * @param {Node[]} [facts.nodes] - For `content`: what takes the form's place
  */
-function renderOutcome(form, button, outcome, { response, data, timedOut = false }) {
+function renderOutcome(form, button, outcome, { response, data, timedOut = false, nodes = [] }) {
   const status = response?.status ?? 0;
   if (outcome === 'redirect' && response) {
     const target = redirectTarget(response);
@@ -941,8 +1072,13 @@ function renderOutcome(form, button, outcome, { response, data, timedOut = false
     }
     outcome = 'success'; // a 2xx that names nowhere a page can go
   }
+  const ok = status >= 200 && status <= 299;
   switch (outcome) {
-    case 'content': // task 21 renders the page; until then it is an acceptance like any other
+    case 'content':
+      // A page a redirect led to may be the server's answer to a post it
+      // refused, so only a 2xx that came directly counts as taken.
+      replaceForm(form, nodes, { accepted: ok && !response?.redirected, refused: !ok });
+      return;
     case 'success':
       // 205 Reset Content: the server asks for the form to be emptied.
       if (status === 205) HTMLFormElement.prototype.reset.call(form);
@@ -1073,8 +1209,12 @@ async function fetchSubmit(form, submitter) {
   let outcome = 'failure';
   /** @type {unknown} */
   let data;
+  /** What of an HTML answer would take the form's place. */
+  let content = { nodes: /** @type {Node[]} */ ([]), containsForm: false, empty: true };
   if (response) {
     const type = response.headers.get('content-type');
+    const html = isHtmlType(type);
+    const sameOrigin = isOwnOrigin(response.url);
     if (isJsonType(type)) {
       try {
         data = JSON.parse(body);
@@ -1082,16 +1222,31 @@ async function fetchSubmit(form, submitter) {
         data = undefined; // said to be JSON, and is not
       }
     }
+    // An answer is parsed only where it may be rendered: the form asked
+    // for HTML, and the HTML is the application's own (F-O3, F-O10). The
+    // form's id is read as an attribute: a control named "id" would stand
+    // in for the property.
+    const id = form.getAttribute('id');
+    /** @type {Document | null} */
+    let doc = null;
+    if (html && sameOrigin && plan.response === 'html') {
+      doc = new DOMParser().parseFromString(body, 'text/html');
+      // Before contentOf() takes anything out of the page.
+      const again = !id && holdsFormAgain(doc, form);
+      content = contentOf(doc, id);
+      if (again) hintNoId(form, response);
+    }
     outcome = classify({
       status: response.status,
       redirected: response.redirected,
-      html: isHtmlType(type),
+      html,
       json: isJsonType(type),
       location: response.headers.get('location'),
       retryAfter: response.headers.get('retry-after'),
       mode: plan.response,
-      sameOrigin: isOwnOrigin(response.url),
-      containsForm: false, // task 21
+      sameOrigin,
+      containsForm: content.containsForm,
+      empty: content.empty,
     });
   }
 
@@ -1111,7 +1266,7 @@ async function fetchSubmit(form, submitter) {
   form.dispatchEvent(settled);
   if (settled.defaultPrevented) return;
 
-  renderOutcome(form, button, outcome, { response, data, timedOut });
+  renderOutcome(form, button, outcome, { response, data, timedOut, nodes: content.nodes });
 }
 
 /**
@@ -1328,6 +1483,10 @@ function enhanceForm(form) {
   const summary = findSummary(form);
   /** @type {any} */ (form)._vbSummary = summary;
   if (summary) bindSummaryLinks(summary);
+  // A summary the server rendered (not hidden, and listing errors) is shown
+  // as it stands. It is the server's account of the last attempt, so it is
+  // left alone until the next submit rewrites or clears it.
+  if (summary?.type === 'authored' && isFilledSummary(summary.el)) summary.el.setAttribute('data-state-visible', '');
 
   for (const field of getMatchFields(form)) {
     field.addEventListener('input', () => checkMatch(field, form));

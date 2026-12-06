@@ -1074,9 +1074,12 @@ export function isJsonType(contentType) {
  * @param {'html' | 'json' | 'none'} facts.mode - The form's data-response
  * @param {boolean} facts.sameOrigin - Did the final response come from the page's own origin?
  * @param {boolean} facts.containsForm - Does the HTML hold an element with the form's id?
+ * @param {boolean} [facts.empty] - Is there nothing in the HTML to put in the
+ *   form's place? A server that answers a post with "200 OK" and no body
+ *   often labels it text/html: that is an acceptance, not a page.
  * @returns {'redirect' | 'content' | 'success' | 'invalid' | 'denied' | 'busy' | 'failure'}
  */
-export function classify({ status, redirected, html, json, location, retryAfter, mode, sameOrigin, containsForm }) {
+export function classify({ status, redirected, html, json, location, retryAfter, mode, sameOrigin, containsForm, empty = false }) {
   const ok = status >= 200 && status <= 299;
   // HTML is rendered only when the form asked for it and it is the
   // application's own (F-O3, F-O10).
@@ -1085,7 +1088,7 @@ export function classify({ status, redirected, html, json, location, retryAfter,
   if (redirected && renders && containsForm) return 'content'; // the form again, with its errors (F-O9)
   if (redirected && ok && html) return 'redirect';
   if (!redirected && mode === 'html' && ok && location) return 'redirect';
-  if (renders && (containsForm || ok)) return 'content';
+  if (renders && (containsForm || (ok && !empty))) return 'content';
   if (ok) return 'success';
   if (json && INVALID_STATUSES.has(status)) return 'invalid';
   if (status === 401 || status === 403) return 'denied';

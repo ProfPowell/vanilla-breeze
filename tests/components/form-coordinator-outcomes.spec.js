@@ -381,7 +381,10 @@ test.describe('V5: a redirect is acceptance only when it led somewhere that work
 
   test('a redirect back to the form\'s own page is not taken as acceptance: the draft survives', async ({ page }) => {
     await serveSource(page);
-    await page.goto('/__form/back?key=back-1');
+    // A form with no id: it cannot be found in the page the redirect leads
+    // to, so the page loads again. (With an id it is re-rendered in place:
+    // tests/components/form-rerender.spec.js.)
+    await page.goto('/__form/back?key=back-1&id=');
     await page.waitForSelector('form[data-vb-enhanced][data-autosave-init]', { state: 'attached', timeout: 5000 });
     await page.fill('#note', 'Half a page of work');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('vb:autosave:back-1'))).toContain('Half a page of work');
@@ -563,8 +566,13 @@ test.describe('review fixes: smaller things', () => {
       document.head.prepend(base);
     });
     await page.click('#go');
-    await expect(page.locator('form')).toHaveAttribute('data-success', '');
-    expect(posts).toEqual([new URL(page.url()).pathname]);
+    await expect.poll(() => posts).toEqual([new URL(page.url()).pathname]);
+    // The page answered the post with itself, and a 2xx page is content
+    // (F-O3): what is in its <main> takes the form's place. That is the
+    // form again, as the page first had it.
+    await expect(page.locator('form[data-vb-enhanced]')).toHaveCount(1);
+    await expect(page.locator('form')).not.toHaveAttribute('data-success', /.*/);
+    await expect(page.locator('#t')).toHaveValue('Hello');
   });
 
   test('a loading button does not start for a method that cannot be sent', async ({ page }) => {

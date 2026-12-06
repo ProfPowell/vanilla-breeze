@@ -50,6 +50,12 @@ describe('test server form routes', () => {
     const html = await res.text();
     assert.match(html, /data-autosave="draft-1"/);
     assert.match(html, /action="\/__form\/redirect\?to=%2F__form%2Fback%3Fkey%3Ddraft-1"/);
+    assert.match(html, /<form id="f" /);
+  });
+  it('the page\'s form has no id when the address says id=, and the redirect leads back to that same address', async () => {
+    const html = await (await fetch(`${base}/__form/back?key=draft-2&id=`)).text();
+    assert.doesNotMatch(html, /<form[^>]*\sid=/);
+    assert.match(html, /action="\/__form\/redirect\?to=%2F__form%2Fback%3Fkey%3Ddraft-2%26id%3D"/);
   });
   it('answers 422 with a field error map', async () => {
     const res = await post('/__form/invalid');

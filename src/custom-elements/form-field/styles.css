@@ -517,7 +517,13 @@ fieldset[data-invalid] > output {
   display: none;
 }
 
-[data-form-summary][data-state-visible] {
+/* Shown: by the form coordinator (data-state-visible), or as a server
+   rendered it: not hidden and listing errors, in a form no script has
+   taken over (script off, or not yet). Once the coordinator has the form
+   it marks such a summary data-state-visible itself, so the two selectors
+   never disagree and the summary can still collapse when it is cleared. */
+[data-form-summary][data-state-visible],
+form:not([data-vb-enhanced]) [data-form-summary]:not([hidden]):has([data-summary-list] > li) {
   max-block-size: 50vh;
   opacity: 1;
   padding: var(--size-m);

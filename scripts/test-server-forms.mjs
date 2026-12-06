@@ -14,7 +14,8 @@
  *                        the kind of redirect
  *   /__form/landed       200, a small page with <h1 id="landed">
  *   /__form/back?key=K   200, a page whose form (autosave key K) posts to
- *                        a redirect that leads back to this same page
+ *                        a redirect that leads back to this same page;
+ *                        with &id= the form has no id
  *   /__form/invalid      422, JSON { errors: { name: message } }
  *   /__form/error        500
  *   /__form/hang         never answers
@@ -58,14 +59,16 @@ function redirectTarget(to) {
  * itself: what a server does when it answers a post by redirecting back.
  * @param {string} key - The form's autosave key
  * @param {string} self - This page's own path and query
+ * @param {boolean} [withId] - Give the form an id (a form with one is
+ *   re-rendered in place; one without makes the page load again)
  */
-function backPage(key, self) {
+function backPage(key, self, withId = true) {
   const safeKey = key.replace(/[^\w-]/g, '');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Back</title>
 <link rel="stylesheet" href="/src/main.css">
 <script type="module" src="/src/main.js"></script>
 </head><body><main>
-<form id="f" data-validate data-submit="fetch" data-autosave="${safeKey}" action="/__form/redirect?to=${encodeURIComponent(self)}" method="post">
+<form ${withId ? 'id="f" ' : ''}data-validate data-submit="fetch" data-autosave="${safeKey}" action="/__form/redirect?to=${encodeURIComponent(self)}" method="post">
   <label for="note">Note</label><textarea id="note" name="note"></textarea>
   <button type="submit" id="go">Send</button>
 </form>
@@ -120,7 +123,10 @@ export function handleFormRoute(req, res) {
     }
     case '/__form/back': {
       const key = url.searchParams.get('key') ?? 'back';
-      send(res, 200, 'text/html; charset=utf-8', backPage(key, `/__form/back?key=${key.replace(/[^\w-]/g, '')}`));
+      // ?id= (an empty id) leaves the form without one.
+      const withId = url.searchParams.get('id') !== '';
+      const self = `/__form/back?key=${key.replace(/[^\w-]/g, '')}${withId ? '' : '&id='}`;
+      send(res, 200, 'text/html; charset=utf-8', backPage(key, self, withId));
       break;
     }
     case '/__form/landed':

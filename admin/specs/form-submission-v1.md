@@ -213,7 +213,7 @@ Both bubble from the form. `vb:beforesubmit` (`{ form, submitter }`, cancelable)
 | --- | --- |
 | F-O1 | No response (the network failed, or the time limit passed) is `failure`. |
 | F-O2 | A followed redirect that ends on a 2xx HTML page is `redirect`; so is a 2xx with `Location` when `data-response` is `html`. The page navigates there. |
-| F-O3 | With `data-response="html"`, HTML from the page's own origin that contains the form, at any status, or any other 2xx HTML, is `content`: it replaces the form. |
+| F-O3 | With `data-response="html"`, HTML from the page's own origin that contains the form, at any status, or any other 2xx HTML, is `content`: it replaces the form. A 2xx page with nothing in it to show (an empty body, labelled as HTML) is not content: it is `success`. |
 | F-O4 | Any other 2xx is `success`. A 205 also resets the form. |
 | F-O5 | 400, 409, 412, 422 or 428 with JSON is `invalid`. |
 | F-O6 | 401 and 403 are `denied`. |
@@ -309,9 +309,9 @@ The client cannot tell whether a server acted on a request it stopped waiting fo
 | F-R1 | When the response has an element with the form's `id`, that element replaces the form. |
 | F-R2 | Otherwise, for a 2xx, the content of the response's `<main>`, or of its `<body>` when it has no `<main>`, replaces the form. |
 | F-R3 | A response that is not a 2xx and does not contain the form is not rendered. |
-| F-R4 | The HTML is inserted as it is, without the sanitiser, and its scripts do not run. |
-| F-R5 | Focus then goes to the visible error summary; failing that the first control with `aria-invalid="true"`; failing that an element with `autofocus`; failing that the first heading or status region. |
-| F-R6 | A file input that had files keeps them in the new form. |
+| F-R4 | The HTML is inserted as it is, without the sanitiser, and its scripts do not run. What it holds in `<noscript>` stays text, as in any page where script runs. |
+| F-R5 | Focus then goes to the visible error summary; failing that the first control with `aria-invalid="true"`; failing that an element with `autofocus`; failing that the first heading or status region; failing that the first element that arrived. |
+| F-R6 | After a refusal (a status that is not a 2xx) a file input that had files keeps them in the new form. After a 2xx the new form starts without them: files the server has taken are not offered to it again. |
 | F-K1 | A `<form-field data-invalid>` with text in its error output, as a server renders it, shows that text as the server's message for the value sent. It goes when the user edits the field or submits again. |
 
 Rule F-R1 works when the server returns the whole page, so a server written for no script needs no change: it re-renders the page with its errors and the form finds itself in it. Nothing renders a whole document in place.
@@ -391,4 +391,10 @@ The design document left some points to the builder, and the work narrowed other
 - A `busy` delay is at most 60 seconds (F-O7).
 - A problem's `title` is shown only when the problem has a `type` of its own (section 8).
 - A fragment and a full page are told apart by one rule: the content of `<main>`, else of `<body>` (F-R2).
+- A 2xx answer labelled as HTML with nothing in it is `success`, not `content` (F-O3). A server that answers a post with "200 OK" and no body often labels it `text/html`, and the form would otherwise be replaced by nothing.
+- Files go to the re-rendered form only after a refusal (F-R6). The design carried them over in every case, which would offer an accepted upload to the server again.
+- A re-render ends with focus on the first element that arrived when nothing in F-R5's list is there, and `<noscript>` content stays text (F-R4, F-R5). The design did not say.
+- A time limit never applies to a request with a file, whatever `data-timeout` says (F-L1), and a submit that closes a dialog is not held back by a `busy` delay (F-O7).
+- A message the server rendered into a `<form-field>` is not made the control's custom validity (F-K1), and every message about the last attempt is taken back at the click that starts the next one where the browser validates the form (F-X4): a message about the last attempt never stops the next.
+- A summary the server rendered is left as it is until the next submit. The form's own summary is kept current as fields change; the server's is the server's account of the last attempt.
 - A server answers a `fetch()` with 204 and `Location`, not 200 (F-Z3).
