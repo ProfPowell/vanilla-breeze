@@ -557,7 +557,12 @@ form-field:has(:user-invalid) {
         <tr>
           <td><code>setError(message)</code></td>
           <td>-</td>
-          <td>Show a programmatic error (e.g. from server validation). Also sets it as the native control's custom validity so the form won't submit. Cleared on the user's next edit; a custom error set by other code (e.g. <code>data-match</code>) is never cleared by the field.</td>
+          <td>Show a programmatic error (e.g. from server validation). Also sets it as the native control's custom validity so the form won't submit. Cleared on the user's next edit, and by the form coordinator at the form's next submit, because the message describes the last attempt; a custom error set by other code (e.g. <code>data-match</code>) is never cleared by the field.</td>
+        </tr>
+        <tr>
+          <td><code>error</code></td>
+          <td><code>string</code></td>
+          <td>The message the field holds about the last attempt, from <code>setError()</code> or from markup a server rendered. Empty when it holds none.</td>
         </tr>
         <tr>
           <td><code>clearError()</code></td>
@@ -582,6 +587,17 @@ form-field:has(:user-invalid) {
       </tbody>
     </table>
     <p>Timing: the field validates when focus leaves it (moving between its own parts &mdash; password toggle, OTP boxes, a combobox popup &mdash; doesn't count), then re-validates on every edit once an error has been shown. It also validates when the browser fires <code>invalid</code> (native submit, <code>checkValidity()</code>). Its state survives being moved in the DOM.</p>
+
+    <h3 id="server-rendered-error">An error the server rendered</h3>
+    <p>A server that refuses a value sends the page back with the error in it. Write that error with the markup the field produces itself: <code>data-invalid</code> on the <code>&lt;form-field&gt;</code>, <code>aria-invalid="true"</code> and <code>aria-describedby</code> on the control, and the message as the text of the error output.</p>
+    <code-block language="html" show-lines label="A field as the server sends it back" data-escape><form-field data-invalid>
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" value="ada@example.com"
+         aria-invalid="true" aria-describedby="email-error" required>
+  <output id="email-error" class="error" for="email">That address is already registered.</output>
+</form-field></code-block>
+    <p>A field that arrives like this holds the text as the server&rsquo;s message for the value that was sent. It stays while the user moves through the form, goes when they edit the field or submit again, and is never used as the field&rsquo;s message for a different error. It is not made the control&rsquo;s custom validity, so it cannot stop the next submit. Without <code>data-invalid</code>, text in the error output is the field&rsquo;s own standing message, as before.</p>
+    <p><strong>Without JavaScript</strong> the markup is all there is, and it reads the same: the message is in the page, and the control points at it.</p>
 
     <code-block language="html" show-lines label="Custom error messages" data-escape><form data-validate>
   <form-field>

@@ -1,5 +1,5 @@
 import { test, expect } from 'playwright/test';
-import { loadForm, loadFormNoScript, received, comparable } from '../support/form-page.js';
+import { loadForm, loadFormNoScript, serveSource, received, comparable } from '../support/form-page.js';
 
 /**
  * Each case is sent twice: by the browser alone, and by fetch mode. The
@@ -83,4 +83,56 @@ for (const c of CASES) {
       await off?.context.close();
     });
   }
+}
+
+// ── The same end ─────────────────────────────────────────────────────
+// What the user is left looking at is the same in both modes too: the page
+// the server names, the server's messages, or the form again.
+
+const OUTCOME_FORM = (action) => `<form id="f" action="${action}" method="post" data-validate data-submit="fetch">
+  <form-field><label for="name">Name</label><input id="name" name="name"><output class="error" for="name"></output></form-field>
+  <input name="customer[email]" aria-label="Email" value="not-an-address"><button id="go">Send</button></form>`;
+
+for (const mode of ['script off', 'fetch']) {
+  const open = async (browser, page, body) => {
+    if (mode === 'fetch') {
+      await loadForm(page, body);
+      return { target: page, close: async () => {} };
+    }
+    const off = await loadFormNoScript(browser, body);
+    return { target: off.page, close: () => off.context.close() };
+  };
+
+  test(`[F-Z3 F-O2] a valid post ends on the page the server names: ${mode}`, async ({ page, browser }, testInfo) => {
+    const { target, close } = await open(browser, page, OUTCOME_FORM(`/__form/contract/echo?case=o-valid-${mode[0]}-${testInfo.project.name}-${Date.now()}`));
+    await target.click('#go');
+    await target.waitForURL('**/__form/landed');
+    await close();
+  });
+
+  test(`[F-Z4 F-O5 F-X1] an invalid post shows the server's messages: ${mode}`, async ({ page, browser }, testInfo) => {
+    const { target, close } = await open(browser, page, OUTCOME_FORM(`/__form/contract/invalid?case=o-invalid-${mode[0]}-${testInfo.project.name}-${Date.now()}`));
+    await target.click('#go');
+    await expect(target.getByText('Enter your name.')).toBeVisible();
+    await expect(target.getByText('Enter an email address like name@example.com.')).toBeVisible();
+    await close();
+  });
+
+  test(`[F-Z4 F-O3 F-R1] a server that re-renders the form: the same form, with its message and the typed value: ${mode}`, async ({ page, browser }) => {
+    const context = mode === 'fetch' ? null : await browser.newContext({ javaScriptEnabled: false });
+    const target = context ? await context.newPage() : page;
+    await serveSource(target);
+    await target.goto('/__form/contract/form');
+    await target.fill('#profile [name="customer[email]"]', 'ada@example.com');
+    await target.click('#go');
+    await expect(target.locator('#profile output.error').first()).toHaveText('Enter your name.');
+    await expect(target.locator('#profile [name="customer[email]"]')).toHaveValue('ada@example.com');
+    // The summary the server rendered can be seen, in either mode. (The
+    // border says that the stylesheet is in play: without it, an opacity
+    // of 1 would say nothing.)
+    await expect(target.locator('#profile [data-form-summary]')).toHaveCSS('border-top-width', '2px');
+    await expect(target.locator('#profile [data-form-summary]')).toHaveCSS('opacity', '1');
+    expect(await target.locator('#profile [data-form-summary]').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(40);
+    await context?.close();
+  });
 }

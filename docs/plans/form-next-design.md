@@ -1,5 +1,7 @@
 # Form Next: exploration and design
 
+The contract in force is `admin/specs/form-submission-v1.md`. Where the two differ, that document is right.
+
 Written and reviewed on 2 December 2026. The ten decisions in section 10 are made, and Thomas's notes are kept there under each one. Source idea: [form-extension-idea.md](./form-extension-idea.md).
 
 Reviewed for this document: Vanilla Breeze `work/next` at `45754174a` (0.7.4), html-star 0.5.0 (`~/src/html-star` at `5477aa3`), and the state of the web platform in December 2026.

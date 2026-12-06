@@ -190,28 +190,25 @@ app.patch('/api/users/:id',
 
 ### Error Response Format
 
-Validation failures return:
+Validation failures return RFC 9457 problem JSON (`Content-Type: application/problem+json`), the format of the form submission contract (`admin/specs/form-submission-v1.md`, section 8). A Vanilla Breeze form in fetch mode reads it and puts each message at its field:
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Request validation failed",
-    "details": [
-      {
-        "path": "/email",
-        "message": "Invalid email format",
-        "keyword": "format"
-      },
-      {
-        "path": "/password",
-        "message": "Must be at least 8 characters",
-        "keyword": "minLength"
-      }
-    ]
-  }
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "The account was not created.",
+  "errors": [
+    { "detail": "Enter an email address like name@example.com.", "pointer": "#/email" },
+    { "detail": "Use at least 8 characters.", "pointer": "#/password" }
+  ]
 }
 ```
+
+- `pointer` is a JSON Pointer to the value, with `#` in front: `#/email`, `#/customer/email`, `#/items/0/qty`. AJV's `instancePath` is that pointer without the `#`.
+- `detail` is a sentence a person can act on. It is shown as text, beside the field.
+- The top-level `detail` is for the request as a whole. Leave `title` as the status phrase unless the problem has a `type` of its own.
+- Answer a browser's own form post (a navigation: `Sec-Fetch-Mode: navigate`, or `Accept` that asks for HTML and not JSON) with the page rendered again and status 422, not with JSON.
 
 Status codes:
 - `422` - Body validation failed
