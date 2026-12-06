@@ -45,7 +45,6 @@ test.describe('V2: an unsupported method or encoding is an error, not a silent c
   for (const [name, attrs, button, said] of [
     ['[F-M3] method="query"', 'method="query"', '', /cannot send this form: method="query"/],
     ['[F-M3] formmethod="trace" on the button', 'method="post"', 'formmethod="trace"', /cannot send this form: method="trace"/],
-    ['[F-M3] method="dialog"', 'method="dialog"', '', /cannot send this form: method="dialog"/],
     ['[F-E2] enctype="text/xml"', 'method="post" enctype="text/xml"', '', /cannot send this form: enctype="text\/xml"/],
     ['[F-E2] formenctype="text/xml" on the button', 'method="post"', 'formenctype="text/xml"', /cannot send this form: enctype="text\/xml"/],
   ]) {

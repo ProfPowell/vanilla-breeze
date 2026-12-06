@@ -23,7 +23,11 @@ const CASES = [
   { name: 'e-paths', rules: 'F-E1 F-N1',
     form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input name="customer[email]" value="a@example.com"><input name="items[0][sku]" value="A-100"><input type="checkbox" name="tags[]" value="a" checked><input type="checkbox" name="tags[]" value="b" checked><button id="go">Send</button></form>`,
     expect: { method: 'POST', data: { customer: { email: 'a@example.com' }, items: [{ sku: 'A-100' }], tags: ['a', 'b'] } },
-    check: (got) => expect(got.encoding).toBe('urlencoded') },
+    // The same encoding and the same bare content type, with and without script.
+    check: (got) => expect([got.encoding, got.headers['content-type']]).toEqual(['urlencoded', 'application/x-www-form-urlencoded']) },
+  { name: 'e-lines', rules: 'F-E4',
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><textarea name="msg">one\ntwo</textarea><button id="go">Send</button></form>`,
+    expect: { method: 'POST', data: { msg: 'one\r\ntwo' } } },
   { name: 'e-json', rules: 'F-E2 F-J2 F-J3',
     form: (id) => `<form id="f" action="${echo(id)}" method="post" enctype="application/json" data-submit="fetch"><input name="items[0][qty]" type="number" value="2"><input name="gift" type="checkbox"><input name="note" value="hi"><button id="go">Send</button></form>`,
     expect: { method: 'POST', data: { items: [{ qty: 2 }], gift: false, note: 'hi' } },
@@ -33,8 +37,10 @@ const CASES = [
       expect(got.data).toEqual(mode === 'fetch' ? { items: [{ qty: 2 }], gift: false, note: 'hi' } : { items: [{ qty: '2' }], note: 'hi' });
     } },
   { name: 'e-multipart', rules: 'F-E1 F-Z1',
-    form: (id) => `<form id="f" action="${echo(id)}" method="post" enctype="multipart/form-data" data-submit="fetch"><input name="customer[email]" value="a@example.com"><input type="file" name="doc"><button id="go">Send</button></form>`,
-    expect: { method: 'POST', data: { customer: { email: 'a@example.com' } } },
+    form: (id) => `<form id="f" action="${echo(id)}" method="post" enctype="multipart/form-data" data-submit="fetch"><input name="customer[email]" value="a@example.com"><input type="file" name="doc"><input type="file" name="none"><button id="go">Send</button></form>`,
+    // One file chosen and one input left empty: the file arrives, the empty input adds nothing.
+    before: (target) => target.setInputFiles('[name="doc"]', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') }),
+    expect: { method: 'POST', data: { customer: { email: 'a@example.com' }, doc: { file: 'note.txt' } } },
     check: (got) => expect(got.encoding).toBe('multipart') },
   { name: 'h-token', rules: 'F-H1',
     form: (id) => `<form id="f" action="${echo(id)}" method="post" data-submit="fetch"><input type="hidden" name="csrf_token" value="tok" data-header="X-CSRF-Token"><input name="t" value="T"><button id="go">Send</button></form>`,
@@ -67,6 +73,7 @@ for (const c of CASES) {
       const off = mode === 'fetch' ? null : await loadFormNoScript(browser, c.form(id));
       const target = off ? off.page : page;
       if (!off) await loadForm(page, c.form(id));
+      await c.before?.(target);
       await target.click('#go');
       await expect.poll(() => received(target, id)).not.toBeNull();
       const got = await received(target, id);

@@ -45,7 +45,7 @@
  */
 
 import { COORDINATED } from './form-coordinated.js';
-import { checkForm, planRequest, toRequest, valueFits, listedElements } from './form-request.js';
+import { checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod } from './form-request.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -65,8 +65,16 @@ const DEFAULTS = {
 
 /** Forms whose next submit event must pass through untouched (native mode). */
 const BYPASS = new WeakSet();
+/** Fetch-mode forms the console has been told about: no method, so a GET. */
+const NO_METHOD_SAID = new WeakSet();
 /** Bare controls the coordinator marked aria-invalid. */
 const MARKED = new WeakSet();
+/**
+ * Controls whose custom validity is the data-match check's own message,
+ * and that message.
+ * @type {WeakMap<Element, string>}
+ */
+const MATCH_ERRORS = new WeakMap();
 /**
  * Controls whose custom validity is the type check's own message, and
  * that message. Another check's message (data-match, a server's) is never
@@ -133,7 +141,7 @@ function summaryHeading(form, count) {
  * out: reading its validity would stop the whole submission.
  */
 function getControls(form) {
-  return /** @type {HTMLInputElement[]} */ ([...form.elements])
+  return /** @type {HTMLInputElement[]} */ (listedElements(form))
     .filter(el => /** @type {any} */ (el).willValidate
       && /** @type {any} */ (el).validity
       && !('honeypot' in /** @type {HTMLElement} */ (el).dataset));
@@ -230,14 +238,25 @@ function checkMatch(field, form) {
   const target = findMatchTarget(field, form);
   if (!target) return;
 
-  field.setCustomValidity('');
+  // Another check's message on the same control (a type's, a server's) is
+  // not this one's to replace or to clear.
+  const ours = MATCH_ERRORS.get(field);
+  const free = !field.validity.customError || field.validationMessage === ours;
+  const differs = Boolean(field.value && target.value && field.value !== target.value);
 
-  if (field.value && target.value && field.value !== target.value) {
+  if (differs && free) {
     const msg = text(form, field, 'data-message-match');
     field.setCustomValidity(msg);
+    MATCH_ERRORS.set(field, msg);
     const output = findErrorOutput(field);
     if (output) output.textContent = msg;
-  } else if (field.validity.valid) {
+    return;
+  }
+  if (!differs && ours !== undefined) {
+    if (free) field.setCustomValidity('');
+    MATCH_ERRORS.delete(field);
+  }
+  if (field.validity.valid) {
     const output = findErrorOutput(field);
     if (output) output.textContent = '';
   }
@@ -595,19 +614,19 @@ function showFormError(form, { lines = [], focus = false, scroll = true } = {}) 
 }
 
 function showNetworkError(form) {
-  form.dataset.error = 'network';
+  form.setAttribute('data-error', 'network');
   showFormError(form);
 }
 
 /** Clear data-error and hide the form-level error region. */
 function clearErrorStatus(form) {
-  delete form.dataset.error;
+  form.removeAttribute('data-error');
   const errorEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-error]'));
   if (errorEl) errorEl.hidden = true;
 }
 
 function resetStatus(form) {
-  delete form.dataset.success;
+  form.removeAttribute('data-success');
   const successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
   if (successEl) {
     successEl.hidden = true;
@@ -629,7 +648,7 @@ function resetStatus(form) {
  * @param {HTMLFormElement} form
  */
 function showSuccess(form) {
-  form.dataset.success = '';
+  form.setAttribute('data-success', '');
   let successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
 
   if (!successEl || successEl.hasAttribute('data-vb-generated')) {
@@ -661,7 +680,7 @@ function showSuccess(form) {
 
 /** The spec's default button: first submit button in tree order. */
 function defaultButton(form) {
-  return /** @type {HTMLElement|null} */ ([...form.elements].find(el =>
+  return /** @type {HTMLElement|null} */ (listedElements(form).find(el =>
     (el instanceof HTMLButtonElement && el.type === 'submit')
     || (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'image'))) ?? null);
 }
@@ -716,12 +735,12 @@ function isThisPage(url) {
 async function fetchSubmit(form, submitter) {
   const button = submitter ?? defaultButton(form);
 
-  form.dataset.submitting = '';
+  form.setAttribute('data-submitting', '');
   if (button) button.setAttribute('aria-disabled', 'true');
 
   const finish = () => {
     PENDING.delete(form);
-    delete form.dataset.submitting;
+    form.removeAttribute('data-submitting');
     if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
   };
   PENDING.set(form, finish);
@@ -760,9 +779,21 @@ async function fetchSubmit(form, submitter) {
     return;
   }
 
+  /** @type {Response} */
+  let response;
   try {
-    const response = await fetch(detail.request);
+    response = await fetch(detail.request);
+  } catch (error) {
+    finish();
+    // The browser reports a failed connection itself. This line is for the
+    // rest: a vb:request listener that used up the request's body, for one
+    // (a listener that needs the body reads request.clone()).
+    console.warn('[form-coordinator] The request could not be sent.', error);
+    showNetworkError(form);
+    return;
+  }
 
+  try {
     // The server answered with a redirect, fetch has already followed it,
     // and it led to a page. Take the user to that page, as a native form
     // would; showing the success message here would leave them on a page
@@ -777,7 +808,7 @@ async function fetchSubmit(form, submitter) {
       // invalid post, with their own one-time messages. It is not taken as
       // acceptance: the page loads again, but the form is not marked
       // data-success, so a saved draft survives the reload.
-      if (!isThisPage(response.url)) form.dataset.success = '';
+      if (!isThisPage(response.url)) form.setAttribute('data-success', '');
       location.assign(response.url);
       // If the browser never leaves (the user stays on a "leave this
       // page?" prompt, or stops the load), give the form back.
@@ -944,7 +975,7 @@ function mapServerErrors(form, errors) {
     if (!message) continue;
     any = true;
 
-    const controls = /** @type {any[]} */ ([...form.elements])
+    const controls = /** @type {any[]} */ (listedElements(form))
       .filter(el => controlName(el) === name && !isButton(el));
 
     const formField = controls.map(el => owningFormField(el)).find(Boolean);
@@ -970,7 +1001,7 @@ function mapServerErrors(form, errors) {
 
   if (!any) return false;
 
-  form.dataset.error = '';
+  form.setAttribute('data-error', '');
   const inSummary = summary && collectErrors(form).length > 0;
   if (inSummary) updateSummary(form, summary, { focus: true });
 
@@ -1026,18 +1057,11 @@ function enhanceForm(form) {
     fs.addEventListener('change', () => checkFieldset(form, fs));
   }
 
-  // A typed value is checked as it changes. The listener is on the form,
-  // so it covers a control added later, and it runs in the capture phase,
-  // so the validity is up to date when a <form-field> looks at it.
-  const recheckType = (/** @type {Event} */ e) => {
-    const el = /** @type {HTMLElement} */ (e.target);
-    if (el.hasAttribute?.('data-value-type')) checkValueType(el, form);
-  };
-  form.addEventListener('input', recheckType, true);
-  form.addEventListener('change', recheckType, true);
-
-  form.addEventListener('input', unmarkIfValid);
-  form.addEventListener('change', unmarkIfValid);
+  // A value that is already there when the form arrives (rendered by the
+  // server, restored by the browser) is held to its type from the start,
+  // as a native constraint would hold it: a wizard step, for one, asks
+  // each control whether it is valid before the form is ever submitted.
+  for (const control of getTypedControls(form)) checkValueType(control, form);
 
   form.addEventListener('submit', (e) => {
     // Second pass from our own requestSubmit(): let the browser submit.
@@ -1089,6 +1113,11 @@ function enhanceForm(form) {
         if (first) {
           first.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
           first.focus();
+          // A control in a <form-field> shows its message there. One
+          // outside has nowhere to show it and the form has no summary, so
+          // the browser shows it, as it does for a form it validates itself.
+          const control = /** @type {HTMLInputElement} */ (first);
+          if (!owningFormField(first) && typeof control.reportValidity === 'function') control.reportValidity();
         }
       }
       return;
@@ -1096,17 +1125,29 @@ function enhanceForm(form) {
 
     clearSummary(summary);
 
-    const submitMode = form.dataset.submit ?? 'native';
+    // Read as an attribute: a control named "dataset" would stand in for
+    // the property.
+    const submitMode = (form.getAttribute('data-submit') ?? 'native').trim().toLowerCase();
+    // method="dialog" (on the form, or as formmethod on the pressed button:
+    // a dialog's Cancel) is the browser's own. It closes the dialog and
+    // sends nothing, so in every mode the browser is handed the submission.
+    const closesDialog = submitMethod(form, submitter) === 'dialog';
 
     // What the markup alone gets wrong (a method, an encoding, a header
     // name fetch mode cannot send) is settled before vb:beforesubmit, so
     // nothing (a loading button, bot protection) starts for a submission
     // that will not happen.
-    if (submitMode === 'fetch') {
+    if (submitMode === 'fetch' && !closesDialog) {
       const mistake = checkForm(form, submitter);
       if (mistake) {
         refuseToSend(form, mistake);
         return;
+      }
+      // A form with no method used to be sent as a POST. It is a GET now,
+      // as in the browser, with its fields in the address: say so once.
+      if (!form.hasAttribute('method') && !submitter?.hasAttribute('formmethod') && !NO_METHOD_SAID.has(form)) {
+        NO_METHOD_SAID.add(form);
+        console.warn('[form-coordinator] This data-submit="fetch" form has no method, so it is sent as a GET with its fields in the address, as the browser would send it. Write method="post" to post it, or method="get" to say that a GET is meant.', form);
       }
     }
 
@@ -1119,7 +1160,9 @@ function enhanceForm(form) {
     form.dispatchEvent(beforeEvent);
     if (beforeEvent.defaultPrevented) return;
 
-    if (submitMode === 'fetch') {
+    if (closesDialog) {
+      submitNatively(form, submitter);
+    } else if (submitMode === 'fetch') {
       fetchSubmit(form, submitter);
     } else if (submitMode === 'event') {
       form.dispatchEvent(new CustomEvent('vb:submit', {
@@ -1142,6 +1185,8 @@ function enhanceForm(form) {
       if (e.defaultPrevented) return;
       clearServerErrors(form);
       clearErrorStatus(form);
+      // A type message was about the value that has just gone.
+      for (const control of getTypedControls(form)) checkValueType(control, form);
     });
   });
 
@@ -1164,26 +1209,50 @@ function enhanceForm(form) {
  * for dynamic additions.
  */
 export function initFormCoordinator() {
-  for (const form of document.querySelectorAll(COORDINATED)) {
-    enhanceForm(/** @type {HTMLFormElement} */ (form));
-  }
+  /**
+   * Enhance one form. A form this cannot handle (a control named after a
+   * method of the form, such as "setAttribute", stands in for it) is left
+   * to the browser, and does not stop the forms after it.
+   * @param {Element} form
+   */
+  const enhance = (form) => {
+    try {
+      enhanceForm(/** @type {HTMLFormElement} */ (form));
+    } catch (error) {
+      console.error('[form-coordinator] This form could not be enhanced, and is left to the browser.', form, error);
+    }
+  };
+
+  for (const form of document.querySelectorAll(COORDINATED)) enhance(form);
 
   const observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
         const el = /** @type {Element} */ (node);
-        if (el.matches?.(COORDINATED)) {
-          enhanceForm(/** @type {HTMLFormElement} */ (el));
-        }
-        el.querySelectorAll?.(COORDINATED).forEach(f =>
-          enhanceForm(/** @type {HTMLFormElement} */ (f))
-        );
+        if (el.matches?.(COORDINATED)) enhance(el);
+        el.querySelectorAll?.(COORDINATED).forEach(enhance);
       }
     }
   });
 
   observer.observe(document.body, { childList: true, subtree: true });
+
+  // A typed value is checked as it changes. One listener on the document
+  // covers a control added later and one tied to its form from outside it
+  // (form=""), and it runs in the capture phase, so the validity is up to
+  // date when a <form-field> looks at it.
+  const recheckType = (/** @type {Event} */ e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    const form = el?.form;
+    if (form && el.hasAttribute('data-value-type') && form.hasAttribute('data-vb-enhanced')) checkValueType(el, form);
+  };
+  document.addEventListener('input', recheckType, true);
+  document.addEventListener('change', recheckType, true);
+  // The mark on a control outside <form-field> goes when its value is put
+  // right. On the document too, for a control outside its form's subtree.
+  document.addEventListener('input', unmarkIfValid);
+  document.addEventListener('change', unmarkIfValid);
 
   // A page restored from the back/forward cache comes back exactly as it
   // was left. For a form that was followed by a redirect, that is still in
@@ -1192,7 +1261,7 @@ export function initFormCoordinator() {
     if (!event.persisted) return;
     for (const form of document.querySelectorAll('form[data-submitting]')) {
       PENDING.get(/** @type {HTMLFormElement} */ (form))?.();
-      delete /** @type {HTMLFormElement} */ (form).dataset.success;
+      form.removeAttribute('data-success');
     }
   });
 }

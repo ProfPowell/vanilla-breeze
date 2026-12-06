@@ -82,7 +82,7 @@ test('[F-V1] cancelling it sends nothing and gives the form back', async ({ page
 
 for (const [title, setup, said] of [
   ['a listener that leaves something that is not a Request', () => document.addEventListener('vb:request', (event) => { /** @type {CustomEvent} */ (event).detail.request = 'nope'; }), /left something that is not a Request/],
-  ['a promoted header value the browser refuses', () => { /** @type {HTMLInputElement} */ (document.querySelector('[data-header]')).value = 'line\nbreak'; }, /cannot be sent as a header/],
+  ['a promoted header value the browser refuses', () => { /** @type {HTMLInputElement} */ (document.querySelector('[data-header]')).value = 'line\nbreak'; }, /is not a header the browser will send/],
   ['an address no Request can be built from', () => document.getElementById('f').setAttribute('action', 'https://user:secret@other.example/x'), /its request could not be built/],
 ]) {
   test(`${title}: nothing is sent, the form is released and says so`, async ({ page }, testInfo) => {
