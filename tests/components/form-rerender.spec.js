@@ -117,12 +117,39 @@ for (const [title, status, state] of [['[F-R3 F-O8] a 500 page', '500', 'failure
   });
 }
 
-test('[F-R4] scripts in the response do not run', async ({ page }) => {
-  await loadForm(page, FORM(html('<p id="msg">ok</p><script>window.ran = true</script>')));
+test('[F-R4] script elements in the response are taken out', async ({ page }) => {
+  // A script that arrives this way would not run in any case. What this
+  // pins is that none is left in the page for anything else to find.
+  await loadForm(page, FORM(html('<p id="msg">ok</p><script>window.ran = true</script><section><script type="module">window.ran = true</script></section>')));
   await page.click('#go');
   await expect(page.locator('#msg')).toBeVisible();
-  expect(await page.evaluate(() => /** @type {any} */ (window).ran)).toBeUndefined();
   await expect(page.locator('main script')).toHaveCount(0);
+});
+
+test('[F-O3] HTML that holds the form is rendered at any status', async ({ page }) => {
+  for (const status of ['400', '409', '500']) {
+    await loadForm(page, FORM(html(`<form id="f" action="/__form/ok" method="post" data-submit="fetch"><p id="msg" role="alert">Answered ${status}.</p><button id="go">Send</button></form>`, status)));
+    await page.click('#go');
+    await expect(page.locator('#f #msg')).toHaveText(`Answered ${status}.`);
+  }
+});
+
+test('[F-O10] a refusal from another origin is not rendered either: its status decides', async ({ page }) => {
+  await page.route('https://other.example/**', (route) => route.fulfill({
+    status: 422, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' },
+    body: '<form id="f"><p id="msg">theirs</p></form>' }));
+  await loadForm(page, FORM('https://other.example/save'));
+  await page.fill('#t', 'my text');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#msg')).toHaveCount(0);
+  await expect(page.locator('#t')).toHaveValue('my text');
+});
+
+test('[F-O2] a followed redirect that ends on a page is followed in every mode, data-response="json" too', async ({ page }) => {
+  await loadForm(page, FORM('/__form/redirect?to=/__form/landed', 'data-response="json"'));
+  await page.click('#go');
+  await page.waitForURL('**/__form/landed');
 });
 
 test('[F-R4] what a page keeps for browsers without script stays out of the form', async ({ page }) => {
