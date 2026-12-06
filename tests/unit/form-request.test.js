@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parsePath, toStructure, coerceValue,
-  classify, keyPath, readErrors, retryDelay, isHtmlType, isJsonType,
+  classify, keyPath, readErrors, retryDelay, isHtmlType, isJsonType, isXhtmlType, isSameOrigin, decodeBody,
 } from '../../src/lib/form-request.js';
 
 const VECTORS = JSON.parse(readFileSync('tests/fixtures/form-contract/paths.json', 'utf8'));
@@ -203,6 +203,10 @@ const OUTCOMES = [
   ['F-O2', { redirected: true, html: true, status: 500 }, 'failure'],
   ['F-O2', { status: 204, location: '/done' }, 'redirect'],
   ['F-O2', { status: 201, location: '/done', mode: 'json' }, 'success'],
+  // A REST answer: 201, the new resource's address, and the resource as JSON.
+  // The address names what was made. It is not a page to go to.
+  ['F-O2', { status: 201, location: '/api/items/7', json: true }, 'success'],
+  ['F-O2', { status: 200, location: '/done', html: true }, 'redirect'],
   ['F-O3', { html: true }, 'content'],
   ['F-O3', { html: true, empty: true }, 'success'],
   ['F-O3', { html: true, status: 201, empty: true }, 'success'],
@@ -256,6 +260,13 @@ describe('reading a response', () => {
     });
   });
 
+  it('[F-X4] a list of plain messages under errors is for the form: none is dropped', () => {
+    assert.deepEqual(readErrors({ errors: ['Name can\'t be blank', 'Email is invalid', '  ', 7, { detail: 'Enter a city.', pointer: '#/city' }] }), {
+      fields: [{ path: 'city', message: 'Enter a city.' }],
+      form: ['Name can\'t be blank', 'Email is invalid', '7'],
+    });
+  });
+
   it('[F-X4] a title is shown only when the problem has a type of its own', () => {
     assert.deepEqual(readErrors({ type: 'https://example.com/probs/credit', title: 'You do not have enough credit.' }).form, ['You do not have enough credit.']);
     assert.deepEqual(readErrors({ type: 'about:blank', title: 'Forbidden' }).form, []);
@@ -278,5 +289,40 @@ describe('reading a response', () => {
   it('content types', () => {
     assert.deepEqual(['text/html; charset=utf-8', 'application/xhtml+xml', 'text/plain', null].map(isHtmlType), [true, true, false, false]);
     assert.deepEqual(['application/json', 'application/problem+json; charset=utf-8', 'application/json-seq', null].map(isJsonType), [true, true, false, false]);
+    assert.deepEqual(['application/xhtml+xml', 'Application/XHTML+XML; charset=utf-8', 'text/html', null].map(isXhtmlType), [true, true, false, false]);
+  });
+
+  it('[F-O10] an address is the page\'s own only when its origin is, and an opaque origin never is', () => {
+    assert.equal(isSameOrigin('https://site.test/a?b#c', 'https://site.test'), true);
+    assert.equal(isSameOrigin('https://site.test:8443/a', 'https://site.test'), false);
+    assert.equal(isSameOrigin('http://site.test/a', 'https://site.test'), false);
+    assert.equal(isSameOrigin('https://evil.test/a', 'https://site.test'), false);
+    // A data: address has the origin "null", and so has a sandboxed page: two unknowns are not one.
+    assert.equal(isSameOrigin('data:text/html,<p>hi</p>', 'null'), false);
+    assert.equal(isSameOrigin('', 'https://site.test'), false);
+    assert.equal(isSameOrigin('not an address', 'https://site.test'), false);
+  });
+
+  it('an answer is read in the encoding it names, as the browser would read the page', () => {
+    const latin = Uint8Array.from([0x47, 0x72, 0xFC, 0xDF, 0x65]); // "Grüße" in ISO-8859-1
+    const utf8 = new TextEncoder().encode('Grüße');
+    assert.equal(decodeBody(latin, 'text/html; charset=ISO-8859-1'), 'Grüße');
+    assert.equal(decodeBody(latin, 'text/html;charset="windows-1252"'), 'Grüße');
+    assert.equal(decodeBody(utf8, 'text/html; charset=utf-8'), 'Grüße');
+    assert.equal(decodeBody(utf8, 'text/html'), 'Grüße');
+    assert.equal(decodeBody(utf8, null), 'Grüße');
+    // No encoding in the header: the page's own <meta> says, as it does for the browser.
+    const page = (meta) => Uint8Array.from([...new TextEncoder().encode(`<!doctype html><html><head>${meta}<title>x</title></head><body>`), ...latin]);
+    assert.match(decodeBody(page('<meta charset="iso-8859-1">'), 'text/html'), /Grüße$/);
+    assert.match(decodeBody(page('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">'), 'text/html'), /Grüße$/);
+    // The header wins over the page, and a name nobody knows is read as UTF-8.
+    assert.match(decodeBody(Uint8Array.from([...new TextEncoder().encode('<meta charset="iso-8859-1">'), ...utf8]), 'text/html; charset=utf-8'), /Grüße$/);
+    assert.equal(decodeBody(utf8, 'text/html; charset=klingon'), 'Grüße');
+    // A byte order mark says most of all, and is not part of the text.
+    assert.equal(decodeBody(Uint8Array.from([0xEF, 0xBB, 0xBF, ...utf8]), 'text/html; charset=iso-8859-1'), 'Grüße');
+    assert.equal(decodeBody(Uint8Array.from([0xFF, 0xFE, 0x47, 0x00, 0xFC, 0x00]), 'text/html'), 'Gü');
+    // JSON is UTF-8 whatever its label says (RFC 8259).
+    assert.equal(decodeBody(utf8, 'application/json; charset=iso-8859-1'), 'Grüße');
+    assert.equal(decodeBody(new Uint8Array(0), 'text/html'), '');
   });
 });

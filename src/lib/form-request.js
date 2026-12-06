@@ -1051,6 +1051,17 @@ export function isHtmlType(contentType) {
 }
 
 /**
+ * Is this content type XHTML? It is an HTML page (isHtmlType says so too),
+ * and it is XML: it has to be parsed as XML, where `<textarea/>` is a whole
+ * element and not the start of one.
+ * @param {string | null} contentType
+ * @returns {boolean}
+ */
+export function isXhtmlType(contentType) {
+  return /^\s*application\/xhtml\+xml\s*(;|$)/i.test(contentType ?? '');
+}
+
+/**
  * Is this content type JSON: `application/json`, or any type whose name
  * ends in `+json`, such as `application/problem+json`?
  * @param {string | null} contentType
@@ -1058,6 +1069,74 @@ export function isHtmlType(contentType) {
  */
 export function isJsonType(contentType) {
   return /^\s*application\/([\w.!#$&^-]+\+)?json\s*(;|$)/i.test(contentType ?? '');
+}
+
+/**
+ * Does this address belong to this origin (F-O10)? An opaque origin, which
+ * is written "null" (a `data:` address, a sandboxed page), is nobody's:
+ * two of them are not one origin.
+ *
+ * @param {string} url - An absolute address ('' when there is none)
+ * @param {string} origin - The page's own origin, as `location.origin` gives it
+ * @returns {boolean}
+ */
+export function isSameOrigin(url, origin) {
+  try {
+    const theirs = new URL(url).origin;
+    return theirs !== 'null' && theirs === origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The name of the encoding a decoder knows, or null.
+ * @param {string | undefined} label
+ * @returns {string | null}
+ */
+function knownEncoding(label) {
+  if (!label) return null;
+  try {
+    return new TextDecoder(label.trim()).encoding;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A response body as text, in the encoding the browser would read the page
+ * in: a byte order mark says first, then the `charset` of the content
+ * type, then, for a page, the `<meta>` in its first 1024 bytes. Failing
+ * all of those it is UTF-8. JSON is UTF-8 whatever its label says.
+ *
+ * `response.text()` reads everything as UTF-8, which turns a page in
+ * another encoding into question marks.
+ *
+ * @param {Uint8Array} bytes
+ * @param {string | null} contentType
+ * @returns {string}
+ */
+export function decodeBody(bytes, contentType) {
+  let encoding = 'utf-8';
+  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+    encoding = 'utf-8';
+  } else if (bytes[0] === 0xFE && bytes[1] === 0xFF) {
+    encoding = 'utf-16be';
+  } else if (bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    encoding = 'utf-16le';
+  } else if (!isJsonType(contentType)) {
+    const named = knownEncoding(/;\s*charset\s*=\s*"?([^";\s]+)/i.exec(contentType ?? '')?.[1]);
+    if (named) {
+      encoding = named;
+    } else if (isHtmlType(contentType)) {
+      // Each byte as one character, to look for the declaration.
+      const head = new TextDecoder('iso-8859-1').decode(bytes.subarray(0, 1024));
+      const declared = knownEncoding(/<meta\b[^>]*\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head)?.[1]);
+      // A page cannot say in single bytes that it is written in pairs of them.
+      if (declared && !declared.startsWith('utf-16')) encoding = declared;
+    }
+  }
+  return new TextDecoder(encoding).decode(bytes);
 }
 
 /**
@@ -1087,7 +1166,10 @@ export function classify({ status, redirected, html, json, location, retryAfter,
 
   if (redirected && renders && containsForm) return 'content'; // the form again, with its errors (F-O9)
   if (redirected && ok && html) return 'redirect';
-  if (!redirected && mode === 'html' && ok && location) return 'redirect';
+  // A 2xx that names a place to go, and sends no data of its own. With a
+  // JSON body the answer is the data (a REST 201 names what was created,
+  // and an address of an API is not a page for a person).
+  if (!redirected && mode === 'html' && ok && location && !json) return 'redirect';
   if (renders && (containsForm || (ok && !empty))) return 'content';
   if (ok) return 'success';
   if (json && INVALID_STATUSES.has(status)) return 'invalid';
@@ -1168,7 +1250,12 @@ export function readErrors(data) {
   const errors = problem.errors;
   if (Array.isArray(errors)) {
     for (const entry of errors) {
-      if (typeof entry !== 'object' || entry === null) continue;
+      if (typeof entry !== 'object' || entry === null) {
+        // A list of plain messages (Rails' `errors.full_messages`): each is for the form.
+        const plain = messageOf(entry);
+        if (plain) read.form.push(plain);
+        continue;
+      }
       const message = messageOf(entry.detail);
       if (!message) continue;
       if (typeof entry.pointer === 'string' && entry.pointer.trim() !== '') read.fields.push({ path: keyPath(entry.pointer), message });
