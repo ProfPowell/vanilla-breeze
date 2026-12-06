@@ -235,13 +235,22 @@ class ChatInput extends VBElement {
     this.#syncDisabled();
   }
 
+  /** A form reset returns to the text the textarea was authored with. */
   formResetCallback() {
-    this.reset();
+    if (!this.#textarea) return;
+    this.#textarea.value = this.#textarea.defaultValue;
+    // Trigger resize for data-grow
+    this.#textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    this.#syncFormValue();
+    this.#validate();
   }
 
-  /** @param {string | null} state */
+  /**
+   * @param {string | File | FormData | null} state - The value setFormValue
+   *   saved. An empty one counts: the user had cleared the field.
+   */
   formStateRestoreCallback(state) {
-    if (!state || !this.#textarea) return;
+    if (typeof state !== 'string' || !this.#textarea) return;
     this.#textarea.value = state;
     this.#syncFormValue();
     this.#validate();

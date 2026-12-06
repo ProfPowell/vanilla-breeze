@@ -405,7 +405,10 @@ class CommentBox extends VBElement {
 
   // ── Public API ─────────────────────────────────────────────────────
 
-  get value() { return this.#editor?.value ?? ''; }
+  // Until <markdown-editor> is defined it has no `value` of its own: the
+  // textarea inside it holds the starting text, so read that. Without this
+  // a pre-filled box submitted nothing until the user typed.
+  get value() { return this.#editor?.value ?? this.#ta?.value ?? ''; }
   set value(v) {
     if (!this.#editor) return;
     this.#editor.value = v == null ? '' : String(v);
