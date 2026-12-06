@@ -2,7 +2,9 @@
  * calendar-wc: Standalone calendar display with rich cell content
  *
  * Display component for showing events, availability, or annotations on
- * dates. NOT a form input — use date-picker for date selection in forms.
+ * dates. With a selection mode and a `name` it also takes part in a form
+ * (value, reset, restore); for a date field with text entry and validation
+ * use date-picker.
  * Supports single and range selection, event dots/labels, size variants,
  * year dropdown, day detail overlay, and keyboard navigation.
  *
@@ -207,9 +209,9 @@ class CalendarWc extends VBElement {
   #rangeEnd = null;
   /** @type {Date | null} */
   #hoverDate = null;
-  /** The value after the first set-up: what a form reset returns to.
+  /** A value set while the calendar was not connected, applied by setup().
    *  @type {string | undefined} */
-  #initialValue;
+  #pendingValue;
   #selectionMode = 'none';
   #size = 'default';
   #monthCount = 1;
@@ -384,9 +386,15 @@ class CalendarWc extends VBElement {
     this.#build();
     this.#renderMonth();
     this.#built = true;
+    // A value set before the calendar was connected is selected now, when
+    // the limits it has to respect are known and the view can move to it.
+    if (this.#pendingValue !== undefined) {
+      const pending = this.#pendingValue;
+      this.#pendingValue = undefined;
+      this.value = pending;
+    }
     // The form value exists from the start, not only after a first selection.
     this.#syncFormValue();
-    if (this.#initialValue === undefined) this.#initialValue = this.value ?? '';
   }
 
   /** Force a re-render of the current view. Useful after setting JS-only properties. */
@@ -612,6 +620,8 @@ class CalendarWc extends VBElement {
    * @returns {string|null} ISO date, `start/end` range, space-separated dates, or null.
    */
   get value() {
+    // Set while not connected: it is applied on connect, and readable now.
+    if (!this.#built && this.#pendingValue !== undefined) return this.#pendingValue || null;
     switch (this.#selectionMode) {
       case 'single':
         return this.#selectedDate ? toISO(this.#selectedDate) : null;
@@ -632,57 +642,87 @@ class CalendarWc extends VBElement {
   /**
    * Set the selection: an ISO date in "single" mode, `start/end` (or a
    * start alone) in "range" mode, dates separated by spaces in "multi"
-   * mode. '' or null clears. A value that does not parse is ignored. The
-   * view moves to the first selected date. No calendar:select fires: this
-   * is the page's change, not the user's.
+   * mode. '' or null clears. A value is ignored when it does not parse, or
+   * names a day the user could not pick (before data-min-date, after
+   * data-max-date, in data-disabled-dates, or refused by isDateDisallowed).
+   * The view moves to the first selected date when it is not on show. No
+   * calendar:select fires: this is the page's change, not the user's.
    * @param {string | null} v
    */
   set value(v) {
-    const mode = this.getAttribute('data-selection') || 'none';
-    if (mode === 'none') return;
     const text = v == null ? '' : String(v).trim();
-    /** @type {Date | null} */
-    let first = null;
+    if (!this.#built) {
+      // The mode and the limits are read on connect: hold the value till then.
+      this.#pendingValue = text;
+      return;
+    }
+    const mode = this.#selectionMode;
+    if (mode === 'none') return;
+
+    const parts = text === '' ? [] : mode === 'range' ? text.split('/') : mode === 'multi' ? text.split(/\s+/) : [text];
+    if (mode === 'range' && parts.length > 2) return;
+    const parsed = parts.map(parseISO);
+    if (parsed.some(date => !date || !this.#isSelectable(date))) return;
+    const dates = /** @type {Date[]} */ (parsed).slice().sort((a, b) => a.getTime() - b.getTime());
 
     if (mode === 'single') {
-      const date = text ? parseISO(text) : null;
-      if (text && !date) return;
-      this.#selectedDate = date;
-      first = date;
+      this.#selectedDate = dates[0] ?? null;
     } else if (mode === 'range') {
-      const parts = text ? text.split('/') : [];
-      const dates = parts.map(parseISO);
-      if (parts.length > 2 || dates.some(d => !d)) return;
-      let [start = null, end = null] = dates;
-      if (start && end && start > end) [start, end] = [end, start];
+      const [start = null, end = null] = dates;
       this.#rangeStart = start;
       this.#rangeEnd = end;
       this.#hoverDate = null;
       if (start && !end) this.setAttribute('data-tentative', toISO(start));
       else this.removeAttribute('data-tentative');
-      first = start;
     } else {
-      const parts = text ? text.split(/\s+/) : [];
-      const dates = parts.map(parseISO);
-      if (dates.some(d => !d)) return;
-      this.#selectedDates = new Set(parts);
-      first = dates.length ? /** @type {Date} */ (dates.reduce((a, b) => (/** @type {Date} */ (a) < /** @type {Date} */ (b) ? a : b))) : null;
+      this.#selectedDates = new Set(dates.map(toISO));
     }
 
-    if (!this.#built) return; // set before connect: setup() draws and syncs it
-    if (first && (first.getFullYear() !== this.#viewYear || first.getMonth() !== this.#viewMonth)) {
+    // The tab stop goes with the selection, and the view only moves when
+    // the first selected date is not among the months on show.
+    const first = dates[0] ?? null;
+    this.#focusISO = first ? toISO(first) : null;
+    if (first && !this.#isInView(first)) {
       this.#viewYear = first.getFullYear();
       this.#viewMonth = first.getMonth();
       this.#renderMonth();
     } else {
       this.#updateSelectionUI();
+      this.#applyRovingTabindex();
     }
     this.#syncFormValue();
   }
 
-  /** A form reset returns to the selection the calendar started with. */
+  /**
+   * May the user pick this day? The test the grid uses to disable a day.
+   * @param {Date} date
+   */
+  #isSelectable(date) {
+    if (this.#minDate && date < this.#minDate) return false;
+    if (this.#maxDate && date > this.#maxDate) return false;
+    if (this.#disabledDates.has(toISO(date))) return false;
+    return !(typeof this.isDateDisallowed === 'function' && this.isDateDisallowed(date));
+  }
+
+  /**
+   * Is this date in one of the months on show?
+   * @param {Date} date
+   */
+  #isInView(date) {
+    const month = date.getMonth();
+    const year = date.getFullYear();
+    const last = this.#offsetMonth(this.#monthCount - 1);
+    return (year > this.#viewYear || (year === this.#viewYear && month >= this.#viewMonth))
+      && (year < last.year || (year === last.year && month <= last.month));
+  }
+
+  /**
+   * A form reset clears the selection. The calendar has no authored
+   * starting value, and a value a script set is not a default, as it is
+   * not for a native input.
+   */
   formResetCallback() {
-    this.value = this.#initialValue ?? '';
+    this.value = '';
   }
 
   /** @param {string | File | FormData | null} state - The value setFormValue saved */
@@ -995,10 +1035,7 @@ class CalendarWc extends VBElement {
       this.#syncAriaSelected(td);
 
       // Disabled — explicit list, outside min/max range, or isDateDisallowed callback
-      const beforeMin = this.#minDate && cellDate < this.#minDate;
-      const afterMax = this.#maxDate && cellDate > this.#maxDate;
-      const dynamicDisabled = typeof this.isDateDisallowed === 'function' && this.isDateDisallowed(cellDate);
-      if (this.#disabledDates.has(iso) || beforeMin || afterMax || dynamicDisabled) {
+      if (!this.#isSelectable(cellDate)) {
         btn.setAttribute('aria-disabled', 'true');
         btn.disabled = true;
       }
