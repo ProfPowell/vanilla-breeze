@@ -3124,7 +3124,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "Display component for showing events, availability, or annotations on\ndates. NOT a form input — use date-picker for date selection in forms.\nSupports single and range selection, event dots/labels, size variants,\nyear dropdown, day detail overlay, and keyboard navigation.",
+          "description": "Display component for showing events, availability, or annotations on\ndates. With a selection mode and a `name` it also takes part in a form\n(value, reset, restore); for a date field with text entry and validation\nuse date-picker.\nSupports single and range selection, event dots/labels, size variants,\nyear dropdown, day detail overlay, and keyboard navigation.",
           "name": "CalendarWc",
           "members": [
             {
@@ -3267,6 +3267,15 @@
                 "text": "Date | null"
               },
               "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "#pendingValue",
+              "privacy": "private",
+              "description": "A value set while the calendar was not connected, applied by setup().",
+              "type": {
+                "text": "string | undefined"
+              }
             },
             {
               "kind": "field",
@@ -3556,13 +3565,66 @@
             {
               "kind": "field",
               "name": "value",
-              "description": "Return the current selection as a serializable value",
+              "description": "Set the selection: an ISO date in \"single\" mode, `start/end` (or a\nstart alone) in \"range\" mode, dates separated by spaces in \"multi\"\nmode. '' or null clears. A value is ignored when it does not parse, or\nnames a day the user could not pick (before data-min-date, after\ndata-max-date, in data-disabled-dates, or refused by isDateDisallowed).\nThe view moves to the first selected date when it is not on show. No\ncalendar:select fires: this is the page's change, not the user's.",
               "return": {
                 "type": {
                   "text": "string|null"
                 }
               },
-              "readonly": true
+              "parameters": [
+                {
+                  "name": "v",
+                  "type": {
+                    "text": "string | null"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "#isSelectable",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "date",
+                  "type": {
+                    "text": "Date"
+                  }
+                }
+              ],
+              "description": "May the user pick this day? The test the grid uses to disable a day."
+            },
+            {
+              "kind": "method",
+              "name": "#isInView",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "date",
+                  "type": {
+                    "text": "Date"
+                  }
+                }
+              ],
+              "description": "Is this date in one of the months on show?"
+            },
+            {
+              "kind": "method",
+              "name": "formResetCallback",
+              "description": "A form reset clears the selection. The calendar has no authored\nstarting value, and a value a script set is not a default, as it is\nnot for a native input."
+            },
+            {
+              "kind": "method",
+              "name": "formStateRestoreCallback",
+              "parameters": [
+                {
+                  "name": "state",
+                  "description": "The value setFormValue saved",
+                  "type": {
+                    "text": "string | File | FormData | null"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -5323,7 +5385,8 @@
             },
             {
               "kind": "method",
-              "name": "formResetCallback"
+              "name": "formResetCallback",
+              "description": "A form reset returns to the text the textarea was authored with."
             },
             {
               "kind": "method",
@@ -5331,8 +5394,9 @@
               "parameters": [
                 {
                   "name": "state",
+                  "description": "The value setFormValue\nsaved. An empty one counts: the user had cleared the field.",
                   "type": {
-                    "text": "string | null"
+                    "text": "string | File | FormData | null"
                   }
                 }
               ]
@@ -6542,10 +6606,28 @@
               "privacy": "private",
               "parameters": [
                 {
-                  "name": "value"
+                  "name": "value",
+                  "type": {
+                    "text": "string"
+                  }
                 },
                 {
-                  "name": "label"
+                  "name": "label",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "{ silent = false }",
+                  "default": "{}"
+                },
+                {
+                  "description": "silent: no announcement and no\ncombo-box:change (a restore is not the user's doing)",
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "{ silent?: boolean }"
+                  }
                 }
               ]
             },
@@ -6713,9 +6795,13 @@
               "name": "formStateRestoreCallback",
               "parameters": [
                 {
-                  "name": "state"
+                  "name": "state",
+                  "type": {
+                    "text": "string | File | FormData | null"
+                  }
                 }
-              ]
+              ],
+              "description": "The browser hands back what setFormValue saved: the value in single\nmode, the submitted FormData (one entry per tag) in multiple mode."
             },
             {
               "kind": "field",

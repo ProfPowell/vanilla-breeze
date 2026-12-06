@@ -37,7 +37,7 @@ Standalone calendar display with rich cell content
 | `data-label-year` | string | `Year` | Accessible name override (default "Year"). |
 | `data-label-close` | string | `Close` | Accessible name override (default "Close"). |
 | `data-label-more` | string | `+{n} more` | Large-view overflow text; {n} is replaced with the hidden event count. |
-| `name` | string |  | Form participation name. Enables ElementInternals form value sync on selection. |
+| `name` | string |  | Form field name. With a selection mode, the calendar submits its value under this name: an empty value when nothing is selected. |
 | `data-tentative` | string |  | Range mode: the ISO start date while the second click is pending. Removed when the range completes. |
 
 ## Attributes on children
@@ -83,7 +83,7 @@ Standalone calendar display with rich cell content
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `value` | `string \| null` | Read-only selection: ISO date (single), ISO interval start/end (range), space-separated ISO dates (multi), or null |
+| `value` | `string \| null` | The selection: ISO date (single), ISO interval start/end (range), space-separated ISO dates (multi), or null when nothing is selected. Assign a value written the same way to select; '' or null clears. A value is ignored when it is not a date or names a day the user could not pick (min, max, disabled dates, isDateDisallowed). The view moves to the first selected date when it is not on show, and no calendar:select fires |
 | `events` | `{ [isoDate]: Event[] } \| Array<Event & { date }>` | Get the date-keyed event map, or assign a date-keyed object or flat array (grouped by date) to re-render; fires calendar-wc:events-changed with source 'property' |
 | `isDateDisallowed` | `((date: Date) => boolean) \| null` | Callback; return true to disable a date. Additive with data-min/max-date and data-disabled-dates |
 | `getDayParts` | `((date: Date) => string \| string[] \| null) \| null` | Callback; returned tokens are set as data-day-part on the cell's <td> |

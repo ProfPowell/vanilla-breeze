@@ -3264,7 +3264,7 @@ export default {
         "kind": "native",
         "purpose": "config",
         "type": "string",
-        "description": "Form participation name. Enables ElementInternals form value sync on selection."
+        "description": "Form field name. With a selection mode, the calendar submits its value under this name: an empty value when nothing is selected."
       },
       {
         "name": "data-tentative",
@@ -3301,7 +3301,7 @@ export default {
       {
         "name": "value",
         "type": "string | null",
-        "description": "Read-only selection: ISO date (single), ISO interval start/end (range), space-separated ISO dates (multi), or null"
+        "description": "The selection: ISO date (single), ISO interval start/end (range), space-separated ISO dates (multi), or null when nothing is selected. Assign a value written the same way to select; '' or null clears. A value is ignored when it is not a date or names a day the user could not pick (min, max, disabled dates, isDateDisallowed). The view moves to the first selected date when it is not on show, and no calendar:select fires"
       },
       {
         "name": "events",
