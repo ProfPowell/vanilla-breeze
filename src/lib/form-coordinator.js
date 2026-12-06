@@ -67,6 +67,7 @@ const DEFAULTS = {
   'data-message-too-large': 'This is too large to send. Remove or shrink an attachment, then try again.',
   'data-message-denied': 'This was refused. You may need to sign in again.',
   'data-message-busy': 'The server is busy. Wait a moment, then try again.',
+  'data-message-retry': 'You can try again now.',
   'data-message-rejected': 'This was not accepted. Check what you entered and try again.',
   'data-message-sending': 'Sending…',
   'data-message-success': 'Sent. Thank you.',
@@ -131,7 +132,7 @@ const SERVER_ERRORS = new WeakMap();
  * For a form whose server asked for a pause (429, or 503 with Retry-After):
  * the time before which it is not sent again, and the function that ends
  * the wait.
- * @type {WeakMap<HTMLFormElement, { until: number, end: () => void }>}
+ * @type {WeakMap<HTMLFormElement, { until: number, end: (over?: boolean) => void }>}
  */
 const WAITING = new WeakMap();
 /** How long a form waits for the browser to leave after a redirect. */
@@ -848,10 +849,17 @@ function timeLimit(form, plan) {
   return Math.min(set ? Number(written) : TIMEOUT_MS, MAX_TIMER_MS);
 }
 
+/** @param {Element} el */
+function isSubmitControl(el) {
+  return (el instanceof HTMLButtonElement && el.type === 'submit')
+    || (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'image'));
+}
+
 /**
  * Hold a form back for as long as its server asked (F-O7): at most a
- * minute, and not at all when the answer named no delay. Until then the
- * submit control is `aria-disabled` and a submit is dropped.
+ * minute, and not at all when the answer named no delay. Until then its
+ * submit controls are `aria-disabled` and a submit is dropped. When the
+ * wait has run its course the form says so, where it said to wait.
  *
  * @param {HTMLFormElement} form
  * @param {HTMLElement | null} button - The control that submitted
@@ -861,24 +869,38 @@ function holdBack(form, button, asked) {
   const delay = Math.min(asked ?? 0, BUSY_MAX_MS);
   if (!(delay > 0)) return;
 
-  // Other code gives the button back when the request ends (a loading
-  // button does). For the length of the wait it stays unavailable.
+  // Every control that would send the form, not only the one that was
+  // pressed: a second button dropped without a sign would look broken. Not
+  // one that closes a dialog, which sends nothing, and not one the author
+  // had marked unavailable already, which stays as the author left it.
+  const held = /** @type {HTMLElement[]} */ (listedElements(form)).filter(el => isSubmitControl(el)
+    && submitMethod(form, el) !== 'dialog' && (el === button || el.getAttribute('aria-disabled') !== 'true'));
+
+  // Other code gives a button back when the request ends (a loading button
+  // does). For the length of the wait they stay unavailable.
   const keep = new MutationObserver(() => {
-    if (button?.getAttribute('aria-disabled') !== 'true') button?.setAttribute('aria-disabled', 'true');
+    for (const el of held) if (el.getAttribute('aria-disabled') !== 'true') el.setAttribute('aria-disabled', 'true');
   });
-  if (button) {
-    button.setAttribute('aria-disabled', 'true');
-    keep.observe(button, { attributes: true, attributeFilter: ['aria-disabled'] });
+  for (const el of held) {
+    el.setAttribute('aria-disabled', 'true');
+    keep.observe(el, { attributes: true, attributeFilter: ['aria-disabled'] });
   }
 
-  const end = () => {
+  /** @param {boolean} [over] - The wait ran its course (it was not ended by a new attempt) */
+  const end = (over = false) => {
     if (WAITING.get(form)?.end !== end) return;
     WAITING.delete(form);
     clearTimeout(timer);
     keep.disconnect();
-    if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
+    for (const el of held) if (el.getAttribute('aria-busy') !== 'true') el.removeAttribute('aria-disabled');
+    // "Wait a moment" is no longer true. The region is an alert, so the
+    // new words are announced as well as shown.
+    const region = /** @type {HTMLElement | null} */ (form.querySelector('[data-form-error]'));
+    if (over && region && !region.hidden && form.getAttribute('data-error') === 'busy') {
+      region.textContent = text(form, null, 'data-message-retry');
+    }
   };
-  const timer = setTimeout(end, delay);
+  const timer = setTimeout(() => end(true), delay);
   WAITING.set(form, { until: Date.now() + delay, end });
 }
 
@@ -1567,19 +1589,27 @@ function setDescribedBy(control, id, on) {
 }
 
 /**
- * Mark a control outside <form-field> with a server's message: custom
- * validity (so the summary lists it), aria-invalid, and a pointer to its
- * line in the form-level region when it has one. Editing any control of
- * that name takes the message back, and so does the next submit or a reset.
+ * Mark a control outside <form-field> with a server's message:
+ * aria-invalid, and a pointer to its line in the form-level region when it
+ * has one. Editing any control of that name takes the message back, and so
+ * does the next submit or a reset.
+ *
+ * With `blocking` the message is the control's custom validity too, which
+ * is how the summary comes to list it. That is for a form the coordinator
+ * validates: it takes the message back before it checks the next attempt.
+ * Where the browser validates, a custom validity would stop that attempt
+ * before any script heard of it, so there the message is shown and held,
+ * and is nobody's validity.
  *
  * @param {HTMLFormElement} form
  * @param {HTMLInputElement} control - The control that carries the message
  * @param {Element[]} group - Every control of that name (a radio group has several)
  * @param {string} message
  * @param {HTMLElement|null} line - The control's line in the form-level region
+ * @param {boolean} [blocking]
  */
-function markServerError(form, control, group, message, line) {
-  control.setCustomValidity(message);
+function markServerError(form, control, group, message, line, blocking = true) {
+  if (blocking) control.setCustomValidity(message);
   control.setAttribute('aria-invalid', 'true');
   MARKED.add(control);
   if (line) setDescribedBy(control, line.id, true);
@@ -1590,7 +1620,7 @@ function markServerError(form, control, group, message, line) {
       el.removeEventListener('change', undo);
     }
     SERVER_ERRORS.get(form)?.delete(undo);
-    control.setCustomValidity('');
+    if (blocking) control.setCustomValidity('');
     if (control.validity.valid) {
       control.removeAttribute('aria-invalid');
       MARKED.delete(control);
@@ -1655,9 +1685,19 @@ function mapServerErrors(form, read) {
   if (read.fields.length === 0 && read.form.length === 0) return false;
 
   const summary = /** @type {any} */ (form)._vbSummary;
+  // Where the browser validates the form (data-submit without
+  // data-validate), it does so before any submit event. A message made the
+  // control's validity there would stop the next attempt before the
+  // coordinator heard of it, however the attempt started (a click, Enter,
+  // requestSubmit()). So there a message is shown and held, and is not a
+  // validity: a server's word about the last attempt never stops the next.
+  const blocking = form.hasAttribute('novalidate');
   // The problem's own words lead (F-X4).
   /** @type {HTMLElement[]} */
   const lines = read.form.map(errorLine);
+  /** The first control a message was put at, for focus when nothing else takes it. */
+  /** @type {HTMLElement | null} */
+  let firstAt = null;
 
   const named = /** @type {any[]} */ (listedElements(form))
     .filter(el => controlName(el) !== '' && !isButton(el))
@@ -1673,7 +1713,8 @@ function mapServerErrors(form, read) {
 
     const formField = controls.map(el => owningFormField(el)).find(Boolean);
     if (formField) {
-      formField.setError(message);
+      formField.setError(message, { blocking });
+      firstAt ??= formField.input;
       // Clear custom validity on next input so resubmission works
       formField.input?.addEventListener('input', () => formField.clearError(), { once: true });
       rememberServerError(form, () => formField.clearError());
@@ -1682,8 +1723,11 @@ function mapServerErrors(form, read) {
 
     const control = controls.find(el => el.willValidate && typeof el.setCustomValidity === 'function');
     if (control) {
-      const line = summary ? null : errorLine(`${getLabelText(form, control)}: ${message}`);
-      markServerError(form, control, controls, message, line);
+      // The summary lists a control by its validity. A message that is not
+      // one has its line in the form-level region instead.
+      const line = summary && blocking ? null : errorLine(`${getLabelText(form, control)}: ${message}`);
+      markServerError(form, control, controls, message, line, blocking);
+      firstAt ??= control;
       if (line) lines.push(line);
       continue;
     }
@@ -1701,7 +1745,7 @@ function mapServerErrors(form, read) {
     // and view point at one place. Beside a focused summary it is shown.
     showFormError(form, { lines, focus: !inSummary, scroll: false });
   } else if (!inSummary) {
-    firstInvalidControl(form)?.focus();
+    (firstInvalidControl(form) ?? (firstAt && isFocusable(firstAt) ? firstAt : null))?.focus();
   }
   return true;
 }
@@ -1725,6 +1769,78 @@ function submitNatively(form, submitter) {
 }
 
 // ── Form enhancement ─────────────────────────────────────────────────
+
+/**
+ * Take over the marks a server rendered into a form outside <form-field>
+ * (a field holds its own, F-K1). They say what was wrong with the last
+ * attempt, so they go the way a message from a JSON answer goes: at an
+ * edit, at the next submit, at a reset. Left alone they stayed for good,
+ * and one on a group stopped every later submit.
+ *
+ *  - A fieldset marked data-invalid that the coordinator does not judge
+ *    itself (it has no data-min-checked or data-max-checked): the mark,
+ *    and the text of its own <output>.
+ *  - A control marked aria-invalid="true": the mark, and the text of the
+ *    <output class="error"> it points at.
+ *  - A form-level error region that is shown: its text is the server's
+ *    word about that attempt, not the form's standing text for a failure.
+ *
+ * @param {HTMLFormElement} form
+ */
+function adoptServerMarks(form) {
+  /**
+   * @param {Element[]} sources - Where an edit takes the mark back
+   * @param {() => void} takeBack
+   */
+  const hold = (sources, takeBack) => {
+    const undo = () => {
+      for (const el of sources) {
+        el.removeEventListener('input', undo);
+        el.removeEventListener('change', undo);
+      }
+      SERVER_ERRORS.get(form)?.delete(undo);
+      takeBack();
+    };
+    for (const el of sources) {
+      el.addEventListener('input', undo);
+      el.addEventListener('change', undo);
+    }
+    rememberServerError(form, undo);
+  };
+
+  const judged = new Set(groupFieldsets(form));
+  for (const fs of form.querySelectorAll('fieldset[data-invalid]')) {
+    if (judged.has(fs)) continue;
+    hold([fs], () => {
+      fs.removeAttribute('data-invalid');
+      const output = fs.querySelector(':scope > output');
+      if (output) output.textContent = '';
+    });
+  }
+
+  const listed = /** @type {any[]} */ (listedElements(form));
+  for (const control of listed) {
+    if (control.getAttribute('aria-invalid') !== 'true' || control.closest('form-field') || isButton(control)) continue;
+    const output = findErrorOutput(control);
+    const group = control.type === 'radio'
+      ? listed.filter(el => el.type === 'radio' && controlName(el) === controlName(control))
+      : [control];
+    // From here on the mark is one of the coordinator's own.
+    MARKED.add(control);
+    hold(group, () => {
+      if (output) output.textContent = '';
+      // A control the browser itself finds invalid keeps its mark.
+      if (control.validity?.valid === false) return;
+      control.removeAttribute('aria-invalid');
+      MARKED.delete(control);
+    });
+  }
+
+  const region = /** @type {HTMLElement | null} */ (form.querySelector('[data-form-error]'));
+  if (region && !region.hidden && (region.textContent ?? '').trim() !== '' && !AUTHORED_ERROR.has(region)) {
+    AUTHORED_ERROR.set(region, null);
+  }
+}
 
 function enhanceForm(form) {
   // By the element, not by its attribute: a copy made with cloneNode()
@@ -1755,6 +1871,8 @@ function enhanceForm(form) {
     fs.addEventListener('change', () => checkFieldset(form, fs));
   }
 
+  adoptServerMarks(form);
+
   // A value that is already there when the form arrives (rendered by the
   // server, restored by the browser) is held to its type from the start,
   // as a native constraint would hold it: a wizard step, for one, asks
@@ -1769,23 +1887,32 @@ function enhanceForm(form) {
     }
     e.preventDefault();
 
+    const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
+    // method="dialog" (on the form, or as formmethod on the pressed button:
+    // a dialog's Cancel) is the browser's own. It closes the dialog and
+    // sends nothing, so in every mode the browser is handed the submission.
+    const closesDialog = submitMethod(form, submitter) === 'dialog';
+
     // In-flight guard: one request per submission. While a fetch-mode
     // request is pending, a second submit is dropped whichever way it
     // arrives (Enter, another button, script). aria-disabled on the button
-    // stops none of those.
-    if (form.hasAttribute('data-submitting')) return;
-
-    const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
+    // stops none of those. A dialog's Cancel is not a second request: the
+    // dialog closes, the request goes on, and what comes of it is shown in
+    // the form. (An upload has no time limit, and a touch screen has no
+    // Escape: without this a stalled one would hold the user in the dialog.)
+    const sending = form.hasAttribute('data-submitting');
+    if (sending && !closesDialog) return;
 
     // The server asked for a pause (F-O7): until it is over the form is not
-    // sent again. A dialog's Cancel sends nothing, so it is not held back,
-    // and it is not a new attempt either: the wait goes on, and so does the
-    // message that says why the form cannot be sent.
+    // sent again. A dialog's Cancel is not held back by that either.
     const waiting = WAITING.get(form);
     const held = waiting !== undefined && waiting.until > Date.now();
-    if (held && submitMethod(form, submitter) !== 'dialog') return;
+    if (held && !closesDialog) return;
 
-    if (!held) {
+    // Closing the dialog over a pending request or a pause is not a new
+    // attempt: the pause goes on, and so does what the form says about the
+    // last attempt.
+    if (!held && !sending) {
       waiting?.end();
       resetStatus(form);
       // What the server said was about the last attempt. This is a new one.
@@ -1808,7 +1935,10 @@ function enhanceForm(form) {
     }
     TYPE_BLOCKED.set(form, mistyped);
 
-    const valid = skip || (form.checkValidity() && !form.querySelector('fieldset[data-invalid]') && mistyped.length === 0);
+    // Only a group the coordinator judges counts here: a fieldset that
+    // merely carries data-invalid (a server rendered it so) says nothing
+    // about this attempt.
+    const valid = skip || (form.checkValidity() && !groupFieldsets(form).some(fs => fs.hasAttribute('data-invalid')) && mistyped.length === 0);
 
     if (!valid) {
       if (summary) {
@@ -1838,10 +1968,6 @@ function enhanceForm(form) {
     // Read as an attribute: a control named "dataset" would stand in for
     // the property.
     const submitMode = (form.getAttribute('data-submit') ?? 'native').trim().toLowerCase();
-    // method="dialog" (on the form, or as formmethod on the pressed button:
-    // a dialog's Cancel) is the browser's own. It closes the dialog and
-    // sends nothing, so in every mode the browser is handed the submission.
-    const closesDialog = submitMethod(form, submitter) === 'dialog';
 
     // What the markup alone gets wrong (a method, an encoding, a header
     // name fetch mode cannot send) is settled before vb:beforesubmit, so
@@ -1894,7 +2020,10 @@ function enhanceForm(form) {
     setTimeout(() => {
       if (e.defaultPrevented) return;
       clearServerErrors(form);
-      clearErrorStatus(form);
+      // While a server's pause lasts the form still cannot be sent, and it
+      // goes on saying why: a reset empties the fields, not the wait.
+      const waiting = WAITING.get(form);
+      if (!(waiting && waiting.until > Date.now())) clearErrorStatus(form);
       // A type message was about the value that has just gone.
       for (const control of getTypedControls(form)) checkValueType(control, form);
     });
@@ -1963,21 +2092,6 @@ export function initFormCoordinator() {
   // right. On the document too, for a control outside its form's subtree.
   document.addEventListener('input', unmarkIfValid);
   document.addEventListener('change', unmarkIfValid);
-
-  // Where the browser validates the form (data-submit without
-  // data-validate), it does so before any submit event, and a server's
-  // message is held as custom validity: the old message would stop the new
-  // attempt before the coordinator heard of it. So the messages are taken
-  // back at the click that starts the attempt. Enter in a field clicks the
-  // form's default button, and a button outside the form (form="") is
-  // found through its form owner.
-  document.addEventListener('click', (e) => {
-    const button = /** @type {any} */ (e.target instanceof Element ? e.target.closest('button, input') : null);
-    const form = button?.form;
-    if (!form || (button.type !== 'submit' && button.type !== 'image')) return;
-    if (!form.hasAttribute('data-vb-enhanced') || form.hasAttribute('novalidate') || button.hasAttribute('formnovalidate')) return;
-    forgetLastAttempt(form);
-  }, true);
 
   // A page restored from the back/forward cache comes back exactly as it
   // was left. For a form that was followed by a redirect, that is still in

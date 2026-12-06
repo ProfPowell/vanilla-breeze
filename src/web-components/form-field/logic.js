@@ -193,13 +193,23 @@ class FormField extends VBElement {
    * Set a programmatic error (e.g. from server validation). The message is
    * also set as the native control's custom validity, so the form will not
    * submit; it is cleared on the user's next edit (or by clearError()).
+   *
+   * With `blocking: false` the message is shown and held in the same way,
+   * and is not made the control's validity. That is for a message about a
+   * value that was already sent, on a form the browser validates: there a
+   * custom validity would stop the next submit before any script heard of
+   * it, and only the server can say whether the new attempt is right.
+   *
    * @param {string} message - The error message to display
+   * @param {{ blocking?: boolean }} [options] - blocking: false shows the message without making the control invalid
    */
-  setError(message) {
+  setError(message, { blocking = true } = {}) {
     if (!this.#control) return;
+    // A message this field made the control's validity earlier goes first.
+    this.#clearOwnError();
     this.#customMessage = message;
     const native = this.#nativeTarget();
-    if (native) native.setCustomValidity(message);
+    if (native && blocking) native.setCustomValidity(message);
     this.validate();
   }
 

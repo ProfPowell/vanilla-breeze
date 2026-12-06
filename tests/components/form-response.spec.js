@@ -269,6 +269,8 @@ test('[F-O7] a 429 with Retry-After: the form waits that long, then can be sent 
   expect(posts(sent)).toBe(1);
   await page.clock.fastForward(1100);
   await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+  // "Wait a moment" is no longer true: the form says that it can be sent.
+  await expect(page.locator('#f [data-form-error]')).toHaveText('You can try again now.');
   await page.locator('#t').press('Enter');
   await expect.poll(() => posts(sent)).toBe(2);
 });
@@ -509,4 +511,79 @@ test('[F-X4] a server message goes when its field is edited, and all of them at 
   await page.check('[name="lists[]"][value="b"]');
   await expect(page.locator('[name="lists[]"]').first()).not.toHaveAttribute('aria-invalid', /.*/);
   await expect(page.locator('#f [data-form-error] [data-form-error-line]')).toHaveText(['Not saved.']);
+});
+
+test('[F-X4] with data-submit alone a server message stops no submit, however the submit starts', async ({ page }) => {
+  // requestSubmit() is validated by the browser before any event, as a click is.
+  await loadForm(page, `<form id="f" action="/__form/invalid" method="post" data-submit="fetch">
+    <form-field><label for="email">Email</label><input id="email" name="email" value="a@example.com"><output class="error" for="email"></output></form-field>
+    <label for="code">Code</label><input id="code" name="code" value="1234"></form>`, 'form[data-vb-enhanced] form-field[data-upgraded]');
+  const sent = recordRequests(page);
+  const submit = () => page.evaluate(() => /** @type {HTMLFormElement} */ (document.getElementById('f')).requestSubmit());
+  await submit();
+  await expect(page.locator('output[for="email"]')).toHaveText('That address is already registered.');
+  await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#f [data-form-error]')).toContainText('Code:');
+  expect(posts(sent)).toBe(1);
+  // Neither message is the control's validity: the browser has nothing to stop the next attempt with.
+  expect(await page.evaluate(() => ['email', 'code'].map((id) => /** @type {HTMLInputElement} */ (document.getElementById(id)).validity.valid))).toEqual([true, true]);
+  await submit();
+  await expect.poll(() => posts(sent)).toBe(2);
+});
+
+test('[F-X4] with data-submit alone, a message that has only its field to show it takes focus there', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="${answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({ errors: [{ detail: 'That address is taken.', pointer: '#/email' }] }) })}" method="post" data-submit="fetch">
+    <label for="first">First</label><input id="first" name="first" value="x">
+    <form-field><label for="email">Email</label><input id="email" name="email" value="a@example.com"><output class="error" for="email"></output></form-field>
+    <button id="go">Send</button></form>`, 'form[data-vb-enhanced] form-field[data-upgraded]');
+  await page.click('#go');
+  await expect(page.locator('output[for="email"]')).toHaveText('That address is taken.');
+  await expect(page.locator('#email')).toBeFocused();
+  expect(await page.locator('#email').evaluate((el) => /** @type {HTMLInputElement} */ (el).validity.valid)).toBe(true);
+});
+
+test('[F-S1] a dialog can be cancelled while its form is being sent: the request goes on, and what comes of it is in the form', async ({ page }) => {
+  await loadForm(page, `<dialog id="d"><form id="f" action="/__form/slow?ms=1200" method="post" data-submit="fetch">
+    <label for="t">Title</label><input id="t" name="t" value="T">
+    <button id="go">Send</button><button id="no" formmethod="dialog" formnovalidate>Cancel</button></form></dialog>`);
+  const sent = recordRequests(page);
+  await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById('d')).showModal());
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+  await page.click('#no');
+  await expect(page.locator('#d')).not.toHaveAttribute('open', /.*/);
+  // Still the one request: it is not sent again, and the form shows how it ended.
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+  expect(posts(sent)).toBe(1);
+});
+
+test('[F-O7] during the wait every submit control is unavailable, not only the one that was pressed', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM(answer({ status: '429', 'h.retry-after': '5' }))
+    .replace('</form>', '<button id="draft" name="draft" value="1">Save draft</button><button id="clear" type="reset">Clear</button><button id="off" aria-disabled="true">Later</button></form>'));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#draft')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#clear')).not.toHaveAttribute('aria-disabled', /.*/);
+  await page.clock.fastForward(5100);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+  await expect(page.locator('#draft')).not.toHaveAttribute('aria-disabled', /.*/);
+  // A control the author had marked stays as the author marked it.
+  await expect(page.locator('#off')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('[F-O7] a reset during the wait leaves the form saying why it cannot be sent; when the wait is over the form says that', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM(answer({ ...problem(429, { detail: 'Too many messages. Try again in five seconds.' }), 'h.retry-after': '5' }), 'data-message-retry="Jetzt geht es wieder."'));
+  await page.click('#go');
+  const region = page.locator('#f [data-form-error]');
+  await expect(region).toHaveText('Too many messages. Try again in five seconds.');
+  await page.evaluate(() => /** @type {HTMLFormElement} */ (document.getElementById('f')).reset());
+  await page.clock.fastForward(100);
+  await expect(region).toBeVisible();
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await page.clock.fastForward(5000);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+  await expect(region).toHaveText('Jetzt geht es wieder.');
 });

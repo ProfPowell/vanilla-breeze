@@ -532,6 +532,64 @@ test('[F-R3] a form whose id the answer does not hold, though it holds the form:
   expect(said).toHaveLength(1);
 });
 
+// ── Marks the server rendered, outside <form-field> ──────────────────
+
+const GROUP = (attrs) => `<form id="f" action="/__form/ok" method="post" ${attrs}>
+  <fieldset id="lists" data-invalid><legend>Lists</legend>
+    <label><input type="checkbox" id="a" name="lists" value="a"> A</label><label><input type="checkbox" name="lists" value="b"> B</label>
+    <output>Choose at least one list.</output></fieldset>
+  <button id="go">Send</button></form>`;
+
+for (const attrs of ['data-validate data-submit="fetch"', 'data-submit="fetch"']) {
+  test(`a group the server marked invalid does not stop the next submit (${attrs})`, async ({ page }) => {
+    await loadForm(page, GROUP(attrs));
+    await page.click('#go');
+    await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+    await expect(page.locator('#lists')).not.toHaveAttribute('data-invalid', /.*/);
+  });
+}
+
+test('a group the server marked invalid loses the mark and its message when the user changes the group', async ({ page }) => {
+  await loadForm(page, GROUP('data-validate data-submit="fetch"'));
+  await page.check('#a');
+  await expect(page.locator('#lists')).not.toHaveAttribute('data-invalid', /.*/);
+  await expect(page.locator('#lists > output')).toHaveText('');
+});
+
+test('a group the coordinator judges is still judged by it, whatever mark it arrived with', async ({ page }) => {
+  await loadForm(page, GROUP('data-validate data-submit="fetch"').replace('data-invalid>', 'data-invalid data-min-checked="1">'));
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await page.waitForTimeout(200);
+  expect(sent.filter((r) => r.method === 'POST')).toHaveLength(0);
+  await expect(page.locator('#lists')).toHaveAttribute('data-invalid', '');
+  await page.check('#a');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+});
+
+test('a control the server marked invalid, outside a form-field, loses the mark at an edit and at the next submit', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="${answer({ status: '500' })}" method="post" data-submit="fetch">
+    <label for="t">Title</label><input id="t" name="t" value="x" aria-invalid="true" aria-describedby="t-error"><output id="t-error" class="error">That title is taken.</output>
+    <label for="u">Other</label><input id="u" name="u" value="y" aria-invalid="true">
+    <button id="go">Send</button></form>`);
+  await page.fill('#t', 'another');
+  await expect(page.locator('#t')).not.toHaveAttribute('aria-invalid', /.*/);
+  await expect(page.locator('#t-error')).toHaveText('');
+  await expect(page.locator('#u')).toHaveAttribute('aria-invalid', 'true');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#u')).not.toHaveAttribute('aria-invalid', /.*/);
+});
+
+test('a form-level error the server rendered is about the last attempt: it is not the standing text for a later failure', async ({ page }) => {
+  await loadForm(page, FORM(answer({ status: '500' })).replace('<label', '<p data-form-error role="alert">That coupon has expired.</p><label'));
+  await expect(page.locator('#f [data-form-error]')).toHaveText('That coupon has expired.');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('Something went wrong. Please try again.');
+});
+
 // ── Accepted, or refused? The status is not all an answer says ───────
 
 const UPLOAD = (action) => FORM(action, 'enctype="multipart/form-data" data-autosave="said-draft"')
