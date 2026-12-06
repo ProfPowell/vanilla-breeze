@@ -1,0 +1,20 @@
+[
+  { "name": "F-N1 plain", "entries": [["a", "1"]], "expect": { "a": "1" } },
+  { "name": "F-N1 key", "entries": [["customer[email]", "a@example.com"]], "expect": { "customer": { "email": "a@example.com" } } },
+  { "name": "F-N1 index", "entries": [["items[0][sku]", "A-100"], ["items[0][qty]", "2"]], "expect": { "items": [{ "sku": "A-100", "qty": "2" }] } },
+  { "name": "F-N1 append", "entries": [["tags[]", "a"], ["tags[]", "b"]], "expect": { "tags": ["a", "b"] } },
+  { "name": "F-N1 sparse", "entries": [["a[2]", "x"]], "expect": { "a": [null, null, "x"] } },
+  { "name": "F-N1 leading zero is a key", "entries": [["a[01]", "x"]], "expect": { "a": { "01": "x" } } },
+  { "name": "F-N2 unclosed", "entries": [["a[b", "1"]], "expect": { "a[b": "1" } },
+  { "name": "F-N2 starts with bracket", "entries": [["[x]", "1"]], "expect": { "[x]": "1" } },
+  { "name": "F-N2 text after bracket", "entries": [["a[b]c", "1"]], "expect": { "a[b]c": "1" } },
+  { "name": "F-N2 append not last", "entries": [["a[][b]", "1"]], "expect": { "a[][b]": "1" } },
+  { "name": "F-N3 index limit", "entries": [["a[1000]", "x"], ["b[999999999]", "y"]], "expect": { "a[1000]": "x", "b[999999999]": "y" } },
+  { "name": "F-N3 eight segments", "entries": [["a[b][c][d][e][f][g][h]", "x"]], "expect": { "a": { "b": { "c": { "d": { "e": { "f": { "g": { "h": "x" } } } } } } } } },
+  { "name": "F-N3 nine segments", "entries": [["a[b][c][d][e][f][g][h][i]", "x"]], "expect": { "a[b][c][d][e][f][g][h][i]": "x" } },
+  { "name": "F-N4 proto", "entries": [["__proto__[polluted]", "yes"], ["constructor[prototype][polluted]", "yes"]], "expect": { "__proto__": { "polluted": "yes" }, "constructor": { "prototype": { "polluted": "yes" } } } },
+  { "name": "F-N5 two values", "entries": [["phone", "1"], ["phone", "2"]], "expect": { "phone": ["1", "2"] } },
+  { "name": "F-N5 append to a value", "entries": [["a", "1"], ["a[]", "2"]], "expect": { "a": ["1", "2"] } },
+  { "name": "F-N5 key under a list", "entries": [["a[0]", "x"], ["a[b]", "y"]], "expect": { "a": { "0": "x", "b": "y" } } },
+  { "name": "F-N5 container under a value", "entries": [["a", "1"], ["a[b]", "2"]], "expect": { "a": { "": "1", "b": "2" } } }
+]
