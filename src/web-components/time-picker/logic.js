@@ -876,7 +876,9 @@ class TimePicker extends VBElement {
   /** @param {boolean} [notify=true] dispatch `input` on the inner input (form-field listens) */
   #syncFormValue(notify = true) {
     const val = this.value;
-    this.#internals.setFormValue(val || null);
+    // Always one entry, an empty value when no time is set, as the
+    // <input type="time"> it stands for submits.
+    this.#internals.setFormValue(val);
     this.#input.value = val;
     if (notify) this.#input.dispatchEvent(new Event('input', { bubbles: true }));
   }

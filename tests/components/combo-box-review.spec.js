@@ -135,7 +135,8 @@ test('removeAttribute("value") clears the selection', async ({ page }) => {
       form: new FormData(/** @type {HTMLFormElement} */ (document.getElementById('f'))).getAll('fruit'),
     };
   });
-  expect(r).toEqual({ value: '', text: '', selected: 0, form: [] });
+  // One entry with an empty value, as the plain <input> it enhances submits.
+  expect(r).toEqual({ value: '', text: '', selected: 0, form: [''] });
 });
 
 test('multi-mode change detail carries source', async ({ page }) => {

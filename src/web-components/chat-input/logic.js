@@ -203,7 +203,9 @@ class ChatInput extends VBElement {
 
   #syncFormValue() {
     const val = this.value;
-    this.#internals.setFormValue(val || null);
+    // Always one entry, an empty value when nothing is typed, as a
+    // <textarea> submits.
+    this.#internals.setFormValue(val);
   }
 
   #validate() {

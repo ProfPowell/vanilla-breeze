@@ -584,8 +584,10 @@ class ComboBox extends VBElement {
         this.#internals.setFormValue(null);
       }
     } else {
+      // Single mode always submits one entry, an empty value when nothing
+      // is selected, as the plain <input> it enhances submits.
       if (this.#selectedValue) this.#internals.setFormValue(this.#selectedValue, this.#selectedLabel);
-      else this.#internals.setFormValue(null);
+      else this.#internals.setFormValue('');
     }
   }
 

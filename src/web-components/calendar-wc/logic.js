@@ -369,6 +369,8 @@ class CalendarWc extends VBElement {
     this.#build();
     this.#renderMonth();
     this.#built = true;
+    // The form value exists from the start, not only after a first selection.
+    this.#syncFormValue();
   }
 
   /** Force a re-render of the current view. Useful after setting JS-only properties. */
@@ -581,7 +583,10 @@ class CalendarWc extends VBElement {
   /** Sync form value via ElementInternals when participating in a form */
   #syncFormValue() {
     if (this.#internals && this.getAttribute('name')) {
-      this.#internals.setFormValue(this.value);
+      // A calendar that can select always submits one entry, an empty value
+      // when nothing is selected, as a date input does. One that cannot
+      // select (data-selection="none") is not a form control: no entry.
+      this.#internals.setFormValue(this.#selectionMode === 'none' ? null : (this.value ?? ''));
     }
   }
 

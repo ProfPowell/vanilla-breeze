@@ -1144,7 +1144,9 @@ class DatePicker extends VBElement {
   /** @param {boolean} [notify=true] dispatch `input` on the inner input (form-field listens) */
   #syncFormValue(notify = true) {
     const val = this.#selectedDate ? toISO(this.#selectedDate) : '';
-    this.#internals.setFormValue(val || null);
+    // Always one entry, an empty value when no date is set, as the
+    // <input type="date"> it stands for submits.
+    this.#internals.setFormValue(val);
     this.#input.value = val;
     if (notify) this.#input.dispatchEvent(new Event('input', { bubbles: true }));
   }

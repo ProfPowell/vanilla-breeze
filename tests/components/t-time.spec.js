@@ -219,7 +219,7 @@ test.describe('time-picker', () => {
     await expect(page.locator('#fs-tp .time-input')).toHaveAccessibleName('Fieldset time');
   });
 
-  test('empty value: unset submits nothing, required → valueMissing; clearing works', async ({ page }) => {
+  test('empty value: unset submits an empty entry, required → valueMissing; clearing works', async ({ page }) => {
     await load(page, 'time-picker', FORM);
     const r = await page.evaluate(() => {
       const slot = /** @type {any} */ (document.getElementById('slot-tp'));
@@ -230,9 +230,10 @@ test.describe('time-picker', () => {
       const fd2 = new FormData(/** @type {HTMLFormElement} */ (document.getElementById('f')));
       return { before, cleared: tp.value, meet: fd2.get('meet'), innerName: document.getElementById('meet').getAttribute('name') };
     });
-    expect(r.before).toEqual({ value: '', missing: true, text: '', submitted: null });
+    // An empty picker submits one empty entry, as an empty <input type="time"> does.
+    expect(r.before).toEqual({ value: '', missing: true, text: '', submitted: '' });
     expect(r.cleared).toBe('');
-    expect(r.meet).toBeNull();
+    expect(r.meet).toBe('');
     expect(r.innerName).toBeNull();
 
     // Clearing by typing: empty text + Enter.

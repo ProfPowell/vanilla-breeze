@@ -291,7 +291,8 @@ test('clearing the text clears the value, form value, and fires change', async (
       detail: window.__detail,
     };
   });
-  expect(r).toEqual({ value: '', form: null, valid: false, detail: { value: '', date: null, source: 'keyboard' } });
+  // The form value is an empty entry, as an empty <input type="date"> submits.
+  expect(r).toEqual({ value: '', form: '', valid: false, detail: { value: '', date: null, source: 'keyboard' } });
 });
 
 test("value = '' clears through the API", async ({ page }) => {
