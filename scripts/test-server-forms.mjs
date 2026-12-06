@@ -18,7 +18,13 @@
  *   /__form/invalid      422, JSON { errors: { name: message } }
  *   /__form/error        500
  *   /__form/hang         never answers
+ *
+ * /__form/answer and /__form/contract/* are in test-server-contract.mjs:
+ * an answer made to order, and an endpoint that follows the form
+ * submission contract.
  */
+
+import { handleContractRoute } from './test-server-contract.mjs';
 
 /** One message for a field in <form-field>, a bare field, a radio group, a hidden field and no field. */
 const INVALID = {
@@ -88,6 +94,9 @@ function send(res, status, type, body, headers = {}) {
 export function handleFormRoute(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (!url.pathname.startsWith('/__form/')) return false;
+
+  // The contract routes read the body, so they come before it is let go.
+  if (handleContractRoute(req, res, url)) return true;
 
   // The body is not used. Reading it to the end keeps the connection usable.
   req.resume();
