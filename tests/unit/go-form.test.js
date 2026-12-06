@@ -181,4 +181,23 @@ describe('answering (server rules 3 and 4)', () => {
     assert.match(html, /^<!doctype html>/i);
     assert.match(html, /<main>[\s\S]*<h1>Message sent<\/h1>[\s\S]*Thank you, &lt;Ada&gt;\.[\s\S]*<\/main>/);
   });
+
+  it('every sentence of a generated page can be the site\'s own: the title, the way back, the page language', async () => {
+    const text = { title: 'Das hat nicht geklappt', back: 'Mit <Zurück> kommen Sie zum Formular.', again: 'Formular neu öffnen', lang: 'de' };
+    const wrong = await invalid(nav, { detail: 'Nicht gespeichert.', errors }, { text }).text();
+    assert.match(wrong, /<html lang="de">/);
+    assert.match(wrong, /<h1>Das hat nicht geklappt<\/h1>/);
+    assert.match(wrong, /<p>Mit &lt;Zurück&gt; kommen Sie zum Formular\.<\/p>/);
+    assert.match(wrong, />Formular neu öffnen<\/a>/);
+    assert.doesNotMatch(wrong, /There is a problem|Back button|open the form again/);
+
+    const refused = await refuse(nav, 503, 'Nicht eingerichtet.', {}, { text }).text();
+    assert.match(refused, /<h1>Das hat nicht geklappt<\/h1>[\s\S]*Nicht eingerichtet\./);
+    assert.doesNotMatch(refused, /There is a problem|Back button/);
+
+    const made = await page(200, { title: 'Gesendet', back: true, text: { back: 'Zurück zum Formular.', lang: 'de' } }).text();
+    assert.match(made, /<html lang="de">[\s\S]*<title>Gesendet<\/title>[\s\S]*Zurück zum Formular\./);
+    // Left out, each is the English it was.
+    assert.match(await invalid(nav, { errors }).text(), /<html lang="en">[\s\S]*<h1>There is a problem<\/h1>[\s\S]*Back button/);
+  });
 });

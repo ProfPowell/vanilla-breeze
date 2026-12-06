@@ -225,6 +225,118 @@ describe('POST /go/contact with a body that is not a contact form (Review Focus 
   });
 });
 
+describe('/go/contact takes a form post [F-Z1 F-Z3 F-Z4]', () => {
+  const makeEnv = (extra = {}) => {
+    const store = new Map();
+    return { store, VB_KV: { async get(k) { return store.get(k) ?? null; }, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); } },
+      CONTACT_TO: 'owner@site.test', GO_EMAIL_RECORD_ONLY: '1', ...extra };
+  };
+  const NAVIGATION = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', accept: 'text/html,application/xhtml+xml' };
+  const FETCH_HTML = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8' };
+  const VALID = { name: 'Ada', email: 'ada@example.com', message: 'Hi', to: 'victim@example.com' };
+  const post = (fields, headers) => new Request('https://site.test/go/contact', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: typeof fields === 'string' ? fields : new URLSearchParams(fields).toString() });
+  const recipients = (env) => [...env.store.values()].map((v) => JSON.parse(v).to);
+
+  it('a navigation is redirected to the page the server names, and the mail goes to the configured inbox', async () => {
+    const env = makeEnv({ CONTACT_DONE_URL: '/contact/thanks/' });
+    const res = await submitContact(post(VALID, NAVIGATION), env);
+    assert.deepEqual([res.status, res.headers.get('location')], [303, '/contact/thanks/']);
+    assert.deepEqual(recipients(env), ['owner@site.test']);
+  });
+
+  it('a fetch that accepts HTML gets 204 with the same Location', async () => {
+    const res = await submitContact(post(VALID, FETCH_HTML), makeEnv({ CONTACT_DONE_URL: '/contact/thanks/' }));
+    assert.deepEqual([res.status, res.headers.get('location')], [204, '/contact/thanks/']);
+  });
+
+  for (const done of [undefined, '', 'https://evil.test/', '//evil.test/x', '/\\evil.test/x', 'thanks', '/thanks\r\nSet-Cookie: a=b', '/a b', 7]) {
+    it(`with CONTACT_DONE_URL ${JSON.stringify(done)} it confirms on a page of its own`, async () => {
+      const res = await submitContact(post(VALID, NAVIGATION), makeEnv(done === undefined ? {} : { CONTACT_DONE_URL: done }));
+      assert.deepEqual([res.status, res.headers.get('location')], [200, null]);
+      assert.match(await res.text(), /<h1>Message sent<\/h1>/);
+      // A value that is set and cannot be used is a mistake the operator is told about.
+      assert.equal(logged.some((line) => line.includes('CONTACT_DONE_URL')), done !== undefined && done !== '');
+    });
+  }
+
+  it('white space around CONTACT_DONE_URL is ignored, as around CONTACT_TO', async () => {
+    const res = await submitContact(post(VALID, NAVIGATION), makeEnv({ CONTACT_DONE_URL: ' /contact/thanks/\n' }));
+    assert.deepEqual([res.status, res.headers.get('location')], [303, '/contact/thanks/']);
+  });
+
+  it('reads multipart too', async () => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(VALID)) body.append(k, v);
+    const res = await submitContact(new Request('https://site.test/go/contact', { method: 'POST', headers: NAVIGATION, body }), makeEnv());
+    assert.equal(res.status, 200);
+  });
+
+  it('a JSON client gets what it got before', async () => {
+    const res = await submitContact(new Request('https://site.test/go/contact', {
+      method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(VALID) }), makeEnv());
+    assert.equal(res.status, 202);
+    assert.equal((await res.json()).status, 'queued');
+  });
+
+  it('an invalid navigation gets a page that lists the errors; an invalid fetch gets problem JSON', async () => {
+    const env = makeEnv();
+    const page = await submitContact(post({ ...VALID, name: '' }, NAVIGATION), env);
+    assert.deepEqual([page.status, page.headers.get('content-type')], [422, 'text/html; charset=utf-8']);
+    assert.match(await page.text(), /Enter your name\./);
+    const json = await submitContact(post({ ...VALID, name: '' }, FETCH_HTML), env);
+    assert.equal(json.headers.get('content-type'), 'application/problem+json');
+    assert.equal((await json.json()).errors[0].pointer, '#/name');
+    assert.equal(env.store.size, 0);
+  });
+
+  it('a navigation that is refused is told so on a page', async () => {
+    const closed = await submitContact(post(VALID, NAVIGATION), makeEnv({ CONTACT_TO: '' }));
+    assert.equal(closed.status, 503);
+    assert.match(await closed.text(), /The contact form is not set up on this site\./);
+    const foreign = await submitContact(post(VALID, { ...NAVIGATION, 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }), makeEnv());
+    assert.deepEqual([foreign.status, foreign.headers.get('content-type')], [403, 'text/html; charset=utf-8']);
+    const large = await submitContact(post({ ...VALID, message: 'x'.repeat(CONTACT_LIMITS.body) }, NAVIGATION), makeEnv());
+    assert.equal(large.status, 413);
+    assert.match(await large.text(), /The request is larger than 32 KB\./);
+  });
+
+  it('an empty form is an invalid form, not a malformed request', async () => {
+    const env = makeEnv();
+    const res = await submitContact(post('', FETCH_HTML), env);
+    assert.equal(res.status, 422);
+    assert.deepEqual((await res.json()).errors.map((e) => e.pointer), ['#/name', '#/email', '#/message']);
+    assert.equal(env.store.size, 0);
+  });
+
+  it('field names written to hurt are answered like any form: no 500, nothing reached through a name (Review Focus 3)', async () => {
+    const env = makeEnv();
+    const shaped = await submitContact(post('name[first]=Ada&email[]=a%40example.com&email[]=b%40example.com&message=Hi', FETCH_HTML), env);
+    assert.equal(shaped.status, 422);
+    assert.deepEqual((await shaped.json()).errors.map((e) => e.pointer), ['#/name', '#/email']);
+    const hostile = await submitContact(post('name=Ada&email=ada%40example.com&message=Hi&__proto__[polluted]=1&constructor[prototype][polluted]=1&a[999999999]=x', NAVIGATION), env);
+    assert.equal(hostile.status, 200);
+    assert.equal(/** @type {any} */ ({}).polluted, undefined);
+    assert.deepEqual(Object.keys(JSON.parse([...env.store.values()][0]).data).sort(), ['email', 'message', 'name', 'subject']);
+  });
+
+  it('every answer to a listed origin names that origin: the redirect and the pages too', async () => {
+    const listed = { 'sec-fetch-site': 'cross-site', origin: 'https://app.example.com' };
+    const allow = { GO_ALLOWED_ORIGINS: 'https://app.example.com' };
+    for (const [status, request, env] of [
+      [303, post(VALID, { ...NAVIGATION, ...listed }), makeEnv({ ...allow, CONTACT_DONE_URL: '/thanks/' })],
+      [204, post(VALID, { ...FETCH_HTML, ...listed }), makeEnv({ ...allow, CONTACT_DONE_URL: '/thanks/' })],
+      [200, post(VALID, { ...NAVIGATION, ...listed }), makeEnv(allow)],
+      [422, post({ ...VALID, name: '' }, { ...NAVIGATION, ...listed }), makeEnv(allow)],
+      [503, post(VALID, { ...NAVIGATION, ...listed }), makeEnv({ ...allow, CONTACT_TO: '' })],
+    ]) {
+      const res = await submitContact(request, env);
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get('access-control-allow-origin'), 'https://app.example.com', `on the ${status}`);
+    }
+  });
+});
+
 describe('OPTIONS /go/contact', () => {
   const options = (origin) => new Request('https://site.test/go/contact', { method: 'OPTIONS', headers: { origin } });
   it('allows POST from a listed origin only', () => {

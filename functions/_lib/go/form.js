@@ -392,28 +392,47 @@ function sameOriginReferer(request) {
 }
 
 /**
+ * The sentences a generated page writes itself, for a site in another
+ * language. Each one left out is the English below.
+ *
+ * @typedef {object} PageText
+ * @property {string} [title] - The heading of a page that refuses or reports errors ("There is a problem")
+ * @property {string} [back] - How to return to the form
+ * @property {string} [again] - The text of the link to the form, empty
+ * @property {string} [lang] - The page's language, for `<html lang>` ("en")
+ */
+
+const PAGE_TEXT = {
+  title: 'There is a problem',
+  back: 'Use your browser\'s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.',
+  again: 'Or open the form again, empty',
+  lang: 'en',
+};
+
+/**
  * A small complete page, for an endpoint that has no template: the title
  * as a heading, each message as a paragraph, `list` as a list. With `back`
  * (true, or the address of the form) it tells the reader how to return.
  * Every text is escaped.
  *
  * @param {number} status
- * @param {{ title: string, messages?: string[], list?: string[], back?: string | boolean | null }} content
+ * @param {{ title: string, messages?: string[], list?: string[], back?: string | boolean | null, text?: PageText }} content
  * @param {Record<string, string>} [headers]
  * @returns {Response}
  */
-export function page(status, { title, messages = [], list = [], back = null }, headers = {}) {
+export function page(status, { title, messages = [], list = [], back = null, text = {} }, headers = {}) {
+  const words = { ...PAGE_TEXT, ...text };
   const parts = [
     `<h1>${escapeHtml(title)}</h1>`,
-    ...messages.map((text) => `<p>${escapeHtml(text)}</p>`),
+    ...messages.map((message) => `<p>${escapeHtml(message)}</p>`),
   ];
-  if (list.length) parts.push(`<ul>\n${list.map((text) => `<li>${escapeHtml(text)}</li>`).join('\n')}\n</ul>`);
+  if (list.length) parts.push(`<ul>\n${list.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')}\n</ul>`);
   if (back) {
-    parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
-    if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">Or open the form again, empty</a></p>`);
+    parts.push(`<p>${escapeHtml(words.back)}</p>`);
+    if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">${escapeHtml(words.again)}</a></p>`);
   }
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(words.lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -444,6 +463,27 @@ export function seeOther(request, url, headers = {}) {
 }
 
 /**
+ * A page of this site to send a visitor to after a write, taken from the
+ * server's own configuration (never from the request): a path that starts
+ * with one `/`. Anything else is not used, and the operator is told. A
+ * full address, `//host` and `/\host` would all take the visitor to
+ * another site, and white space or a control character has no place in a
+ * header.
+ *
+ * @param {unknown} value - The setting, as the environment gives it
+ * @param {string} name - The setting's name, for the log
+ * @returns {string | null}
+ */
+export function donePath(value, name) {
+  if (value === undefined || value === null || value === '') return null;
+  const path = typeof value === 'string' ? value.trim() : '';
+  // One slash, then no second slash or backslash; no white space, no control character.
+  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(path)) return path;
+  console.error(`[go] ${name} is not a path on this site (it must start with one "/"), so it is not used.`);
+  return null;
+}
+
+/**
  * Answer invalid data (F-Z4), always with 422:
  *  - with `render`, to a client that accepts HTML: the page it returns,
  *    which is the form again with its errors;
@@ -453,19 +493,21 @@ export function seeOther(request, url, headers = {}) {
  *
  * @param {{ url: string, headers: Headers }} request
  * @param {{ detail?: string, errors: { detail: string, pointer?: string }[] }} problemBody
- * @param {{ render?: (problem: { detail?: string, errors: { detail: string, pointer?: string }[] }) => string, headers?: Record<string, string> }} [options]
+ * @param {{ render?: (problem: { detail?: string, errors: { detail: string, pointer?: string }[] }) => string, headers?: Record<string, string>, text?: PageText }} [options]
+ *   `text`: the generated page's own sentences, for a site in another language
  * @returns {Response}
  */
-export function invalid(request, problemBody, { render, headers = {} } = {}) {
+export function invalid(request, problemBody, { render, headers = {}, text = {} } = {}) {
   if (render && acceptsHtml(request)) {
     return new Response(render(problemBody), { status: 422, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
   }
   if (isNavigation(request)) {
     return page(422, {
-      title: 'There is a problem',
+      title: text.title ?? PAGE_TEXT.title,
       messages: problemBody.detail ? [problemBody.detail] : [],
       list: problemBody.errors.map((error) => error.detail),
       back: sameOriginReferer(request) ?? true,
+      text,
     }, headers);
   }
   return problem(422, { detail: problemBody.detail, errors: /** @type {any} */ (problemBody.errors), headers });
@@ -480,11 +522,13 @@ export function invalid(request, problemBody, { render, headers = {} } = {}) {
  * @param {number} status
  * @param {string} detail
  * @param {Record<string, string>} [headers]
+ * @param {{ text?: PageText }} [options] - `text`: the generated page's own
+ *   sentences, for a site in another language
  * @returns {Response}
  */
-export function refuse(request, status, detail, headers = {}) {
+export function refuse(request, status, detail, headers = {}, { text = {} } = {}) {
   if (isNavigation(request)) {
-    return page(status, { title: 'There is a problem', messages: [detail], back: sameOriginReferer(request) ?? true }, headers);
+    return page(status, { title: text.title ?? PAGE_TEXT.title, messages: [detail], back: sameOriginReferer(request) ?? true, text }, headers);
   }
   return problem(status, { detail, headers });
 }

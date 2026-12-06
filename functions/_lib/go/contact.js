@@ -6,11 +6,22 @@
  * a request can change who receives the message or which template is used,
  * so the endpoint cannot be used to send mail to anyone else.
  *
- * It answers a form, so its errors are RFC 9457 problem details with one
- * entry per invalid field. A request from another site is refused unless
- * its origin is listed in env.GO_ALLOWED_ORIGINS. That check protects a
- * visitor's browser from being used by another site; it is not spam
- * protection, because a script that is not a browser sends no such headers.
+ * It answers a form, whichever way the form was sent (the form submission
+ * contract, admin/specs/form-submission-v1.md, section 11):
+ *
+ *  - a form with no script posts urlencoded or multipart and the browser
+ *    navigates to the answer: a redirect to env.CONTACT_DONE_URL when the
+ *    message was sent (or a small page of its own when none is set), and a
+ *    page that says what is wrong otherwise;
+ *  - a script posts any of the three encodings and reads the answer: 204
+ *    with Location (or that small page) when it asked for HTML, the JSON
+ *    `{ status: 'queued', id }` otherwise, and RFC 9457 problem details
+ *    with one entry per invalid field for an error.
+ *
+ * A request from another site is refused unless its origin is listed in
+ * env.GO_ALLOWED_ORIGINS. That check protects a visitor's browser from
+ * being used by another site; it is not spam protection, because a script
+ * that is not a browser sends no such headers.
  *
  * The endpoint is closed (503, nothing stored) until it can deliver: it
  * needs CONTACT_TO and a mail transport, or record-only mode by name.
@@ -18,7 +29,7 @@
 
 import { json, isPlainObject } from './shared.js';
 import { guard, preflight } from './guard.js';
-import { problem } from './problem.js';
+import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath } from './form.js';
 import { queueEmail, deliveryMode, isAddress, isSingleLine } from './email.js';
 
 /** Field lengths in characters; `body` is the whole request in bytes. */
@@ -80,83 +91,43 @@ function contactInbox(env) {
 }
 
 /**
- * Read the request body as text, giving up as soon as it passes the limit.
- *
- * @param {Request} request
- * @param {number} limit - Bytes
- * @returns {Promise<string | null>} null when the body is larger than the limit
- */
-async function readBody(request, limit) {
-  if (Number(request.headers.get('content-length')) > limit) return null;
-  if (!request.body) return '';
-
-  const reader = request.body.getReader();
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
-}
-
-/** @param {string} raw */
-function parseJson(raw) {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * POST /go/contact — send a contact form to the site's own inbox.
  *
  * @param {Request} request
  * @param {any} env
- * @returns {Promise<Response>} 202 `{ status: 'queued', id }`, or a problem response
+ * @returns {Promise<Response>} For a sent message: a redirect or a small
+ *   page for a client that accepts HTML, else 202 `{ status: 'queued', id }`.
+ *   For anything else: a page for a navigation, else a problem response.
  */
 export async function submitContact(request, env) {
   const access = guard(request, env);
-  if (!access.allowed) return problem(403, { detail: 'Requests from another site are not accepted.' });
+  if (!access.allowed) return refuse(request, 403, 'Requests from another site are not accepted.');
 
   const { cors } = access;
-  /** @param {number} status @param {{ detail?: string, errors?: { detail: string, pointer: string }[] }} [options] */
-  const fail = (status, options = {}) => problem(status, { ...options, headers: cors });
 
   const inbox = contactInbox(env);
   if (!env?.VB_KV || !inbox || deliveryMode(env) === 'none') {
-    return fail(503, { detail: 'The contact form is not set up on this site.' });
+    return refuse(request, 503, 'The contact form is not set up on this site.', cors);
   }
 
-  const raw = await readBody(request, CONTACT_LIMITS.body);
-  if (raw === null) return fail(413, { detail: 'The request is larger than 32 KB.' });
+  const form = await readForm(request, { limit: CONTACT_LIMITS.body });
+  if (!form.ok) return refuse(request, form.status, form.detail, cors);
 
-  const body = parseJson(raw);
-  if (!isPlainObject(body)) return fail(400, { detail: 'The body must be a JSON object.' });
-
-  const checked = validateContact(body);
-  if (checked.errors) return fail(422, { detail: 'The message was not sent.', errors: checked.errors });
+  // What came back is what the client chose to send: each field is read by
+  // name and checked, and nothing else in it is used.
+  const checked = validateContact(form.data);
+  if (checked.errors) return invalid(request, { detail: 'The message was not sent.', errors: checked.errors }, { headers: cors });
 
   const result = await queueEmail(env, { to: inbox, template: 'contact-form', data: checked.data });
   if (!result.ok) {
-    return fail(result.status === 503 ? 503 : 502, { detail: 'The message could not be sent. Try again later.' });
+    return refuse(request, result.status === 503 ? 503 : 502, 'The message could not be sent. Try again later.', cors);
   }
 
-  return json({ status: 'queued', id: result.id }, 202, cors, { cors: false });
+  if (!acceptsHtml(request)) return json({ status: 'queued', id: result.id }, 202, cors, { cors: false });
+
+  const done = donePath(env?.CONTACT_DONE_URL, 'CONTACT_DONE_URL');
+  if (done) return seeOther(request, done, cors);
+  return page(200, { title: 'Message sent', messages: ['Thank you. We have your message.'] }, cors);
 }
 
 /**
