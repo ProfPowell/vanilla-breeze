@@ -7,7 +7,9 @@
 
 This is the contract between a form in a page, the script that may send it, and the server that answers it. A server that follows section 11 works with a form that has no script, with `data-submit="fetch"`, and with any other client that follows sections 1 to 5.
 
-Every rule has an id. A test that pins a rule names the id in its title, in square brackets, and `tests/unit/form-spec-coverage.test.js` fails when a rule is named by no test.
+Every rule has an id, and a test that pins a rule names the id in its title, in square brackets.
+
+**What is built (2026-12-06).** Sections 1 to 5, `vb:request` in section 6, and the reading and answering functions of section 11 are built, and their rules are pinned by tests. The rest of section 6 and sections 7 to 10 describe what Form Next step 3 builds next (its Parts C and D): until then fetch mode handles a response as it did before. The last part adds a test that fails when any rule is named by no test.
 
 Five ground rules stand behind the rules below:
 
@@ -15,7 +17,7 @@ Five ground rules stand behind the rules below:
 2. One piece of code sends a given form. Everything else joins in through events.
 3. The same markup produces the same request with and without script, unless the author asked for an enhancement.
 4. A failure never costs the user their input: a request that fails, runs out of time or is refused leaves every field, every selected file and any saved draft as it was.
-5. First party by default: cookies, promoted headers and rendered HTML stay within the page's own origin.
+5. First party by default: cookies go only to the page's own origin, a header is promoted only on a request sent there, and only HTML from there is rendered. One limit is the browser's: when that server answers with a redirect to another origin, the browser follows it with the same headers if the other origin allows them (it removes `Authorization` itself).
 
 The rules of sections 1 to 10 describe a form with `data-submit="fetch"`, called fetch mode. Without script, and with `data-submit="native"`, the browser sends the form and the server's rules (section 11) make the result the same.
 
@@ -50,7 +52,11 @@ The rules of sections 1 to 10 describe a form with `data-submit="fetch"`, called
 
 A form declares its method one way: a hidden field, or named buttons, never both (F-M4 says what happens when it does). `method="put"` written on the form works when script runs; without script the browser sends it as a GET, so the `_method` field is the form to write.
 
-The attributes are read as authored (F-M7) because a control named `action`, `method` or `id` replaces the form property of that name.
+The attributes are read as authored (F-M7) because a control named `action`, `method` or `id` replaces the form property of that name. They are read as the browser reads them: without regard to case and with nothing trimmed, so `method=" post "` is not a method. An empty `formmethod` on the pressed button is the browser's default, GET, and an empty `formenctype` is urlencoded.
+
+`method="dialog"`, on the form or as `formmethod` on a dialog's Cancel button, is not a request. It closes the dialog and sends nothing, so the browser is handed the submission in every mode, after validation unless the button has `formnovalidate`.
+
+Where a browser cannot tell `FormData` which button was pressed (Safari before 16.4), the button's entry is added, so a button named `_method` still chooses the method there.
 
 **Without JavaScript:** a POST that carries `_method`. The server treats it as that method (F-Z1).
 
@@ -65,7 +71,9 @@ The attributes are read as authored (F-M7) because a control named `action`, `me
 
 A form with a file input needs `enctype="multipart/form-data"`, with and without script. When a file is selected and the encoding sends only its name, the console says so. The same goes for a GET or DELETE, whose query carries the name.
 
-**Without JavaScript:** the browser does not know `application/json` and sends urlencoded with the same names. The server builds the same structure from either (F-Z1), with text values.
+A form post is sent as the browser sends it, byte for byte where that can be checked: a line break is CR LF in urlencoded, `text/plain` and a query, and the `Content-Type` is the bare type with no `charset`. JSON carries the line break the control holds.
+
+**Without JavaScript:** the browser does not know `application/json` and sends urlencoded with the same names. The server builds the same structure from either (F-Z1), with text values. A file input in a JSON form sends only the file's name then, so a form that takes a file should say `multipart/form-data`.
 
 ## 3. Name paths
 
@@ -88,7 +96,7 @@ A form with a file input needs `enctype="multipart/form-data"`, with and without
 { "customer": { "email": "a@example.com" }, "items": [{ "sku": "A-100", "qty": 2 }], "tags": [] }
 ```
 
-A segment of digits is an index when it is `0` or has no leading zero; `a[01]` is the key `"01"`. A dot is not part of the syntax: `c.dir` is one key.
+A segment of digits is an index when it is `0` or has no leading zero; `a[01]` is the key `"01"`. A dot is not part of the syntax: `c.dir` is one key. An empty name is a key like any other. A name that appends (`a[]`) joins the list two earlier values of `a` made, whichever came first.
 
 The client and the server each implement these rules. They are held together by one set of vectors, `tests/fixtures/form-contract/paths.json`, which both test suites read.
 
@@ -105,35 +113,43 @@ These rules apply when the encoding is `application/json`.
 | F-J5 | Two or more checkboxes of one name, or a name ending `[]`, give an array of the checked values, possibly empty. |
 | F-J6 | A radio group gives the checked value, `null` when none is checked. |
 | F-J7 | A `select` gives a string, `null` when nothing is selected. `select[multiple]` always gives an array. |
-| F-J8 | A form-associated custom element gives the entries it set: none leaves the key out, one is a string, several are an array. |
+| F-J8 | A form-associated custom element gives the entries it set: none leaves the key out, one is a string, several are an array. With a `multiple` attribute it is always an array. |
 | F-J9 | `data-value-type` (`string`, `number`, `integer`, `boolean`, `json`) coerces the value. One that cannot be coerced makes the control invalid; with `formnovalidate` it is sent as text. |
 | F-J10 | Several controls of one plain name that are not checkboxes or radios give an array in tree order. |
-| F-J11 | A hidden input and a checkbox of one name give the checkbox's value when checked and the hidden value when not. |
+| F-J11 | A hidden input and a checkbox of one name give the checkbox's value when checked and the hidden value when not. The same holds for a hidden input and a radio group. |
 | F-J12 | Values are taken from the form data set, so a `formdata` listener's change is what is sent. A name no control has gives a string. |
 | F-J13 | A number in a text field is read with the page locale's separators. |
 
-The shape of a value is decided by the controls in the form, never by how many values happen to be submitted: a group with one box checked is still an array.
+The shape of a value is decided by the controls in the form, never by how many values happen to be submitted: a group with one box checked is still an array. Every control of a name counts, a disabled one too, so a group keeps its shape when one of its members is switched off. A name whose controls are all disabled gives no key, as in a form post.
 
-A custom element is the one control the form cannot see inside, so its shape follows its entries (F-J8), as it does in the form data set: a component with nothing chosen leaves its key out. An author who wants a fixed shape states it with what the other rules already give:
+A custom element is the one control the form cannot see inside, so its shape follows its entries (F-J8), as it does in the form data set: a component with nothing chosen leaves its key out. Three things state a fixed shape:
 
-- A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group. A `<combo-box multiple>` whose input is named `tags[]` gives `[]`, `["a"]` and `["a", "b"]`.
+- A `multiple` attribute on the element makes it always an array, as it does for a `select`: `<combo-box multiple>` gives `[]`, `["a"]` and `["a", "b"]`.
+- A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group.
 - `data-value-type` on the element gives its type: `<star-rating name="stars" data-value-type="integer">` gives `4`, not `"4"`.
 
-`data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` on the control, else on the form (default "Enter a valid value."). A native control whose value does not fit becomes invalid with that message, and valid again as soon as the value fits. A custom element has no validity a form can set: inside a `<form-field>` the field carries the message and the submission stops; outside one its text is sent and the server decides. A box that is not checked is not judged, since it sends nothing.
+`data-value-type` and `data-header` describe how a named field is sent, so they are written on the control that has the `name`. A component that wraps an input (`combo-box`, `date-picker`, `time-picker`, `color-picker`) takes the name from that input, and takes these attributes with it.
+
+`data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` on the control, else on the form (default "Enter a valid value."). A native control whose value does not fit becomes invalid with that message, and valid again as soon as the value fits. A custom element has no validity a form can set: inside a `<form-field>` the field carries the message and the submission stops; outside one its text is sent and the server decides. A control that sends nothing is not judged: a box that is not checked, a control with no name. A control that cannot be invalid (hidden, read-only) is not stopped either: a value of its that does not fit is sent as text, and the console says so. The type's name is read without regard to case.
 
 | Type | Accepts | Empty text |
 | --- | --- | --- |
 | `string` | anything | `""` |
-| `number` | a number | `null` |
+| `number` | a number; a whole number must be one a JSON number holds exactly | `null` |
 | `integer` | a whole number that a JSON number holds exactly (up to 9007199254740991) | `null` |
 | `boolean` | `true`, `1`, `on`, `yes` and `false`, `0`, `off`, `no`, in any case | `false` |
 | `json` | any JSON text | `null` |
 
-How a number is read depends on who wrote it (F-J13). Text a person typed, in a text-like `input` or a `textarea`, is read with the separators and digits of the nearest `[lang]`: `1.234,56` in a German page and `1,234.56` in an English one are both 1234.56. Every other value was written by code (a hidden input, a `select`, a number input, a custom element) and is read as code writes a number, whatever the page's language.
+How a number is read depends on who wrote it (F-J13). Text a person typed, in a text-like `input` or a `textarea` they can type in, is read as the nearest `[lang]` writes numbers (with no `lang` anywhere, as the browser's language does). Every other value was written by code (a hidden input, a read-only field, a `select`, a number input, a custom element) and is read as code writes a number, whatever the page's language.
 
-A typed number that could be read two ways is refused, not guessed. A group separator is accepted only in the whole part and only with three digits after the last one, so `1.5` in a German page, where the full stop separates thousands, is invalid and never 15.
+A typed number is read in two steps:
 
-**Without JavaScript:** the server receives the same structure with text values and applies its own schema. An unchecked box is absent from a native post and `false` in JSON, so a server treats "absent" as `false` for the fields its schema marks as boolean.
+1. As that language writes it. `1.234,56` in a German page and `1,234.56` in an English one are both 1234.56, and `1.234` in a German page is 1234. A group separator counts only where the language puts one: after one to three digits with no leading zero, with three digits after the last one. So `0.500` in a German page is not five hundred.
+2. Failing that, as a number written another common way, when it can mean only one thing. Either mark may be the decimal (`3.5` in a German page, `3,5` in an English one: a phone's decimal key follows the device, not the page); with both marks the last is the decimal (`1,234.56` anywhere); one mark more than once can only be grouping (`1.234.567`); a space or an apostrophe only ever groups; digits of any script are read (`１２３`, `١٢٣`).
+
+A number that could mean two things is refused, not guessed: one mark alone, with three digits after it and more than a zero before it, in a language that does not group with that mark. `1000,000` in an English page could be a thousand or a million, so the field is invalid. No reading is ever a thousand times what a careful reader would take the text to say.
+
+**Without JavaScript:** the server receives the same structure with text values and applies its own schema. An unchecked box is absent from a native post and `false` in JSON, so a server treats "absent" as `false` for the fields its schema marks as boolean. A number arrives as the text that was typed (`1.234,56`), and so it does in a urlencoded form with script: a server that takes typed numbers reads them by the page's language.
 
 ## 5. Request headers and `Accept`
 
@@ -159,7 +175,11 @@ A typed number that could be read two ways is refused, not guessed. A group sepa
 
 The refused names (F-H3) are `accept`, `accept-charset`, `accept-encoding`, `access-control-request-headers`, `access-control-request-method`, `connection`, `content-length`, `content-type`, `cookie`, `cookie2`, `date`, `dnt`, `expect`, `host`, `keep-alive`, `origin`, `referer`, `set-cookie`, `te`, `trailer`, `transfer-encoding`, `upgrade`, `via`, and any name that starts with `proxy-` or `sec-`.
 
-The header's value is the control's entry in the form data set, so a `formdata` listener that refreshes a token changes the header. A control that submits nothing sends no header: an unchecked box, a disabled field. Only that control's entry leaves the body; another control of the same name keeps its own. A value that cannot be a header (one with a line break, or a character beyond Latin-1) is an authoring error like a refused name.
+The header's value is the control's entry in the form data set, so a `formdata` listener that refreshes a token changes the header. A control that submits nothing sends no header: an unchecked box, a disabled field. Only that control's entry leaves the body; another control of the same name keeps its own. The pressed button can carry a header too. Two controls for one header send both values, joined with a comma as HTTP joins them.
+
+The browser drops some headers without saying so: more names than the list below, and some only for some values. Before a header is promoted the browser is asked whether it will send it, and a name or value it would drop, or a value that cannot be a header at all (one with a line break, or a character beyond Latin-1), is an authoring error like a refused name. So a promoted value is never lost between the body and the header.
+
+"To the page's own origin" is about the address the form is sent to. To another origin the value is not promoted and goes in the body, where a browser alone would send it: a token meant for one server does not belong in a form that posts to another.
 
 A back end that tests for `X-Requested-With` opts in (F-A2). One form does it with a header-only field (F-H4), a whole site with one listener (F-V1):
 
@@ -185,7 +205,7 @@ document.addEventListener('vb:request', (event) => {
 | F-V1 | `vb:request` fires with `{ form, submitter, request }` when the `Request` is built. A listener may change or replace `request`. Cancelling it stops the submission and releases the form. |
 | F-V2 | `vb:response` fires for every submission that was sent, with `{ form, submitter, request, response, outcome, text, data }`, after the form is released. `response` is `null` when none arrived. Cancelling it means the listener rendered: the coordinator renders nothing. |
 
-Both bubble from the form. `vb:beforesubmit` (`{ form, submitter }`, cancelable) still fires first, once the form is valid. A response body can be read once, so the coordinator reads it and passes it on: `text` is the body, and `data` is the parsed JSON when the content type is JSON.
+Both bubble from the form. `vb:beforesubmit` (`{ form, submitter }`, cancelable) still fires first, once the form is valid. A `vb:request` listener is called before the request is sent and is not waited for: what it does to `detail.request` by the time it returns is what is sent. A listener that needs the body reads `request.clone()`, because a body can be read once. A response body can be read once, so the coordinator reads it and passes it on: `text` is the body, and `data` is the parsed JSON when the content type is JSON.
 
 ## 7. Outcomes
 
@@ -264,7 +284,7 @@ A message goes to the first place that fits: the `<form-field>` that owns a cont
 | F-L1 | A request without files is abandoned after 30 seconds, one with files never. `data-timeout` sets the limit in milliseconds; `0` means none. |
 | F-L2 | After a time limit nothing the user entered is cleared, and the message says that no answer arrived. |
 
-An authoring error (F-M3, F-E2, F-H3, F-A1, or a `data-value-type` that names no type) is shown as a `failure`: nothing is sent, and the console names the element. `method="dialog"` is one of them in fetch mode, which exists to send a request. The encoding is checked whenever the form's own method is not GET.
+An authoring error (F-M3, F-E2, F-H3, F-A1, or a `data-value-type` that names no type) is shown as a `failure`: nothing is sent, and the console names the element. `method="dialog"` is not one of them: it is handed to the browser (section 1). The encoding is checked whenever the form's own method is not GET.
 
 The form-level text for an outcome is the first of these that exists: the server's own messages; the outcome's attribute on the form; what the author wrote in `[data-form-error]`; the default.
 
@@ -333,7 +353,7 @@ A summary the server rendered stays as the server wrote it until the next submit
 
 | Function | Does |
 | --- | --- |
-| `readForm(request, { limit })` | Reads any encoding into one structure by the rules of section 3, within a byte limit, and applies `_method` (F-Z1, F-Z5) |
+| `readForm(request, { limit, maxFields })` | Reads any encoding into one structure by the rules of section 3, within a byte limit (1 MB) and a field limit (1000), and applies `_method` (F-Z1, F-Z5) |
 | `guard(request, env)` | The cross-site check (F-Z2), in `guard.js` |
 | `seeOther(request, url)` | 303 for a navigation, 204 with `Location` for a `fetch()` (F-Z3) |
 | `invalid(request, problem, { render })` | 422: the page `render` returns, a generated page for a navigation, or problem JSON (F-Z4) |
@@ -341,6 +361,12 @@ A summary the server rendered stays as the server wrote it until the next submit
 | `page(status, { title, messages })` | The generated page, for an endpoint that has none to redirect to |
 
 F-Z2 in detail: a safe method passes. An unsafe request passes when `Sec-Fetch-Site` is `same-origin` or `none`, and is refused when it is `same-site` or `cross-site` unless its origin is on a configured list, which is empty by default. When the header is absent, the host in `Origin` is compared with the request's own. When both are absent the request does not come from a browser, and passes.
+
+F-Z3 and F-Z4 turn on whether the browser is navigating to the answer or a script is reading it. `Sec-Fetch-Mode: navigate` says so. A browser leaves that header out on plain http at a name that is not the machine itself, and older ones never send it; then `Accept` decides: a navigation accepts HTML and never asks for JSON by name, and a script that follows this contract always names problem JSON (F-A1).
+
+Field names are a few bytes each and could ask for far more than was sent, so `readForm` holds a request to two limits: at most 1000 fields (`maxFields`; 413 past it), and at most 10,000 places left empty in lists by indices that skip ahead (400 past it). A form with dense lists never meets the second.
+
+What `readForm` returns is what the client chose to send. A handler reads the fields it knows by name and checks each one's type: a field it expects as text may be a list or an object.
 
 A static site has no template to re-render. For a navigation it answers an invalid post with a small generated page that lists the errors, and a valid one with a 303 to a page named in its own configuration, never by a field in the request.
 
@@ -354,7 +380,11 @@ The design document left some points to the builder, and the work narrowed other
 - JSON values come from the form data set, not from the controls' properties (F-J12), so that a `formdata` listener counts.
 - `data-value-type` is checked whatever the encoding (F-J9).
 - A name ending `[]` gives an array for any control, a custom element included, not only for checkboxes (F-J5, F-J8).
-- Only text a person typed is read with the page's locale, and a number that could be read two ways is refused (F-J13). An integer must fit a JSON number exactly.
+- Only text a person typed is read with the page's locale. A number written another common way is read when it can mean only one thing, and one that could mean two is refused (F-J13). A whole number must fit a JSON number exactly.
+- A custom element with `multiple` is always an array, and a hidden input may stand beside a radio group as well as a checkbox (F-J8, F-J11).
+- `method="dialog"` is handed to the browser; the design did not mention it.
+- The server helper refuses a form with more than 1000 fields, and names that would leave more than 10,000 places empty in lists. The design set no limit.
+- Without `Sec-Fetch-Mode`, the server takes a request that names JSON in `Accept` for a script (F-Z3, F-Z4). The plan had every client that accepts HTML down as a navigation.
 - `Content-Type` and `Accept` cannot be promoted headers (F-H3).
 - HTML is rendered only with `data-response="html"` (F-O3). The design's table had no such condition.
 - The `redirect` row applies only to a redirect that ends on a 2xx HTML page, and `content` is tried first (F-O2, F-O9). The design's amendment of 2026-12-04 says why.

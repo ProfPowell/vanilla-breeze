@@ -289,7 +289,7 @@ crumbLabel: Native Elements
         </tr>
       </tbody>
     </table>
-    <p>What a fetch-mode form sends, and what a server should answer, is written down as the <a href="https://github.com/ProfPowell/vanilla-breeze/blob/main/admin/specs/form-submission-v1.md">form submission contract</a>. Each of its rules is pinned by a test. The sections below are the part an author needs.</p>
+    <p>What a fetch-mode form sends, and what a server should answer, is written down as the <a href="https://github.com/ProfPowell/vanilla-breeze/blob/main/admin/specs/form-submission-v1.md">form submission contract</a>. Its rules are numbered, and the tests that pin them cite the numbers. The sections below are the part an author needs.</p>
 
     <h3 id="what-fetch-mode-sends">What fetch mode sends</h3>
     <p>The request the browser would send for the same markup. That keeps a form working the same way with and without script, and it means the usual attributes are the whole interface:</p>
@@ -307,7 +307,8 @@ crumbLabel: Native Elements
   <input id="photo" name="photo" type="file" accept="image/*">
   <button type="submit">Save</button>
 </form></code-block>
-    <p>A method, an encoding or a <code>data-response</code> value the contract does not know is an authoring mistake. Nothing is sent, the form-level error is shown and the console names the element, because sending something else in its place would hide the mistake. <code>method="dialog"</code> is one of them: a fetch-mode form exists to send a request.</p>
+    <p>A method, an encoding or a <code>data-response</code> value the contract does not know is an authoring mistake. Nothing is sent, the form-level error is shown and the console names the element, because sending something else in its place would hide the mistake. The attributes are read as the browser reads them: in any case, with nothing trimmed.</p>
+    <p>Two things are worth knowing when a form used to rely on the old defaults. A fetch-mode form with no <code>method</code> is a GET, with its fields in the address; the console says so once, and <code>method="get"</code> says that a GET is meant. And <code>method="dialog"</code>, or <code>formmethod="dialog"</code> on a dialog&rsquo;s Cancel button, is not a request at all: in every submit mode the browser closes the dialog and nothing is sent.</p>
     <p><strong>Without JavaScript</strong> the browser sends the same request, and the page it gets back is the answer.</p>
 
     <h3 id="methods">Methods</h3>
@@ -406,17 +407,18 @@ crumbLabel: Native Elements
           <td>An array, in document order</td>
         </tr>
         <tr>
-          <td>A hidden input and a checkbox of one name</td>
-          <td>The checkbox&rsquo;s value when it is checked, the hidden value when it is not</td>
+          <td>A hidden input beside one checkbox, or beside a radio group, of the same name</td>
+          <td>The checked value, and the hidden value when nothing is checked</td>
         </tr>
         <tr>
           <td>A form-associated custom element</td>
-          <td>The entries it submits: none leaves the key out, one is a string, several are an array</td>
+          <td>The entries it submits: none leaves the key out, one is a string, several are an array. With a <code>multiple</code> attribute, always an array.</td>
         </tr>
       </tbody>
     </table>
-    <p>A component cannot be seen into, so its shape follows what it submits. Two attributes state a fixed shape. A name ending in <code>[]</code> is always an array: name the input of a <code>&lt;combo-box multiple&gt;</code> <code>tags[]</code> and it sends <code>[]</code>, <code>["a"]</code> or <code>["a", "b"]</code>. And <code>data-value-type</code> gives a type: <code>&lt;star-rating name="stars" data-value-type="integer"&gt;</code> sends <code>4</code>, not <code>"4"</code>. A component with nothing chosen leaves its key out.</p>
-    <p>The values are taken from the form&rsquo;s own data, so the pressed button, a <code>dirname</code> entry and anything a <code>formdata</code> listener changes are part of what is sent. A selected file cannot travel in JSON: a JSON form with a file selected is sent as <code>multipart/form-data</code>, with the same names.</p>
+    <p>Every control of a name counts, a disabled one too, so a group stays an array when one of its boxes is switched off. A name whose controls are all disabled sends no key.</p>
+    <p>A component cannot be seen into, so its shape follows what it submits, and a component with nothing chosen leaves its key out. Three things state a fixed shape. A <code>multiple</code> attribute makes it always an array: <code>&lt;combo-box multiple&gt;</code> sends <code>[]</code>, <code>["a"]</code> or <code>["a", "b"]</code>. So does a name ending in <code>[]</code>. And <code>data-value-type</code> gives a type: <code>&lt;star-rating name="stars" data-value-type="integer"&gt;</code> sends <code>4</code>, not <code>"4"</code>.</p>
+    <p>The values are taken from the form&rsquo;s own data, so the pressed button, a <code>dirname</code> entry and anything a <code>formdata</code> listener changes are part of what is sent. A line break is the one the field holds. A selected file cannot travel in JSON: a JSON form with a file selected is sent as <code>multipart/form-data</code>, with the same names.</p>
 
     <h4 id="data-value-type">Typed values (data-value-type)</h4>
     <p>A text field that holds a number sends a string. <code>data-value-type</code> on the control says what the value is.</p>
@@ -463,10 +465,11 @@ crumbLabel: Native Elements
         </tr>
       </tbody>
     </table>
-    <p>A value that does not fit its type makes the control invalid, in every encoding, so the form is not sent. The message is <code>data-message-value-type</code> on the control, else on the form, else &ldquo;Enter a valid value.&rdquo; It goes as soon as the value fits. A button with <code>formnovalidate</code> skips the check and sends the text as it is.</p>
-    <p>How a number is read depends on who wrote it. Text a person typed, in a text-like <code>input</code> or a <code>textarea</code>, is read with the separators and digits of the nearest <code>lang</code>: <code>1.234,56</code> in a German page and <code>1,234.56</code> in an English one are both 1234.56. A value written by code (a hidden input, a <code>select</code>, a number input, a component) is read as code writes a number, whatever the page&rsquo;s language.</p>
-    <p>A typed number that could be read two ways is refused, not guessed. In a German page the full stop separates thousands, so <code>1.5</code> is invalid there and is never taken for 15.</p>
-    <p><strong>Without JavaScript</strong> the browser does not know <code>application/json</code> and sends the same names as an ordinary post. A server that reads both builds the same structure, with text values, and applies its own types: an unchecked box is absent from a post and <code>false</code> in JSON, so it treats &ldquo;absent&rdquo; as <code>false</code> for a field it knows to be a yes or no. An endpoint that accepts only JSON does not work without script.</p>
+    <p>Write <code>data-value-type</code> on the control that has the <code>name</code>. In a component that wraps an input, such as <code>&lt;combo-box&gt;</code> or <code>&lt;date-picker&gt;</code>, that is the input: the component takes the name over, and the type with it. The type&rsquo;s name can be in any case.</p>
+    <p>A value that does not fit its type makes the control invalid, in every encoding, so the form is not sent. The message is <code>data-message-value-type</code> on the control, else on the form, else &ldquo;Enter a valid value.&rdquo; It shows in the control&rsquo;s <code>&lt;form-field&gt;</code> or the error summary; a control with neither gets the browser&rsquo;s own message bubble. It goes as soon as the value fits. A button with <code>formnovalidate</code> skips the check and sends the text as it is. A control that cannot be invalid, such as a hidden or read-only one, is not stopped: a value of its that does not fit is sent as text, and the console says so.</p>
+    <p>How a number is read depends on who wrote it. Text a person typed, in a text-like <code>input</code> or a <code>textarea</code>, is read as the nearest <code>lang</code> writes numbers: <code>1.234,56</code> in a German page and <code>1,234.56</code> in an English one are both 1234.56, and <code>1.234</code> in a German page is 1234. A value written by code (a hidden or read-only input, a <code>select</code>, a number input, a component) is read as code writes a number, whatever the page&rsquo;s language.</p>
+    <p>People do not always write a number the way the page&rsquo;s language does, and a phone&rsquo;s decimal key follows the device, not the page. So a number written another common way is read too, when it can mean only one thing: <code>3.5</code> in a German page and <code>3,5</code> in an English one are three and a half, <code>1,234.56</code> is read the same anywhere, and digits of any script are understood. A number that could mean two things is refused, not guessed: <code>1000,000</code> in an English page could be a thousand or a million, so the field is invalid.</p>
+    <p><strong>Without JavaScript</strong> the browser does not know <code>application/json</code> and sends the same names as an ordinary post. A server that reads both builds the same structure, with text values, and applies its own types: an unchecked box is absent from a post and <code>false</code> in JSON, so it treats &ldquo;absent&rdquo; as <code>false</code> for a field it knows to be a yes or no. A typed number arrives as the text that was typed (<code>1.234,56</code>), so the server reads it by the page&rsquo;s language; the same is true of a urlencoded form with script. A file input in a JSON form sends only the file&rsquo;s name, so give a form that takes a file <code>enctype="multipart/form-data"</code> instead. An endpoint that accepts only JSON does not work without script.</p>
 
     <h3 id="request-headers">Request headers</h3>
     <p><code>data-header</code> on a control sends its value as that request header, and leaves it out of the body. It is how a form sends a token a server renders into the page, or a version for a conditional update.</p>
@@ -481,7 +484,8 @@ crumbLabel: Native Elements
   <button type="submit">Save</button>
 </form></code-block>
     <ul>
-      <li>A header is added only when the request goes to the page&rsquo;s own origin. To another origin the value stays in the body and no header is added, so a token never leaves the site that issued it.</li>
+      <li>A header is added only when the form is sent to the page&rsquo;s own origin. A form that posts to another origin sends the value in the body, as the browser alone would, and adds no header: a token meant for your own server does not belong in such a form. If your own server answers with a redirect to another origin, the browser follows it with the same headers when that origin allows them.</li>
+      <li>The pressed button can carry a header as well. Two controls for one header send both values, joined with a comma.</li>
       <li>A control with <code>data-header</code> and no <code>name</code> is a header and nothing else.</li>
       <li>The header&rsquo;s value is what the form would have submitted for that control, so a <code>formdata</code> listener can refresh a token. A control that submits nothing, such as an unchecked box, sends no header.</li>
       <li>Names the browser keeps for itself are refused as authoring mistakes, and so are <code>Content-Type</code> and <code>Accept</code>, which the form sets from <code>enctype</code> and <code>data-response</code>. The refused names include <code>Cookie</code>, <code>Host</code>, <code>Origin</code>, <code>Referer</code> and anything that starts with <code>Sec-</code> or <code>Proxy-</code>.</li>
@@ -519,6 +523,7 @@ crumbLabel: Native Elements
       <li>Change the request: set a header on <code>detail.request</code>.</li>
       <li>Replace it: assign another <code>Request</code> to <code>detail.request</code>.</li>
       <li>Stop it: call <code>preventDefault()</code>. Nothing is sent, the form is usable again and no error is shown.</li>
+      <li>Read it: a listener is not waited for, and a body can be read once, so read <code>detail.request.clone()</code>, never the request itself.</li>
     </ul>
     <code-block language="js" show-lines label="One listener for the whole site">document.addEventListener('vb:request', (event) => {
   const { request } = event.detail;
