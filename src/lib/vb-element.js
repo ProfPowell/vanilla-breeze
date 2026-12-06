@@ -6,6 +6,9 @@
  *   disconnect between them — NOT a reconnect guard, see the lifecycle note)
  * - listen() method with automatic cleanup on disconnect
  * - setup()/teardown() lifecycle hooks
+ * - properties set before the class was defined are handed to its setters
+ *   after the first setup() (a script that runs before the bundle may
+ *   already have written `el.value = …`)
  *
  * Lifecycle on move / reconnect: disconnectedCallback runs teardown() and
  * REMOVES data-upgraded, so the next connectedCallback runs setup() again.
@@ -21,10 +24,32 @@
  * Components that need observedAttributes/attributeChangedCallback
  * declare them normally alongside setup()/teardown().
  */
+/**
+ * The accessor a class defines for a property name, looking from the
+ * element's own class up to (not into) HTMLElement. null when the class has
+ * no such property, or has a method or a plain value by that name.
+ * @param {object | null} proto
+ * @param {string} name
+ * @returns {PropertyDescriptor | null}
+ */
+function classAccessor(proto, name) {
+  for (let p = proto; p && p !== HTMLElement.prototype; p = Object.getPrototypeOf(p)) {
+    const descriptor = Object.getOwnPropertyDescriptor(p, name);
+    if (descriptor) return descriptor.get || descriptor.set ? descriptor : null;
+  }
+  return null;
+}
+
 class VBElement extends HTMLElement {
   #cleanups = [];
   /** @type {ElementInternals | undefined} */
   #internals;
+  /**
+   * Properties a script set before this element's class was defined, to be
+   * given to the class's setters once the element is set up.
+   * @type {Map<string, unknown> | null}
+   */
+  #early = null;
 
   constructor() {
     super();
@@ -35,6 +60,44 @@ class VBElement extends HTMLElement {
     // make connectedCallback skip setup() and leave the copy inert, and let
     // attributeChangedCallback guards treat an unwired element as live.
     if (this.hasAttribute('data-upgraded')) this.removeAttribute('data-upgraded');
+    this.#takeEarlyProperties();
+  }
+
+  /**
+   * `el.value = x` on an element whose class is not defined yet puts a
+   * plain property on the element. When the class arrives, that property
+   * sits in front of the class's accessor: the setter never ran, and the
+   * getter can no longer be reached, so the element shows one thing and
+   * reports another. Take such properties off, and remember the ones that
+   * have a setter.
+   */
+  #takeEarlyProperties() {
+    const names = Object.keys(this);
+    if (names.length === 0) return;
+    const self = /** @type {any} */ (this);
+    const proto = Object.getPrototypeOf(this);
+    for (const name of names) {
+      const accessor = classAccessor(proto, name);
+      if (!accessor) continue;
+      const value = self[name];
+      delete self[name];
+      if (accessor.set) (this.#early ??= new Map()).set(name, value);
+    }
+  }
+
+  /** Give the properties set before definition to their setters. */
+  #applyEarlyProperties() {
+    const early = this.#early;
+    if (!early) return;
+    this.#early = null;
+    const self = /** @type {any} */ (this);
+    for (const [name, value] of early) {
+      try {
+        self[name] = value;
+      } catch (error) {
+        console.warn(`[${this.localName}] "${name}" was set before the element was defined and could not be applied.`, error);
+      }
+    }
   }
 
   connectedCallback() {
@@ -44,6 +107,7 @@ class VBElement extends HTMLElement {
     if (this.hasAttribute('data-upgraded')) return;
     if (this.setup() === false) return;
     this.setAttribute('data-upgraded', '');
+    this.#applyEarlyProperties();
     // Dispatch :upgraded in a microtask so any sibling component definitions
     // queued in the same synchronous script (e.g. a pack's registerComponent
     // calls) complete before consumers react. Without this, listeners that
@@ -86,7 +150,10 @@ class VBElement extends HTMLElement {
     this.teardown();
     this.removeAttribute('data-upgraded');
     if (!this.isConnected) return;
-    if (this.setup() !== false) this.setAttribute('data-upgraded', '');
+    if (this.setup() !== false) {
+      this.setAttribute('data-upgraded', '');
+      this.#applyEarlyProperties();
+    }
   }
 
   /**
