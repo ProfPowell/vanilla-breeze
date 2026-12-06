@@ -840,12 +840,32 @@ export function checkForm(form, submitter = null) {
 }
 
 /**
- * Take one control's entry out of a form data set, and return it: null
- * when the control has no entry there (a box that is not checked, a
- * disabled control). Where the name is shared (another control, the
- * pressed button), the entry is told apart by its value.
+ * The controls whose `data-header` makes a request header (F-H1, F-H4):
+ * the form's controls that take part in a submission, and the pressed
+ * button, when they carry the attribute. A box that is not checked says
+ * nothing, as a header or otherwise, and neither does a disabled control.
  *
- * This is how a control with `data-header` leaves the body (F-H1).
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @returns {Element[]}
+ */
+export function headerControls(form, submitter = null) {
+  const controls = liveControls(form);
+  return (submitter?.hasAttribute('data-header') ? [...controls, submitter] : controls).filter((el) => {
+    if (!el.hasAttribute('data-header')) return false;
+    const kind = kindOf(el);
+    return !((kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (el).checked));
+  });
+}
+
+/**
+ * Take one control's entry out of a form data set, and return it: null
+ * when the control has no entry there. Where the name is shared (another
+ * control, the pressed button), the entry is told apart by its value.
+ *
+ * This is how a control with `data-header` leaves the body (F-H1). It is
+ * for the controls headerControls() returns: a disabled control or an
+ * unchecked box has no entry of its own, and would take another's.
  *
  * @param {FormData} data - Changed in place
  * @param {HTMLFormElement} form
@@ -960,20 +980,14 @@ export function planRequest(form, submitter = null) {
 
   // To another origin a promoted value stays where it was, in the body (F-H2).
   if (sameOrigin) {
-    const controls = liveControls(form);
     /** The key each promoted header has in `headers`, by its name in lower case. */
     const written = new Map();
-    for (const el of submitter?.hasAttribute('data-header') ? [...controls, submitter] : controls) {
-      if (!el.hasAttribute('data-header')) continue;
+    for (const el of headerControls(form, submitter)) {
       const name = controlName(el);
-      const kind = kindOf(el);
       const own = String(/** @type {any} */ (el).value ?? '');
-      const unchecked = (kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (el).checked);
       /** @type {FormDataEntryValue | null} */
       let value = null;
-      if (unchecked) {
-        // A box that is not checked says nothing, as a header or otherwise.
-      } else if (name === '') {
+      if (name === '') {
         value = own; // a header and nothing else (F-H4)
       } else {
         // Its entry leaves the data set and becomes the header's value, so

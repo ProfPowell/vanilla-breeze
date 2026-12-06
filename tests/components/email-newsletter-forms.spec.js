@@ -143,6 +143,31 @@ test.describe('data-vb-email-form', () => {
     expect(seen[1]).toEqual({ token: undefined, body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', csrf: 'tok-1' } });
   });
 
+  test('[F-H1] only what the coordinator promoted leaves the body: a disabled field and an unchecked box that carry data-header take no other field with them', async ({ page }) => {
+    /** @type {{ ref: string | undefined, opt: string | undefined, body: any } | null} */
+    let seen = null;
+    await page.route('**/go/**', (route) => {
+      const headers = route.request().headers();
+      seen = { ref: headers['x-ref'], opt: headers['x-opt'], body: JSON.parse(route.request().postData() ?? '{}') };
+      return route.fulfill({ status: 202, contentType: 'application/json', body: '{"status":"queued","id":"m"}' });
+    });
+    await loadForm(page, CONTACT().replace('<button', `
+      <input type="hidden" name="ref" value="keep-me">
+      <input type="hidden" name="ref" value="never-sent" data-header="X-Ref" disabled>
+      <input type="hidden" name="other" value="as-header" data-header="X-Ref">
+      <label><input type="checkbox" name="opt" value="1" checked> Plain</label>
+      <label><input type="checkbox" name="opt" value="1" data-header="X-Opt"> Promoted, not checked</label>
+      <input type="hidden" value="header-only" data-header="X-Opt">
+      <button`), EMAIL_READY);
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(seen).toEqual({
+      ref: 'as-header', opt: 'header-only',
+      body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', ref: 'keep-me', opt: '1' },
+    });
+  });
+
   test('a form with no method is posted, and the console says what the browser alone would do, not that a GET is sent', async ({ page }) => {
     const sent = recordRequests(page);
     /** @type {string[]} */

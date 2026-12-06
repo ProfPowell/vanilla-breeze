@@ -8,7 +8,7 @@
  */
 
 import { VBService } from './vb-service.js';
-import { controlName, isSameOrigin, takeEntry } from './form-request.js';
+import { controlName, isSameOrigin, headerControls, takeEntry } from './form-request.js';
 
 /**
  * Set an attribute an adapter needs, and say so when that replaces what
@@ -87,8 +87,10 @@ const FILE_SAID = new WeakSet();
  */
 function promotedControls(form, submitter, original, address) {
   if (!isSameOrigin(address.href, location.origin)) return [];
-  const controls = new Set([...form.elements, ...(submitter ? [submitter] : [])]);
-  return [...controls].filter((el) => {
+  // The same controls the coordinator promotes, and of those the ones
+  // whose header its request does carry: it promotes none when the
+  // form's own action is on another origin.
+  return headerControls(form, submitter).filter((el) => {
     const header = el.getAttribute('data-header')?.trim() ?? '';
     return header !== '' && original.headers.has(header);
   });
