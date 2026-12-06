@@ -41,7 +41,7 @@ currentPath: /docs/extensibility/service-contracts/
     <li><code>message</code> &mdash; human-readable detail; safe to show in dev consoles, not necessarily user-facing</li>
     <li><code>status</code> &mdash; mirrors the HTTP status code for clients that don&rsquo;t plumb the response status through their wrapper</li>
   </ul>
-  <p><code>/go/contact</code> and the two newsletter POST routes answer a form, so their errors are <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem details (<code>application/problem+json</code>) with one entry per invalid field. <code>VBService</code> parses them the same way, and <code>data-submit="fetch"</code> puts each message at its field.</p>
+  <p><code>/go/contact</code> and the two newsletter POST routes answer a form, so their errors are <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem details (<code>application/problem+json</code>) with one entry per invalid field. <code>VBService</code> parses them the same way, and a <code>data-submit="fetch"</code> form shows each message with its field.</p>
 </section>
 
 <section>
@@ -189,9 +189,9 @@ currentPath: /docs/extensibility/service-contracts/
   <table class="props-table">
     <thead><tr><th>Status</th><th>When (both POST routes)</th></tr></thead>
     <tbody>
-      <tr><td><code>400</code></td><td>The body cannot be read: it says it is JSON and is not a JSON object</td></tr>
+      <tr><td><code>400</code></td><td>The body cannot be read: it says it is JSON and is not a JSON object, or it is a multipart form that is broken</td></tr>
       <tr><td><code>403</code></td><td>The request comes from another site whose origin is not listed in <code>GO_ALLOWED_ORIGINS</code></td></tr>
-      <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
+      <tr><td><code>413</code></td><td>The request is larger than 32 KB, or the form has more than 1,000 fields</td></tr>
       <tr><td><code>422</code></td><td><code>#/email</code> is not one email address, or <code>#/lists</code> names no list that can be chosen</td></tr>
       <tr><td><code>503</code></td><td>The backend has no storage. Nothing is stored</td></tr>
     </tbody>
@@ -243,7 +243,7 @@ currentPath: /docs/extensibility/service-contracts/
     <tbody>
       <tr><td><code>400</code></td><td>The body cannot be read: it says it is JSON and is not a JSON object, or it is a multipart form that is broken</td></tr>
       <tr><td><code>403</code></td><td>The request comes from another site whose origin is not listed in <code>GO_ALLOWED_ORIGINS</code></td></tr>
-      <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
+      <tr><td><code>413</code></td><td>The request is larger than 32 KB, or the form has more than 1,000 fields</td></tr>
       <tr><td><code>422</code></td><td>A field is missing or invalid; <code>errors</code> names each one. An empty form is this, not a 400</td></tr>
       <tr><td><code>502</code></td><td>The mail provider refused the message</td></tr>
       <tr><td><code>503</code></td><td>The endpoint cannot deliver: it has no <code>CONTACT_TO</code>, or no mail transport. It is closed and stores nothing</td></tr>
