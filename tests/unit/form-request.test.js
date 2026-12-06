@@ -1,7 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePath, toStructure, coerceValue } from '../../src/lib/form-request.js';
+import {
+  parsePath, toStructure, coerceValue,
+  classify, keyPath, readErrors, retryDelay, isHtmlType, isJsonType,
+} from '../../src/lib/form-request.js';
 
 const VECTORS = JSON.parse(readFileSync('tests/fixtures/form-contract/paths.json', 'utf8'));
 /** Compare as JSON: the structure has no prototypes, the expectation has. */
@@ -184,5 +187,93 @@ describe('coerceValue', () => {
     assert.deepEqual(coerceValue('1.234', 'integer', 'de'), ok(1234));
     assert.deepEqual(coerceValue('1,5', 'integer', 'de'), FAIL);
     assert.deepEqual(coerceValue('1234.5', 'number', 'not_a_locale'), ok(1234.5));
+  });
+});
+
+/** @type {Parameters<typeof classify>[0]} */
+const FACTS = { status: 200, redirected: false, html: false, json: false, location: null, retryAfter: null, mode: 'html', sameOrigin: true, containsForm: false };
+/** @type {[string, Partial<Parameters<typeof classify>[0]>, string][]} */
+const OUTCOMES = [
+  ['F-O4', {}, 'success'],
+  ['F-O4', { status: 204 }, 'success'],
+  ['F-O4', { json: true }, 'success'],
+  ['F-O2', { redirected: true, html: true }, 'redirect'],
+  ['F-O9', { redirected: true, html: true, containsForm: true }, 'content'],
+  ['F-O2', { redirected: true, json: true }, 'success'],
+  ['F-O2', { redirected: true, html: true, status: 500 }, 'failure'],
+  ['F-O2', { status: 204, location: '/done' }, 'redirect'],
+  ['F-O2', { status: 201, location: '/done', mode: 'json' }, 'success'],
+  ['F-O3', { html: true }, 'content'],
+  ['F-O3', { html: true, status: 422, containsForm: true }, 'content'],
+  ['F-O3', { html: true, status: 422 }, 'failure'],
+  ['F-O3', { html: true, mode: 'json' }, 'success'],
+  ['F-O10', { html: true, containsForm: true, sameOrigin: false }, 'success'],
+  ['F-O10', { html: true, status: 422, containsForm: true, sameOrigin: false }, 'failure'],
+  .../** @type {[string, Partial<Parameters<typeof classify>[0]>, string][]} */ ([400, 409, 412, 422, 428].map((status) => ['F-O5', { status, json: true }, 'invalid'])),
+  ['F-O5', { status: 422 }, 'failure'],
+  ['F-O6', { status: 401, json: true }, 'denied'],
+  ['F-O6', { status: 403 }, 'denied'],
+  ['F-O7', { status: 429 }, 'busy'],
+  ['F-O7', { status: 503, retryAfter: '5' }, 'busy'],
+  ['F-O8', { status: 503 }, 'failure'],
+  ['F-O8', { status: 413, json: true }, 'failure'],
+  ['F-O8', { status: 500 }, 'failure'],
+  ['F-O8', { status: 404 }, 'failure'],
+];
+
+describe('reading a response', () => {
+  for (const [rule, change, outcome] of OUTCOMES) {
+    it(`[${rule}] ${JSON.stringify(change)} is ${outcome}`, () => assert.equal(classify({ ...FACTS, ...change }), outcome));
+  }
+
+  it('[F-X3] a key in any notation is one path', () => {
+    for (const key of ['customer[email]', 'customer.email', 'Customer.Email', '#/customer/email', '/customer/email']) {
+      assert.equal(keyPath(key), 'customer.email');
+    }
+    for (const key of ['items[0][sku]', 'Items[0].Sku', '#/items/0/sku']) assert.equal(keyPath(key), 'items.0.sku');
+    assert.equal(keyPath('tags[]'), 'tags');
+    assert.equal(keyPath('#/a~1b/c~0d'), 'a/b.c~d');
+    assert.equal(keyPath('#/first%20name'), 'first name');
+    // A plain pointer is not percent-encoded (RFC 6901): the key really holds %20.
+    assert.equal(keyPath('/first%20name'), 'first%20name');
+    assert.equal(keyPath('#/50%'), '50%');
+  });
+
+  it('[F-X1 F-X4] problem JSON: pointed errors are fields, the rest is for the form', () => {
+    assert.deepEqual(readErrors({
+      type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'Not saved.',
+      errors: [{ detail: 'Enter your name.', pointer: '#/name' }, { detail: 'Try later.' }, { detail: '  ', pointer: '#/x' }],
+    }), { fields: [{ path: 'name', message: 'Enter your name.' }], form: ['Not saved.', 'Try later.'] });
+  });
+
+  it('[F-X2] a map of name to a message or a list of messages', () => {
+    assert.deepEqual(readErrors({ message: 'The given data was invalid.', errors: { 'Customer.Email': ['Taken.', 'Too long.'], name: 'Required.', n: 3, bad: { a: 1 } } }), {
+      fields: [{ path: 'customer.email', message: 'Taken. Too long.' }, { path: 'name', message: 'Required.' }, { path: 'n', message: '3' }],
+      form: ['The given data was invalid.'],
+    });
+  });
+
+  it('[F-X4] a title is shown only when the problem has a type of its own', () => {
+    assert.deepEqual(readErrors({ type: 'https://example.com/probs/credit', title: 'You do not have enough credit.' }).form, ['You do not have enough credit.']);
+    assert.deepEqual(readErrors({ type: 'about:blank', title: 'Forbidden' }).form, []);
+    assert.deepEqual(readErrors({ title: 'Forbidden' }).form, []);
+    for (const junk of [null, 'text', 7, [1], { errors: 'no' }]) assert.deepEqual(readErrors(junk), { fields: [], form: [] });
+  });
+
+  it('[F-O7] Retry-After in seconds or as a date', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    assert.equal(retryDelay('120', now), 120000);
+    assert.equal(retryDelay('0', now), 0);
+    assert.equal(retryDelay('Sat, 05 Dec 2026 12:00:30 GMT', now), 30000);
+    assert.equal(retryDelay('Sat, 05 Dec 2026 11:00:00 GMT', now), 0);
+    assert.equal(retryDelay('soon', now), null);
+    assert.equal(retryDelay(null, now), null);
+    // Neither whole seconds nor an HTTP date, though Date.parse alone would read some of it.
+    for (const stray of ['1.5', '-5', '2026-12-05', 'Dec 5 2026', 'x 12']) assert.equal(retryDelay(stray, now), null, stray);
+  });
+
+  it('content types', () => {
+    assert.deepEqual(['text/html; charset=utf-8', 'application/xhtml+xml', 'text/plain', null].map(isHtmlType), [true, true, false, false]);
+    assert.deepEqual(['application/json', 'application/problem+json; charset=utf-8', 'application/json-seq', null].map(isJsonType), [true, true, false, false]);
   });
 });

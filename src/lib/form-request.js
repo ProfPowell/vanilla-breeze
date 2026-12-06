@@ -1035,3 +1035,167 @@ export function planRequest(form, submitter = null) {
 export function toRequest(plan, init = {}) {
   return new Request(plan.url, { method: plan.method, headers: plan.headers, body: plan.body, ...init });
 }
+
+// ── Reading a response (contract sections 7 and 8) ───────────────────
+
+/** Statuses that say the data was refused, when the body is JSON (F-O5). */
+const INVALID_STATUSES = new Set([400, 409, 412, 422, 428]);
+
+/**
+ * Is this content type an HTML page?
+ * @param {string | null} contentType
+ * @returns {boolean}
+ */
+export function isHtmlType(contentType) {
+  return /^\s*(text\/html|application\/xhtml\+xml)\s*(;|$)/i.test(contentType ?? '');
+}
+
+/**
+ * Is this content type JSON: `application/json`, or any type whose name
+ * ends in `+json`, such as `application/problem+json`?
+ * @param {string | null} contentType
+ * @returns {boolean}
+ */
+export function isJsonType(contentType) {
+  return /^\s*application\/([\w.!#$&^-]+\+)?json\s*(;|$)/i.test(contentType ?? '');
+}
+
+/**
+ * What a response means for the form (F-O1 to F-O10): the first row of
+ * the contract's table that fits.
+ *
+ * @param {object} facts
+ * @param {number} facts.status
+ * @param {boolean} facts.redirected - Did fetch follow a redirect to get here?
+ * @param {boolean} facts.html - Is the body an HTML page?
+ * @param {boolean} facts.json - Is the body JSON?
+ * @param {string | null} facts.location - The Location header
+ * @param {string | null} facts.retryAfter - The Retry-After header
+ * @param {'html' | 'json' | 'none'} facts.mode - The form's data-response
+ * @param {boolean} facts.sameOrigin - Did the final response come from the page's own origin?
+ * @param {boolean} facts.containsForm - Does the HTML hold an element with the form's id?
+ * @returns {'redirect' | 'content' | 'success' | 'invalid' | 'denied' | 'busy' | 'failure'}
+ */
+export function classify({ status, redirected, html, json, location, retryAfter, mode, sameOrigin, containsForm }) {
+  const ok = status >= 200 && status <= 299;
+  // HTML is rendered only when the form asked for it and it is the
+  // application's own (F-O3, F-O10).
+  const renders = mode === 'html' && sameOrigin && html;
+
+  if (redirected && renders && containsForm) return 'content'; // the form again, with its errors (F-O9)
+  if (redirected && ok && html) return 'redirect';
+  if (!redirected && mode === 'html' && ok && location) return 'redirect';
+  if (renders && (containsForm || ok)) return 'content';
+  if (ok) return 'success';
+  if (json && INVALID_STATUSES.has(status)) return 'invalid';
+  if (status === 401 || status === 403) return 'denied';
+  if (status === 429 || (status === 503 && retryAfter)) return 'busy';
+  return 'failure';
+}
+
+/**
+ * A field name in any of the notations a server may use, as one path
+ * (F-X3): `customer[email]`, `customer.email`, `Customer.Email`,
+ * `#/customer/email` and `/customer/email` all give `customer.email`.
+ * Two keys name the same field when their paths are equal.
+ *
+ * @param {string} key - A bracket name, a dotted name or a JSON Pointer
+ * @returns {string} Segments joined by `.`, in lower case
+ */
+export function keyPath(key) {
+  const text = String(key).trim();
+  /** @type {string[]} */
+  let segments;
+  if (text.startsWith('#/') || text.startsWith('/')) {
+    // A JSON Pointer (RFC 6901). Only as a URI fragment is it percent-encoded.
+    let pointer = text;
+    if (text.startsWith('#')) {
+      pointer = text.slice(1);
+      try {
+        pointer = decodeURIComponent(pointer);
+      } catch {
+        // Not percent-encoded after all: read it as it stands.
+      }
+    }
+    segments = pointer.split('/').slice(1).map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+  } else {
+    segments = text.replace(/\]/g, '').split(/[.[]/);
+  }
+  while (segments.length > 1 && segments[segments.length - 1] === '') segments.pop();
+  return segments.join('.').toLowerCase();
+}
+
+/**
+ * A message as text: a string or a number, or a list of them joined with
+ * a space. Anything else is not a message, and gives ''.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function messageOf(value) {
+  return (Array.isArray(value) ? value : [value])
+    .filter((part) => typeof part === 'string' || typeof part === 'number')
+    .map((part) => String(part).trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * The messages in an error response (F-X1, F-X2, F-X4): RFC 9457 problem
+ * JSON with an `errors` list of `{ detail, pointer }`, or a map of field
+ * name to a message or a list of messages under `errors`.
+ *
+ * For the form as a whole, the problem's `detail` is used; else its
+ * `title`, when the problem has a `type` of its own (for `about:blank`
+ * the title is only the status phrase); else `message`. An entry of the
+ * list that points at no field is for the form too.
+ *
+ * @param {unknown} data - The parsed body
+ * @returns {{ fields: { path: string, message: string }[], form: string[] }}
+ */
+export function readErrors(data) {
+  /** @type {{ fields: { path: string, message: string }[], form: string[] }} */
+  const read = { fields: [], form: [] };
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return read;
+  const problem = /** @type {Record<string, unknown>} */ (data);
+
+  const ownType = typeof problem.type === 'string' && problem.type !== '' && problem.type !== 'about:blank';
+  const lead = messageOf(problem.detail) || (ownType ? messageOf(problem.title) : '') || messageOf(problem.message);
+  if (lead) read.form.push(lead);
+
+  const errors = problem.errors;
+  if (Array.isArray(errors)) {
+    for (const entry of errors) {
+      if (typeof entry !== 'object' || entry === null) continue;
+      const message = messageOf(entry.detail);
+      if (!message) continue;
+      if (typeof entry.pointer === 'string' && entry.pointer.trim() !== '') read.fields.push({ path: keyPath(entry.pointer), message });
+      else read.form.push(message);
+    }
+  } else if (typeof errors === 'object' && errors !== null) {
+    for (const [key, value] of Object.entries(errors)) {
+      const message = messageOf(value);
+      if (message) read.fields.push({ path: keyPath(key), message });
+    }
+  }
+  return read;
+}
+
+/**
+ * How long a `Retry-After` header asks to wait, in milliseconds: a whole
+ * number of seconds, or an HTTP date. Never negative. null when there is
+ * no header or it cannot be read.
+ *
+ * @param {string | null} value
+ * @param {number} [now] - The current time, in milliseconds
+ * @returns {number | null}
+ */
+export function retryDelay(value, now = Date.now()) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  // An HTTP date starts with the day of the week. Date.parse alone would
+  // take stray text ("2026", "-5") for a date.
+  if (!/^(mon|tue|wed|thu|fri|sat|sun)/i.test(text)) return null;
+  const date = Date.parse(text);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
