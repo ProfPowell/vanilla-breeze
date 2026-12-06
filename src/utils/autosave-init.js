@@ -144,8 +144,13 @@ function enhanceForm(form) {
   }
 
   /**
-   * Apply the stored draft. Writable, persistable controls only.
-   * @returns {Promise<any[]>} The controls that were written
+   * Apply the stored draft. Writable, persistable controls only, and only
+   * those the draft changes: a control that already says what the draft
+   * says is left alone, so it gets no event and is not counted as restored.
+   * (A page that comes back with the user's input in it and the server's
+   * messages beside it keeps both: an input event would take a field's
+   * message away.)
+   * @returns {Promise<any[]>} The controls that were changed
    */
   async function restore() {
     const data = /** @type {Record<string, string | string[]>|null} */ (
@@ -163,13 +168,20 @@ function enhanceForm(form) {
       if (field.disabled || field.readOnly) continue;
       const value = data[field.name];
       const values = Array.isArray(value) ? value : [value];
-      if (field.type === 'checkbox') {
-        field.checked = values.includes(field.value);
-      } else if (field.type === 'radio') {
-        field.checked = field.value === value;
+      if (field.type === 'checkbox' || field.type === 'radio') {
+        const checked = field.type === 'checkbox' ? values.includes(field.value) : field.value === value;
+        if (field.checked === checked) continue;
+        field.checked = checked;
       } else if (field instanceof HTMLSelectElement && field.multiple) {
-        for (const opt of field.options) opt.selected = values.includes(opt.value);
+        let changed = false;
+        for (const opt of field.options) {
+          const selected = values.includes(opt.value);
+          if (opt.selected !== selected) changed = true;
+          opt.selected = selected;
+        }
+        if (!changed) continue;
       } else if (typeof value === 'string') {
+        if (field.value === value) continue;
         field.value = value;
       } else {
         continue;
@@ -216,8 +228,14 @@ function enhanceForm(form) {
     requestAnimationFrame(() => { region.textContent = message; });
   }
 
-  // Restore on init (async: listeners are wired immediately)
-  restore().then((touched) => {
+  // Restore on init (async: listeners are wired immediately). Not into a
+  // form the server has just rendered in answer to a submission, which the
+  // form coordinator marks data-vb-rerendered: that form is the server's
+  // answer. It holds what the server made of the data and what it said
+  // about it, or it is the fresh form that follows an acceptance, and the
+  // draft is older than either.
+  const answered = form.hasAttribute('data-vb-rerendered');
+  (answered ? Promise.resolve([]) : restore()).then((touched) => {
     if (!touched.length) return;
     notifyRestored();
     // Let other enhancements (count, grow, show-when) catch up.

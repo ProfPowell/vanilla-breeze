@@ -1004,8 +1004,13 @@ const isRendered = (/** @type {Element} */ el) => el.getClientRects().length > 0
  *   what watches it. Draft autosave clears on that.
  * @param {boolean} how.refused - The server refused the data (not a 2xx):
  *   the files the user had chosen go with them to the form that arrives.
+ * @param {boolean} how.direct - No redirect led to the answer, so the
+ *   server rendered it for the data it was sent. A form in it is marked
+ *   data-vb-rerendered: draft autosave does not put an older draft back
+ *   over it. (A page a redirect led to is rendered as for any visit, and
+ *   there the draft is the only copy of the user's work.)
  */
-function replaceForm(form, nodes, { accepted, refused }) {
+function replaceForm(form, nodes, { accepted, refused, direct }) {
   if (!form.isConnected) return;
   if (accepted) form.setAttribute('data-success', '');
 
@@ -1014,6 +1019,8 @@ function replaceForm(form, nodes, { accepted, refused }) {
   /** Every element that arrives and matches, in document order. */
   const all = (/** @type {string} */ selector) => elements.flatMap(el => /** @type {HTMLElement[]} */ (
     [...(el.matches(selector) ? [el] : []), ...el.querySelectorAll(selector)]));
+
+  if (direct) for (const arriving of all('form')) arriving.setAttribute('data-vb-rerendered', '');
 
   // F-R6. A full reload would lose the files; here the same FileList is
   // given to the input of the same name. Only after a refusal: files the
@@ -1077,7 +1084,7 @@ function renderOutcome(form, button, outcome, { response, data, timedOut = false
     case 'content':
       // A page a redirect led to may be the server's answer to a post it
       // refused, so only a 2xx that came directly counts as taken.
-      replaceForm(form, nodes, { accepted: ok && !response?.redirected, refused: !ok });
+      replaceForm(form, nodes, { accepted: ok && !response?.redirected, refused: !ok, direct: !response?.redirected });
       return;
     case 'success':
       // 205 Reset Content: the server asks for the form to be emptied.

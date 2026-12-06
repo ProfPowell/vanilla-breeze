@@ -101,6 +101,24 @@ test('[F-K1] it survives the field being moved, and is still not the fallback af
   await expect(page.locator('#email-error')).not.toHaveText('');
 });
 
+test('[F-K1] a saved draft that says what the page already says does not take the message away', async ({ page }) => {
+  // The page loads again after a refusal (a redirect back, a form with no
+  // id), with the old input and the error in it; the draft holds the same
+  // input. Only the field the page left empty is given its draft back.
+  await page.addInitScript(() => {
+    localStorage.setItem('vb:autosave:load-draft', JSON.stringify({ data: { email: 'taken@example.com', name: 'Ada' }, timestamp: Date.now() }));
+    document.addEventListener('autosave:restore', (event) => {
+      /** @type {any} */ (window).restored = [.../** @type {any} */ (window).restored ?? [], /** @type {CustomEvent} */ (event).detail.fields];
+    });
+  });
+  await loadForm(page, RENDERED.replace('data-validate', 'data-validate data-autosave="load-draft"').replace('value="Ada"', 'value=""'), 'form[data-autosave-init] form-field[data-upgraded]');
+  await expect(page.locator('#name')).toHaveValue('Ada');
+  await expect(page.locator('#email-error')).toHaveText('That address is already registered.');
+  await expect(field(page, 'email')).toHaveAttribute('data-invalid', '');
+  expect(await held(page, 'email')).toBe('That address is already registered.');
+  expect(await page.evaluate(() => /** @type {any} */ (window).restored)).toEqual([['name']]);
+});
+
 test('[F-K1] a reset takes it back', async ({ page }) => {
   await loadForm(page, RENDERED.replace('<button id="go">', '<button type="reset" id="clear">Clear</button><button id="go">'), 'form-field[data-upgraded]');
   await page.click('#clear');

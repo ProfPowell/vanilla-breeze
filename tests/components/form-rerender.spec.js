@@ -205,6 +205,77 @@ test('[F-S3] a 2xx re-render clears a saved draft; a 422 re-render keeps it', as
   }
 });
 
+// ── A saved draft and the form the server rendered ───────────────────
+
+const DRAFTED = ({ value = '', error = '', action }) => `<form id="f" action="${action}" method="post" data-validate data-submit="fetch" data-autosave="again-draft">
+  <form-field${error ? ' data-invalid' : ''}><label for="name">Name</label>
+    <input id="name" name="name" value="${value}"${error ? ' aria-invalid="true" aria-describedby="name-error"' : ''}>
+    <output id="name-error" class="error" for="name">${error}</output></form-field>
+  <button id="go">Send</button></form>`;
+const DRAFT_READY = 'form[data-autosave-init] form-field[data-upgraded]';
+const storedDraft = (page) => page.evaluate(() => localStorage.getItem('vb:autosave:again-draft'));
+/** Count the times a draft is put back, and mark the form so that a new one can be told from it. */
+const watchRestores = (page) => page.evaluate(() => {
+  /** @type {any} */ (window).restores = 0;
+  document.addEventListener('autosave:restore', () => { /** @type {any} */ (window).restores += 1; });
+  /** @type {any} */ (document.getElementById('f')).first = true;
+});
+const arrived = (page) => expect.poll(() => page.evaluate(() => /** @type {any} */ (document.getElementById('f')).first)).toBeUndefined();
+
+test('[F-K1 F-S3] a draft is not put back over a form the server has just rendered: its values and its messages stand', async ({ page }) => {
+  // The server renders the form again with what it was sent, trimmed, and says what is wrong with it.
+  await page.route('**/__form/again', (route) => route.fulfill({
+    status: 422, contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><title>Profile</title><main>${DRAFTED({ value: 'ada', error: 'That name is taken.', action: '/__form/again' })}</main>`,
+  }));
+  await loadForm(page, DRAFTED({ action: '/__form/again' }), DRAFT_READY);
+  await page.fill('#name', '  ada  ');
+  await expect.poll(() => storedDraft(page)).toContain('  ada  ');
+  await watchRestores(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect(page.locator('#name-error')).toHaveText('That name is taken.');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#name')).toHaveValue('ada');
+  await expect(page.locator('#name-error')).toHaveText('That name is taken.');
+  expect(await page.evaluate(() => /** @type {any} */ (window).restores)).toBe(0);
+  // The draft is still the user's own words, for a later visit.
+  expect(await storedDraft(page)).toContain('  ada  ');
+});
+
+test('[F-K1] after a redirect back, a draft that says what the page already says changes nothing: the server\'s message stays', async ({ page }) => {
+  // The page the redirect leads to has the old input and the error, as a server that flashes them renders it.
+  const flashed = html(`<!doctype html><title>Profile</title><main>${DRAFTED({ value: 'ada', error: 'That name is taken.', action: '/__form/ok' })}</main>`);
+  await loadForm(page, DRAFTED({ action: `/__form/redirect?to=${encodeURIComponent(flashed)}` }), DRAFT_READY);
+  await page.fill('#name', 'ada');
+  await expect.poll(() => storedDraft(page)).toContain('ada');
+  await watchRestores(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect(page.locator('#name-error')).toHaveText('That name is taken.');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#name-error')).toHaveText('That name is taken.');
+  await expect(page.locator('#name')).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => /** @type {any} */ (window).restores)).toBe(0);
+});
+
+test('[F-S3] an accepted form that arrives fresh stays fresh: the draft it cleared is not put back into it', async ({ page }) => {
+  await page.route('**/__form/again', (route) => route.fulfill({
+    status: 200, contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><title>Profile</title><main>${DRAFTED({ action: '/__form/again' })}</main>`,
+  }));
+  await loadForm(page, DRAFTED({ action: '/__form/again' }), DRAFT_READY);
+  await page.fill('#name', 'ada');
+  await expect.poll(() => storedDraft(page)).toContain('ada');
+  await watchRestores(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect.poll(() => storedDraft(page)).toBeNull();
+  await page.waitForTimeout(300);
+  await expect(page.locator('#name')).toHaveValue('');
+  expect(await page.evaluate(() => /** @type {any} */ (window).restores)).toBe(0);
+});
+
 test('[F-V2] a listener that cancels vb:response renders the page itself: the form is not replaced', async ({ page }) => {
   await loadForm(page, FORM(html('<main><p id="msg">Thanks</p></main>')));
   const seen = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb:response', (event) => {
