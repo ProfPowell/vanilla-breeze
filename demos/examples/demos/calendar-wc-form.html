@@ -43,8 +43,11 @@
     document.getElementById('booking-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const data = new FormData(e.target);
-      const entries = [...data.entries()].map(([k, v]) => k + ' = ' + v).join('\n');
-      document.getElementById('form-output').textContent = entries || '(no value selected)';
+      // An empty calendar submits an empty value, as a date input does.
+      const chosen = [...data.entries()].filter(([, v]) => v !== '');
+      document.getElementById('form-output').textContent = chosen.length
+        ? chosen.map(([k, v]) => k + ' = ' + v).join('\n')
+        : '(no value selected)';
     });
   </script>
 </body>

@@ -151,18 +151,24 @@ formStateRestoreCallback(state) { /* handle back/forward */ }</code-block>
     <tbody>
       <tr><th scope="row"><code>&lt;chat-input&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
       <tr><th scope="row"><code>&lt;comment-box&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
-      <tr><th scope="row"><code>&lt;date-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
-      <tr><th scope="row"><code>&lt;time-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;date-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes, with <code>name</code> on the host</td></tr>
+      <tr><th scope="row"><code>&lt;time-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes, with <code>name</code> on the host</td></tr>
       <tr><th scope="row"><code>&lt;stepper-wc&gt;</code></th><td>text</td><td>its value</td><td>yes</td><td>yes</td></tr>
-      <tr><th scope="row"><code>&lt;color-picker&gt;</code></th><td>text</td><td>its colour</td><td>yes</td><td>yes</td></tr>
-      <tr><th scope="row"><code>&lt;combo-box&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
-      <tr><th scope="row"><code>&lt;combo-box multiple&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;color-picker&gt;</code></th><td>text</td><td>its colour</td><td>yes</td><td>yes, with <code>name</code> on the host</td></tr>
+      <tr><th scope="row"><code>&lt;combo-box&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes, with <code>name</code> on the host</td></tr>
+      <tr><th scope="row"><code>&lt;combo-box multiple&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>yes, with <code>name</code> on the host</td></tr>
       <tr><th scope="row"><code>&lt;star-rating&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>yes</td></tr>
       <tr><th scope="row"><code>&lt;slide-accept&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>no: a confirmation is given afresh</td></tr>
       <tr><th scope="row"><code>&lt;calendar-wc&gt;</code> with <code>data-selection</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
     </tbody>
   </table>
-  <p>A disabled component, by attribute or inside a disabled <code>&lt;fieldset&gt;</code>, submits nothing, as a disabled control does.</p>
+  <p>A disabled component, by attribute or inside a disabled <code>&lt;fieldset&gt;</code>, submits nothing, as a disabled control does. The table describes the upgraded component. Without JavaScript a component submits what its inner native control submits, and one that has none (<code>&lt;star-rating&gt;</code>, <code>&lt;slide-accept&gt;</code>, <code>&lt;stepper-wc&gt;</code>, <code>&lt;calendar-wc&gt;</code>, <code>&lt;comment-box&gt;</code>, and <code>&lt;chat-input&gt;</code> with the name on the host) submits nothing.</p>
+
+  <h3>Back and the <code>name</code></h3>
+  <p>After Back, a browser hands a component the value it last saved, and the component shows it again. Four components wrap a native input that may carry the <code>name</code>, so that the form works without JavaScript: <code>&lt;date-picker&gt;</code>, <code>&lt;time-picker&gt;</code>, <code>&lt;color-picker&gt;</code> and <code>&lt;combo-box&gt;</code>. On upgrade the name moves to the component. Chromium and WebKit then do not restore the value, because the page they rebuild (name on the input) is not the page they saved (name on the component). Firefox does. With the <code>name</code> written on the component itself, every browser restores it; without JavaScript that form submits nothing for the field. Choose by which matters more for the form.</p>
+
+  <h3>A value set before the component is defined</h3>
+  <p>A script that runs before the bundle can already write <code>element.value = …</code>. Every Vanilla Breeze component takes such a property when it is defined and hands it to its own setter once it is set up, so what the component shows and what it reports agree. A component of your own that extends <code>VBElement</code> gets the same.</p>
 </section>
 
 <section>

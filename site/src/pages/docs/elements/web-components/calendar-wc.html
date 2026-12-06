@@ -224,7 +224,7 @@ crumbLabel: Web Components
 
   <section>
     <h2>Form Integration</h2>
-    <p>When a <code>name</code> attribute is set and a selection mode is active, the calendar participates in native form submission via <code>ElementInternals</code>. No hidden input needed. With nothing selected it submits an empty value under its name, as a date input does. It returns to its first selection when the form is reset, and the browser restores its selection after Back.</p>
+    <p>When a <code>name</code> attribute is set and a selection mode is active, the calendar participates in native form submission via <code>ElementInternals</code>. No hidden input needed. With nothing selected it submits an empty value under its name, as a date input does. A form reset clears its selection, and the browser restores its selection after Back.</p>
 
     <browser-window
       src="/docs/examples/demos/calendar-wc-form.html"
@@ -242,7 +242,7 @@ crumbLabel: Web Components
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const data = new FormData(e.target);
-    console.log(data.get('event-date')); // "2026-04-15"
+    console.log(data.get('event-date')); // "2026-04-15", or "" when nothing is selected
   });
 </script></code-block>
   </section>
@@ -257,7 +257,7 @@ crumbLabel: Web Components
         <tr>
           <td><code>.value</code></td>
           <td><code>string | null</code></td>
-          <td>The selection: an ISO date (single), an ISO interval <code>start/end</code> (range), ISO dates separated by spaces (multi), or <code>null</code> when nothing is selected. Assign a value in the same form to select; <code>''</code> or <code>null</code> clears. A value that is not a date is ignored. The view moves to the first selected date, and no <code>calendar:select</code> event fires.</td>
+          <td>The selection: an ISO date (single), an ISO interval <code>start/end</code> (range), ISO dates separated by spaces (multi), or <code>null</code> when nothing is selected. Assign a value written the same way to select; <code>''</code> or <code>null</code> clears. A value is ignored when it is not a date, or names a day the user could not pick (outside <code>data-min-date</code> and <code>data-max-date</code>, in <code>data-disabled-dates</code>, or refused by <code>isDateDisallowed</code>). The view moves to the first selected date when it is not on show, and no <code>calendar:select</code> event fires. A value set before the calendar is connected is applied when it connects.</td>
         </tr>
         <tr>
           <td><code>.isDateDisallowed</code></td>
