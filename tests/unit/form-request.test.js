@@ -23,6 +23,28 @@ describe('name paths (client)', () => {
   });
 });
 
+describe('the package export vanilla-breeze/form-request', () => {
+  it('the built module is the same code', async () => {
+    const source = await import('../../src/lib/form-request.js');
+    // The address is computed, so the type checker does not read the minified build.
+    const built = await import(new URL('../../dist/cdn/form-request.js', import.meta.url).href);
+    assert.deepEqual(built.parsePath('items[0][sku]'), ['items', 0, 'sku']);
+    assert.deepEqual(Object.keys(built).sort(), Object.keys(source).sort());
+    assert.deepEqual(built.coerceValue('1.234,5', 'number', 'de'), { ok: true, value: 1234.5 });
+  });
+
+  it('is what package.json names', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    assert.equal(pkg.exports['./form-request'], './dist/cdn/form-request.js');
+  });
+
+  it('imports nothing, so another library can take the file as it is', () => {
+    const source = readFileSync('src/lib/form-request.js', 'utf8');
+    assert.doesNotMatch(source, /^\s*import\s/m);
+    assert.doesNotMatch(source, /\bimport\s*\(/);
+  });
+});
+
 describe('coerceValue', () => {
   const ok = (value) => ({ ok: true, value });
   const FAIL = { ok: false };

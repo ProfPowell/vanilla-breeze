@@ -134,12 +134,12 @@ crumbLabel: Native Elements
         </tr>
         <tr>
           <td><code>method</code></td>
-          <td>HTTP method (GET or POST)</td>
-          <td><code>method="POST"</code></td>
+          <td>HTTP method: GET or POST. For PUT, PATCH and DELETE see <a href="#methods">Methods</a>.</td>
+          <td><code>method="post"</code></td>
         </tr>
         <tr>
           <td><code>enctype</code></td>
-          <td>Encoding type for POST data</td>
+          <td>Encoding of the body. With <code>data-submit="fetch"</code>, <code>application/json</code> <a href="#sending-json">sends JSON</a>.</td>
           <td><code>enctype="multipart/form-data"</code></td>
         </tr>
         <tr>
@@ -285,14 +285,253 @@ crumbLabel: Native Elements
         </tr>
         <tr>
           <td><code>fetch</code></td>
-          <td>Sends with <code>fetch()</code>. Method is the submitter&rsquo;s <code>formmethod</code>, else the form&rsquo;s <code>method</code> attribute, else <strong>POST</strong>; <code>GET</code> builds a query string. Any other method, and any encoding other than the three HTML defines, is an error: nothing is sent, the form-level error is shown and the console names the element. URL honours <code>formaction</code>. Sets <code>data-submitting</code> while in flight, then <code>data-success</code> or <code>data-error</code>. While <code>data-submitting</code> is set, further submits of the form are ignored, so one submission is one request.</td>
+          <td>Sends with <code>fetch()</code>, without leaving the page. The request is the one the markup asks for: see <a href="#what-fetch-mode-sends">What fetch mode sends</a> and the sections after it. Sets <code>data-submitting</code> while in flight, then <code>data-success</code> or <code>data-error</code>. While <code>data-submitting</code> is set, further submits of the form are ignored, so one submission is one request.</td>
         </tr>
       </tbody>
     </table>
+    <p>What a fetch-mode form sends, and what a server should answer, is written down as the <a href="https://github.com/ProfPowell/vanilla-breeze/blob/main/admin/specs/form-submission-v1.md">form submission contract</a>. Each of its rules is pinned by a test. The sections below are the part an author needs.</p>
+
+    <h3 id="what-fetch-mode-sends">What fetch mode sends</h3>
+    <p>The request the browser would send for the same markup. That keeps a form working the same way with and without script, and it means the usual attributes are the whole interface:</p>
+    <ul>
+      <li><strong>Method:</strong> the pressed button&rsquo;s <code>formmethod</code>, else the form&rsquo;s <code>method</code>, else <strong>GET</strong>. Write <code>method="post"</code> on a form that posts.</li>
+      <li><strong>Address:</strong> the button&rsquo;s <code>formaction</code>, else <code>action</code>, else the page itself.</li>
+      <li><strong>Encoding:</strong> the button&rsquo;s <code>formenctype</code>, else <code>enctype</code>, else <code>application/x-www-form-urlencoded</code>. A GET has no body: its fields are the query string, in place of any query the address had.</li>
+      <li><strong>Files:</strong> a form with a file input needs <code>enctype="multipart/form-data"</code>. Without it only the file&rsquo;s name is sent, as in the browser, and the console says so.</li>
+    </ul>
+    <code-block language="html" show-lines label="A fetch-mode form states its method and, for files, its encoding" data-escape><form action="/profile" method="post" enctype="multipart/form-data"
+      data-validate data-submit="fetch">
+  <label for="name">Name</label>
+  <input id="name" name="name" autocomplete="name" required>
+  <label for="photo">Photo</label>
+  <input id="photo" name="photo" type="file" accept="image/*">
+  <button type="submit">Save</button>
+</form></code-block>
+    <p>A method, an encoding or a <code>data-response</code> value the contract does not know is an authoring mistake. Nothing is sent, the form-level error is shown and the console names the element, because sending something else in its place would hide the mistake. <code>method="dialog"</code> is one of them: a fetch-mode form exists to send a request.</p>
+    <p><strong>Without JavaScript</strong> the browser sends the same request, and the page it gets back is the answer.</p>
+
+    <h3 id="methods">Methods</h3>
+    <p>HTML forms send GET and POST. To send PUT, PATCH or DELETE, post a field named <code>_method</code>. One hidden field sets the method for the whole form; a named button sets it for that button.</p>
+    <code-block language="html" show-lines label="One method for the whole form" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+  <input type="hidden" name="_method" value="put">
+  <label for="title">Title</label>
+  <input id="title" name="title" required>
+  <button type="submit">Save</button>
+</form></code-block>
+    <code-block language="html" show-lines label="The pressed button chooses" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+  <label for="title">Title</label>
+  <input id="title" name="title" required>
+  <button type="submit">Publish</button>
+  <button type="submit" name="_method" value="patch"
+          formaction="/articles/42/draft">Save draft</button>
+  <button type="submit" name="_method" value="delete"
+          formnovalidate>Delete</button>
+</form></code-block>
+    <ul>
+      <li>The method the form names is the button&rsquo;s <code>formmethod</code>, else the form&rsquo;s <code>method</code>, else GET.</li>
+      <li><code>_method</code> counts only when that method is POST. Its value is <code>put</code>, <code>patch</code> or <code>delete</code>, in any case.</li>
+      <li>Any other <code>_method</code> value, and a <code>method</code> that is not GET, POST, PUT, PATCH or DELETE, is an authoring mistake: nothing is sent.</li>
+      <li>When a hidden field and the pressed button both name <code>_method</code>, the button&rsquo;s value is used and the console says so. Declare the method one way.</li>
+      <li>The <code>_method</code> field itself is not sent.</li>
+      <li>PUT and PATCH carry the body a POST would. GET and DELETE carry none: their fields are the query string.</li>
+    </ul>
+    <p><code>method="put"</code> written on the form is sent as PUT when script runs. Prefer the hidden field all the same: a browser on its own sends a method it does not know as a GET.</p>
+    <p><strong>Without JavaScript</strong> the browser sends a POST that carries <code>_method</code>, and the server treats it as that method. A server must honour <code>_method</code> on a POST only, never on a GET, or a link could delete something.</p>
+
+    <h3 id="sending-json">Sending JSON</h3>
+    <p><code>enctype="application/json"</code> on the form, or <code>formenctype</code> on a button, sends the fields as one JSON object. The names give the structure and the controls give the types.</p>
+    <code-block language="html" show-lines label="A form that sends JSON" data-escape><form action="/orders" method="post" enctype="application/json"
+      data-validate data-submit="fetch">
+  <label for="email">Email</label>
+  <input id="email" name="customer[email]" type="email" required>
+  <input type="hidden" name="items[0][sku]" value="A-100">
+  <label for="qty">Quantity</label>
+  <input id="qty" name="items[0][qty]" type="number" value="2">
+  <label><input name="gift" type="checkbox"> This is a gift</label>
+  <label for="tags">Tags</label>
+  <select id="tags" name="tags[]" multiple>
+    <option>fragile</option>
+    <option>express</option>
+  </select>
+  <button type="submit">Place order</button>
+</form></code-block>
+    <code-block language="json" label="What is sent">{ "customer": { "email": "a@example.com" },
+  "items": [{ "sku": "A-100", "qty": 2 }],
+  "gift": false,
+  "tags": [] }</code-block>
+    <p><strong>Names.</strong> <code>a[b]</code> is an object key, <code>a[0]</code> an array index, and a trailing <code>a[]</code> appends. A name that is not a well-formed path is used whole, as one key: <code>a[b</code>, <code>[x]</code>, <code>a[][b]</code>. So is a name with an index above 999 or more than eight parts. A dot is not part of the syntax. PHP, Rails and Express read the same names from an ordinary post, so the server builds the same structure either way.</p>
+    <p><strong>Values.</strong> The controls in the form decide each value&rsquo;s type and whether it is one value or a list, never how many values happen to be filled in.</p>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th>Control</th>
+          <th>JSON value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Text-like inputs, <code>textarea</code>, <code>hidden</code>, date and time inputs</td>
+          <td>A string. Dates and times keep their ISO form.</td>
+        </tr>
+        <tr>
+          <td><code>type="number"</code>, <code>type="range"</code></td>
+          <td>A number, <code>null</code> when empty</td>
+        </tr>
+        <tr>
+          <td>One checkbox with no <code>value</code> attribute</td>
+          <td><code>true</code> or <code>false</code></td>
+        </tr>
+        <tr>
+          <td>One checkbox with a <code>value</code> attribute</td>
+          <td>That value when checked. The key is left out when it is not, as in a form post.</td>
+        </tr>
+        <tr>
+          <td>Two or more checkboxes of one name</td>
+          <td>An array of the checked values, possibly empty</td>
+        </tr>
+        <tr>
+          <td>A radio group</td>
+          <td>The checked value, <code>null</code> when none is checked</td>
+        </tr>
+        <tr>
+          <td><code>select</code></td>
+          <td>A string, <code>null</code> when nothing is selected. <code>select[multiple]</code> is always an array.</td>
+        </tr>
+        <tr>
+          <td>Any control whose name ends in <code>[]</code></td>
+          <td>Always an array, possibly empty</td>
+        </tr>
+        <tr>
+          <td>Several other controls of one name, such as two inputs named <code>phone</code></td>
+          <td>An array, in document order</td>
+        </tr>
+        <tr>
+          <td>A hidden input and a checkbox of one name</td>
+          <td>The checkbox&rsquo;s value when it is checked, the hidden value when it is not</td>
+        </tr>
+        <tr>
+          <td>A form-associated custom element</td>
+          <td>The entries it submits: none leaves the key out, one is a string, several are an array</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>A component cannot be seen into, so its shape follows what it submits. Two attributes state a fixed shape. A name ending in <code>[]</code> is always an array: name the input of a <code>&lt;combo-box multiple&gt;</code> <code>tags[]</code> and it sends <code>[]</code>, <code>["a"]</code> or <code>["a", "b"]</code>. And <code>data-value-type</code> gives a type: <code>&lt;star-rating name="stars" data-value-type="integer"&gt;</code> sends <code>4</code>, not <code>"4"</code>. A component with nothing chosen leaves its key out.</p>
+    <p>The values are taken from the form&rsquo;s own data, so the pressed button, a <code>dirname</code> entry and anything a <code>formdata</code> listener changes are part of what is sent. A selected file cannot travel in JSON: a JSON form with a file selected is sent as <code>multipart/form-data</code>, with the same names.</p>
+
+    <h4 id="data-value-type">Typed values (data-value-type)</h4>
+    <p>A text field that holds a number sends a string. <code>data-value-type</code> on the control says what the value is.</p>
+    <code-block language="html" show-lines label="A number in a text field" data-escape><label for="amount">Amount</label>
+<input id="amount" name="amount" inputmode="decimal"
+       data-value-type="number"
+       data-message-value-type="Enter an amount, such as 1,250.50.">
+
+<input type="hidden" name="notify" value="yes"
+       data-value-type="boolean"></code-block>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Accepts</th>
+          <th>Empty text gives</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>string</code></td>
+          <td>Anything</td>
+          <td><code>""</code></td>
+        </tr>
+        <tr>
+          <td><code>number</code></td>
+          <td>A number</td>
+          <td><code>null</code></td>
+        </tr>
+        <tr>
+          <td><code>integer</code></td>
+          <td>A whole number that JSON holds exactly, up to 9007199254740991</td>
+          <td><code>null</code></td>
+        </tr>
+        <tr>
+          <td><code>boolean</code></td>
+          <td><code>true</code>, <code>1</code>, <code>on</code>, <code>yes</code> and <code>false</code>, <code>0</code>, <code>off</code>, <code>no</code>, in any case</td>
+          <td><code>false</code></td>
+        </tr>
+        <tr>
+          <td><code>json</code></td>
+          <td>Any JSON text</td>
+          <td><code>null</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>A value that does not fit its type makes the control invalid, in every encoding, so the form is not sent. The message is <code>data-message-value-type</code> on the control, else on the form, else &ldquo;Enter a valid value.&rdquo; It goes as soon as the value fits. A button with <code>formnovalidate</code> skips the check and sends the text as it is.</p>
+    <p>How a number is read depends on who wrote it. Text a person typed, in a text-like <code>input</code> or a <code>textarea</code>, is read with the separators and digits of the nearest <code>lang</code>: <code>1.234,56</code> in a German page and <code>1,234.56</code> in an English one are both 1234.56. A value written by code (a hidden input, a <code>select</code>, a number input, a component) is read as code writes a number, whatever the page&rsquo;s language.</p>
+    <p>A typed number that could be read two ways is refused, not guessed. In a German page the full stop separates thousands, so <code>1.5</code> is invalid there and is never taken for 15.</p>
+    <p><strong>Without JavaScript</strong> the browser does not know <code>application/json</code> and sends the same names as an ordinary post. A server that reads both builds the same structure, with text values, and applies its own types: an unchecked box is absent from a post and <code>false</code> in JSON, so it treats &ldquo;absent&rdquo; as <code>false</code> for a field it knows to be a yes or no. An endpoint that accepts only JSON does not work without script.</p>
+
+    <h3 id="request-headers">Request headers</h3>
+    <p><code>data-header</code> on a control sends its value as that request header, and leaves it out of the body. It is how a form sends a token a server renders into the page, or a version for a conditional update.</p>
+    <code-block language="html" show-lines label="A token and a version, as headers" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+  <input type="hidden" name="_method" value="put">
+  <input type="hidden" name="csrf_token" value="b3f1…"
+         data-header="X-CSRF-Token">
+  <input type="hidden" name="version" value='"33a64df5"'
+         data-header="If-Match">
+  <label for="title">Title</label>
+  <input id="title" name="title" required>
+  <button type="submit">Save</button>
+</form></code-block>
+    <ul>
+      <li>A header is added only when the request goes to the page&rsquo;s own origin. To another origin the value stays in the body and no header is added, so a token never leaves the site that issued it.</li>
+      <li>A control with <code>data-header</code> and no <code>name</code> is a header and nothing else.</li>
+      <li>The header&rsquo;s value is what the form would have submitted for that control, so a <code>formdata</code> listener can refresh a token. A control that submits nothing, such as an unchecked box, sends no header.</li>
+      <li>Names the browser keeps for itself are refused as authoring mistakes, and so are <code>Content-Type</code> and <code>Accept</code>, which the form sets from <code>enctype</code> and <code>data-response</code>. The refused names include <code>Cookie</code>, <code>Host</code>, <code>Origin</code>, <code>Referer</code> and anything that starts with <code>Sec-</code> or <code>Proxy-</code>.</li>
+    </ul>
+    <p>The <code>Accept</code> header says what kind of answer the form can use. Set it with <code>data-response</code> on the form.</p>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th><code>data-response</code></th>
+          <th><code>Accept</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>html</code> (the default)</td>
+          <td><code>text/html, application/problem+json;q=0.9, application/json;q=0.8</code></td>
+        </tr>
+        <tr>
+          <td><code>json</code></td>
+          <td><code>application/json, application/problem+json</code></td>
+        </tr>
+        <tr>
+          <td><code>none</code></td>
+          <td>The same as <code>json</code>, with <code>Prefer: return=minimal</code> to the page&rsquo;s own origin</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>No header says that the request comes from this library. A back end that looks for <code>X-Requested-With</code> opts in with one header-only field, or with a listener for the whole site (below).</p>
+    <code-block language="html" label="Opting one form in" data-escape><input type="hidden" data-header="X-Requested-With" value="XMLHttpRequest"></code-block>
+    <p><strong>Without JavaScript</strong> a header cannot be sent. The value of a named field travels in the body instead, so a server reads the header when it is there and the field when it is not. A header-only field sends nothing, which suits only a header that describes the request.</p>
+
+    <h3 id="changing-the-request">Changing the request</h3>
+    <p>Fetch mode builds a <code>Request</code> and, before it is sent, dispatches <code>vb:request</code> on the form. The event bubbles, so one listener on the document sees every form. Its <code>detail</code> is <code>{ form, submitter, request }</code>.</p>
+    <ul>
+      <li>Change the request: set a header on <code>detail.request</code>.</li>
+      <li>Replace it: assign another <code>Request</code> to <code>detail.request</code>.</li>
+      <li>Stop it: call <code>preventDefault()</code>. Nothing is sent, the form is usable again and no error is shown.</li>
+    </ul>
+    <code-block language="js" show-lines label="One listener for the whole site">document.addEventListener('vb:request', (event) => {
+  const { request } = event.detail;
+  if (new URL(request.url).origin === location.origin) {
+    request.headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
+});</code-block>
+    <p><strong>Without JavaScript</strong> there is no request to change. Nothing a form needs should depend on a listener: a listener adds to a request that already works without it.</p>
 
     <h3>Events</h3>
     <ul>
-      <li><code>vb:beforesubmit</code> &mdash; cancelable, bubbling, fires after validation passes and before any mode runs; <code>detail</code> is <code>{ form, submitter }</code>. Cancel it to stop the submission (bot protection, confirmation). In fetch mode it does not fire for a method or encoding that cannot be sent, so a loading button never starts for a submission that will not happen.</li>
+      <li><code>vb:beforesubmit</code> &mdash; cancelable, bubbling, fires after validation passes and before any mode runs; <code>detail</code> is <code>{ form, submitter }</code>. Cancel it to stop the submission (bot protection, confirmation). In fetch mode it does not fire for markup that cannot be sent (an unknown method or encoding, a refused header name), so a loading button never starts for a submission that will not happen. A field a listener adds here is part of what is sent.</li>
+      <li><code>vb:request</code> &mdash; <code>data-submit="fetch"</code> only; cancelable, bubbling, fires after <code>vb:beforesubmit</code> with the <code>Request</code> that is about to be sent; <code>detail</code> is <code>{ form, submitter, request }</code>. See <a href="#changing-the-request">Changing the request</a>.</li>
       <li><code>vb:submit</code> &mdash; <code>data-submit="event"</code> only; <code>detail</code> is the <code>FormData</code>.</li>
     </ul>
 
@@ -350,6 +589,10 @@ crumbLabel: Native Elements
         <tr>
           <td><code>data-message-match</code></td>
           <td>&ldquo;Values do not match&rdquo; (also on the field)</td>
+        </tr>
+        <tr>
+          <td><code>data-message-value-type</code></td>
+          <td>&ldquo;Enter a valid value.&rdquo; &mdash; a value that does not fit its <code>data-value-type</code> (also on the field)</td>
         </tr>
         <tr>
           <td><code>data-label-group</code> / <code>data-message-invalid-selection</code></td>

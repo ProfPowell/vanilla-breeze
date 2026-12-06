@@ -697,6 +697,18 @@ async function buildCDN() {
     });
   }
 
+  // Build the form request module on its own. It is the rules of the form
+  // submission contract (admin/specs/form-submission-v1.md) as pure
+  // functions, it imports nothing, and another sender can take it without
+  // the rest of the library: the package exports it as
+  // "vanilla-breeze/form-request". The bundles above carry their own copy.
+  await esbuild.build({
+    ...JS_DEFAULTS,
+    entryPoints: [join(SRC, 'lib', 'form-request.js')],
+    outfile: join(CDN, 'form-request.js'),
+    logLevel: 'info',
+  });
+
   // Build Labs CSS bundle (experimental features)
   const labsCssPath = join(SRC, 'labs', 'labs.css');
   if (existsSync(labsCssPath)) {
