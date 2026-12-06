@@ -299,7 +299,7 @@ crumbLabel: Native Elements
       <li><strong>Encoding:</strong> the button&rsquo;s <code>formenctype</code>, else <code>enctype</code>, else <code>application/x-www-form-urlencoded</code>. A GET has no body: its fields are the query string, in place of any query the address had.</li>
       <li><strong>Files:</strong> a form with a file input needs <code>enctype="multipart/form-data"</code>. Without it only the file&rsquo;s name is sent, as in the browser, and the console says so.</li>
     </ul>
-    <code-block language="html" show-lines label="A fetch-mode form states its method and, for files, its encoding" data-escape><form action="/profile" method="post" enctype="multipart/form-data"
+    <code-block language="html" show-lines label="A fetch-mode form states its method and, for files, its encoding" data-escape><form id="profile" action="/profile" method="post" enctype="multipart/form-data"
       data-validate data-submit="fetch">
   <label for="name">Name</label>
   <input id="name" name="name" autocomplete="name" required>
@@ -313,13 +313,13 @@ crumbLabel: Native Elements
 
     <h3 id="methods">Methods</h3>
     <p>HTML forms send GET and POST. To send PUT, PATCH or DELETE, post a field named <code>_method</code>. One hidden field sets the method for the whole form; a named button sets it for that button.</p>
-    <code-block language="html" show-lines label="One method for the whole form" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+    <code-block language="html" show-lines label="One method for the whole form" data-escape><form id="article" action="/articles/42" method="post" data-submit="fetch">
   <input type="hidden" name="_method" value="put">
   <label for="title">Title</label>
   <input id="title" name="title" required>
   <button type="submit">Save</button>
 </form></code-block>
-    <code-block language="html" show-lines label="The pressed button chooses" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+    <code-block language="html" show-lines label="The pressed button chooses" data-escape><form id="article" action="/articles/42" method="post" data-submit="fetch">
   <label for="title">Title</label>
   <input id="title" name="title" required>
   <button type="submit">Publish</button>
@@ -341,7 +341,7 @@ crumbLabel: Native Elements
 
     <h3 id="sending-json">Sending JSON</h3>
     <p><code>enctype="application/json"</code> on the form, or <code>formenctype</code> on a button, sends the fields as one JSON object. The names give the structure and the controls give the types.</p>
-    <code-block language="html" show-lines label="A form that sends JSON" data-escape><form action="/orders" method="post" enctype="application/json"
+    <code-block language="html" show-lines label="A form that sends JSON" data-escape><form id="order" action="/orders" method="post" enctype="application/json"
       data-validate data-submit="fetch">
   <label for="email">Email</label>
   <input id="email" name="customer[email]" type="email" required>
@@ -473,7 +473,7 @@ crumbLabel: Native Elements
 
     <h3 id="request-headers">Request headers</h3>
     <p><code>data-header</code> on a control sends its value as that request header, and leaves it out of the body. It is how a form sends a token a server renders into the page, or a version for a conditional update.</p>
-    <code-block language="html" show-lines label="A token and a version, as headers" data-escape><form action="/articles/42" method="post" data-submit="fetch">
+    <code-block language="html" show-lines label="A token and a version, as headers" data-escape><form id="article" action="/articles/42" method="post" data-submit="fetch">
   <input type="hidden" name="_method" value="put">
   <input type="hidden" name="csrf_token" value="b3f1…"
          data-header="X-CSRF-Token">
@@ -612,7 +612,7 @@ crumbLabel: Native Elements
       </li>
       <li>The next submit clears <code>data-success</code>/<code>data-error</code> and re-hides those elements. A reset clears <code>data-error</code>, the error region and the server&rsquo;s messages. It leaves a success message in place, so a page can reset the form after a success to take another entry.</li>
     </ul>
-    <code-block language="html" show-lines label="Fetch form with status elements" data-escape><form data-validate data-submit="fetch" action="/api/contact" method="post">
+    <code-block language="html" show-lines label="Fetch form with status elements" data-escape><form id="contact" data-validate data-submit="fetch" action="/api/contact" method="post">
   <p data-form-error role="alert" hidden>We could not send your message. Try again.</p>
   ...fields...
   <button type="submit" data-loading="Sending...">Send</button>
@@ -689,7 +689,7 @@ crumbLabel: Native Elements
       <li>A server that must not act twice on one submission reads an <code>Idempotency-Key</code>. Send one as a header field: <code>&lt;input type="hidden" data-header="Idempotency-Key" value="&hellip;"&gt;</code>, with a value the server rendered for this form.</li>
       <li>A response that is meant to be a download belongs to the browser. Leave such a form on <code>data-submit="native"</code>.</li>
     </ul>
-    <p>A server that answers 429, or 503 with a <code>Retry-After</code> header, is <code>busy</code>. The form waits for as long as the header says, at most a minute: the submit control stays <code>aria-disabled</code> and a submit is dropped. With no header the form can be sent again at once. A button that closes a dialog (<code>formmethod="dialog"</code>) is never held back.</p>
+    <p>A server that answers 429, or 503 with a <code>Retry-After</code> header, is <code>busy</code>. The form waits for as long as the header says, at most a minute: the submit control stays <code>aria-disabled</code> and a submit is dropped. With no header the form can be sent again at once. A button that closes a dialog (<code>formmethod="dialog"</code>) is never held back, and closing the dialog does not end the wait: opened again before the delay is over, the form is still held and still says why.</p>
     <p><strong>Without JavaScript</strong> the browser waits for as long as it waits, and shows the server&rsquo;s own page for a 429.</p>
 
     <h3 id="taking-over-rendering">Taking over rendering</h3>
