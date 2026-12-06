@@ -47,6 +47,11 @@ id = "16d05d05f815436f950876a82f577bc4"
 #   The inbox POST /go/contact sends to: one address, with no name.
 #   Without it the endpoint answers 503 and stores nothing. Nothing in a
 #   request can change the recipient.
+# CONTACT_DONE_URL
+#   Not a secret: a path on this site (it starts with one "/") that a
+#   visitor is sent to after POST /go/contact has taken a form posted
+#   without script. Without it the endpoint answers with a small page of
+#   its own. Any other value (a full address, "//host") is not used.
 # GO_EMAIL_SECRET
 #   POST /go/email, the internal sender for server code, needs
 #   "Authorization: Bearer <GO_EMAIL_SECRET>". Without it the endpoint
@@ -55,9 +60,16 @@ id = "16d05d05f815436f950876a82f577bc4"
 # GO_EMAIL_RECORD_ONLY
 #   Set to 1 on a staging site to record messages in KV without sending
 #   them. Then no transport is needed, and a 202 means "recorded".
+# NEWSLETTER_DONE_URL
+#   Not a secret: a path on this site that a visitor is sent to after
+#   POST /go/newsletter/subscribe or /unsubscribe has taken a form posted
+#   without script. The same rule as CONTACT_DONE_URL.
 # GO_ALLOWED_ORIGINS
-#   Comma-separated origins, other than this site's own, that may post to
-#   /go/contact. Empty by default: first party only.
+#   Comma-separated origins, other than this site's own, that may use the
+#   routes that change something or hold a visitor's data: /go/contact,
+#   /go/newsletter/*, and the PATCH, POST and DELETE routes under
+#   /go/notify. Empty by default: first party only. The read-only lists
+#   (/go/notify/messages, /go/feed) answer every origin.
 
 # Optional: comma-separated list of newsletter list ids exposed by
 # /go/newsletter/preferences. Override per environment via dashboard or

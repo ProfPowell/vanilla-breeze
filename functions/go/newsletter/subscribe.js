@@ -3,10 +3,7 @@
  */
 
 import { subscribe } from '../../_lib/go/newsletter.js';
-import { handlePreflight, requireKV } from '../../_lib/go/shared.js';
+import { preflight } from '../../_lib/go/guard.js';
 
-export const onRequestOptions = () => handlePreflight();
-
-export async function onRequestPost({ request, env }) {
-  return requireKV(env) ?? subscribe(request, env);
-}
+export const onRequestOptions = ({ request, env }) => preflight(request, env, 'POST, OPTIONS');
+export const onRequestPost = ({ request, env }) => subscribe(request, env);

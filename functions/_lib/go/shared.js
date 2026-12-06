@@ -75,13 +75,18 @@ export function newId(prefix) {
  * binding is missing — useful before the KV namespace is provisioned in
  * production so visitors see a clean error instead of an internal 500.
  *
+ * @param {any} env
+ * @param {{ cors?: boolean, headers?: Record<string, string> }} [options] -
+ *   As err() takes them: `{ cors: false }` for a route that is not for
+ *   every origin.
  * @returns {Response | null} `null` when KV is bound, otherwise a 503.
  */
-export function requireKV(env) {
+export function requireKV(env, options) {
   if (env?.VB_KV) return null;
   return err(
     503,
     'service_unavailable',
     'VB_KV binding is not configured for this Pages project. See admin/reference-implementations/cloudflare/README.md for setup.',
+    options,
   );
 }

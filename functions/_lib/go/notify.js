@@ -9,10 +9,39 @@
  *
  * For a real product you'd want an index per-user. This starter uses
  * a single global namespace for simplicity.
+ *
+ * The two lists (GET) are for every origin. The three routes that change
+ * something (PATCH a message, POST and DELETE a subscription) are first
+ * party: a request from another site is refused unless its origin is
+ * listed in env.GO_ALLOWED_ORIGINS, and their answers name that origin or
+ * none (form submission contract, server rule 2).
  */
 
-import { json, err, readJson, newId } from './shared.js';
+import { json, err, readJson, newId, requireKV } from './shared.js';
+import { guard } from './guard.js';
 import bundledFeed from './feed-data.js';
+
+/**
+ * The checks every route that changes something starts with: the request
+ * comes from this site (or a listed origin), and there is storage.
+ *
+ * @param {Request} request
+ * @param {any} env
+ * @returns {{ refused: Response, options?: undefined, cors?: undefined }
+ *   | { refused: null, cors: Record<string, string>, options: { cors: false, headers: Record<string, string> } }}
+ *   `cors` and `options` are what json() and err() take so that an answer
+ *   names the caller's origin when it is listed, and no origin otherwise.
+ */
+function firstParty(request, env) {
+  const access = guard(request, env);
+  if (!access.allowed) {
+    return { refused: err(403, 'forbidden', 'Requests from another site are not accepted.', { cors: false }) };
+  }
+  const options = { cors: /** @type {const} */ (false), headers: access.cors };
+  const closed = requireKV(env, options);
+  if (closed) return { refused: closed };
+  return { refused: null, cors: access.cors, options };
+}
 
 /**
  * Release notes surfaced in the notification panel. feed-data.js is
@@ -104,32 +133,38 @@ export async function listMessages(request, env) {
 // ── PATCH /go/notify/messages/:id ──────────────────────────────────
 
 export async function patchMessage(request, env, id) {
+  const { refused, cors, options } = firstParty(request, env);
+  if (refused) return refused;
+
   const body = await readJson(request);
-  if (body === undefined) return err(400, 'invalid_input', 'Body must be valid JSON');
+  if (body === undefined) return err(400, 'invalid_input', 'Body must be valid JSON', options);
 
   const msg = await env.VB_KV.get(`msg:${id}`, 'json');
   if (!msg) {
     // Release notes aren't stored; acknowledge without persisting so a
     // client that PATCHes read state doesn't mark them read for everyone.
     if (releaseMessages().some((m) => m.id === id)) {
-      return json({ id, read: body?.read === true, dismissed: body?.dismissed === true });
+      return json({ id, read: body?.read === true, dismissed: body?.dismissed === true }, 200, cors, { cors: false });
     }
-    return err(404, 'not_found', `Notification ${id} not found`);
+    return err(404, 'not_found', `Notification ${id} not found`, options);
   }
 
   if (typeof body?.read === 'boolean') msg.read = body.read;
   if (typeof body?.dismissed === 'boolean') msg.dismissed = body.dismissed;
   await writeMessage(env, msg);
-  return json({ id: msg.id, read: msg.read, dismissed: msg.dismissed });
+  return json({ id: msg.id, read: msg.read, dismissed: msg.dismissed }, 200, cors, { cors: false });
 }
 
 // ── POST /go/notify/subscribe ──────────────────────────────────────
 
 export async function createSubscription(request, env) {
+  const { refused, cors, options } = firstParty(request, env);
+  if (refused) return refused;
+
   const body = await readJson(request);
-  if (body === undefined) return err(400, 'invalid_input', 'Body must be valid JSON');
+  if (body === undefined) return err(400, 'invalid_input', 'Body must be valid JSON', options);
   if (!body?.url || !body?.type) {
-    return err(400, 'invalid_input', 'url and type are required');
+    return err(400, 'invalid_input', 'url and type are required', options);
   }
 
   const id = newId('sub');
@@ -145,18 +180,21 @@ export async function createSubscription(request, env) {
   const ids = await readIndex(env, SUB_INDEX);
   ids.push(id);
   await writeIndex(env, SUB_INDEX, ids);
-  return json({ id, status: 'active' }, 201);
+  return json({ id, status: 'active' }, 201, cors, { cors: false });
 }
 
 // ── DELETE /go/notify/subscribe/:id ────────────────────────────────
 
-export async function deleteSubscription(_request, env, id) {
+export async function deleteSubscription(request, env, id) {
+  const { refused, cors, options } = firstParty(request, env);
+  if (refused) return refused;
+
   const sub = await env.VB_KV.get(`sub:${id}`, 'json');
-  if (!sub) return err(404, 'not_found', `Subscription ${id} not found`);
+  if (!sub) return err(404, 'not_found', `Subscription ${id} not found`, options);
   await env.VB_KV.delete(`sub:${id}`);
   const ids = (await readIndex(env, SUB_INDEX)).filter(x => x !== id);
   await writeIndex(env, SUB_INDEX, ids);
-  return json({ status: 'removed' });
+  return json({ status: 'removed' }, 200, cors, { cors: false });
 }
 
 // ── GET /go/notify/subscribe ───────────────────────────────────────

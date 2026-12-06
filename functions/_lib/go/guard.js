@@ -69,14 +69,18 @@ function hostOf(value) {
  * @param {{ GO_ALLOWED_ORIGINS?: string | string[] }} env
  * @returns {{ allowed: true, cors: Record<string, string> } | { allowed: false }}
  *   `cors` holds the headers to add to the response: empty for this origin,
- *   the origin's own name for a listed one.
+ *   the origin's own name for a listed one. A safe request from a listed
+ *   origin gets them too, so that its page can read the answer; no other
+ *   origin is named, so no other page can.
  */
 export function guard(request, env) {
-  if (SAFE_METHODS.has(request.method.toUpperCase())) return { allowed: true, cors: {} };
-
   const site = request.headers.get('sec-fetch-site');
   const origin = request.headers.get('origin');
   const listed = origin !== null && allowedOrigins(env?.GO_ALLOWED_ORIGINS).has(origin);
+
+  if (SAFE_METHODS.has(request.method.toUpperCase())) {
+    return { allowed: true, cors: listed && site !== 'same-origin' ? corsFor(origin) : {} };
+  }
 
   if (site === 'same-origin' || site === 'none') return { allowed: true, cors: {} };
   // same-site, cross-site, or a value this code does not know: another site.

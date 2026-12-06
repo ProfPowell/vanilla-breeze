@@ -3,10 +3,7 @@
  */
 
 import { preferences } from '../../_lib/go/newsletter.js';
-import { handlePreflight, requireKV } from '../../_lib/go/shared.js';
+import { preflight } from '../../_lib/go/guard.js';
 
-export const onRequestOptions = () => handlePreflight();
-
-export async function onRequestGet({ request, env }) {
-  return requireKV(env) ?? preferences(request, env);
-}
+export const onRequestOptions = ({ request, env }) => preflight(request, env, 'GET, OPTIONS');
+export const onRequestGet = ({ request, env }) => preferences(request, env);

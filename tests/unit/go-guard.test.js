@@ -25,6 +25,14 @@ describe('guard (server contract rule 2)', () => {
     it(name, () => assert.equal(guard(request, env).allowed, allowed));
   }
 
+  it('a safe request can be read by a listed origin, which the answer names; it names no other origin', () => {
+    const listed = guard(req('GET', { 'sec-fetch-site': 'cross-site', origin: 'https://app.example.com' }), LIST);
+    assert.deepEqual(listed, { allowed: true, cors: { 'Access-Control-Allow-Origin': 'https://app.example.com', Vary: 'Origin' } });
+    assert.deepEqual(guard(req('GET', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }), LIST), { allowed: true, cors: {} });
+    assert.deepEqual(guard(req('GET', { 'sec-fetch-site': 'same-origin' }), LIST), { allowed: true, cors: {} });
+    assert.deepEqual(guard(req('GET'), LIST), { allowed: true, cors: {} });
+  });
+
   it('a listed origin gets CORS headers naming it; same-origin gets none', () => {
     const listed = guard(req('POST', { 'sec-fetch-site': 'cross-site', origin: 'https://app.example.com' }), LIST);
     assert.deepEqual(listed.cors, { 'Access-Control-Allow-Origin': 'https://app.example.com', Vary: 'Origin' });
