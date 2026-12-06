@@ -378,10 +378,11 @@ A summary the server rendered stays as the server wrote it until the next submit
 | `readForm(request, { limit, maxFields })` | Reads any encoding into one structure by the rules of section 3, within a byte limit (1 MB) and a field limit (1000), and applies `_method` (F-Z1, F-Z5) |
 | `guard(request, env)` | The cross-site check (F-Z2), in `guard.js` |
 | `seeOther(request, url)` | 303 for a navigation, 204 with `Location` for a `fetch()` (F-Z3) |
-| `donePath(value, name)` | A configured page to send the visitor to, when it is a path on this site (one leading `/`, no `//`, `/\`, white space or control character); else null, and a line in the log |
+| `donePath(value, name)` | A configured page to send the visitor to, when it is a path on this site (one leading `/`, no `//`, `/\`, white space or control character); else null, and a line in the log. A character outside ASCII is returned as its UTF-8 escapes, the form a `Location` header takes |
 | `invalid(request, problem, { render, text })` | 422: the page `render` returns, a generated page for a navigation, or problem JSON (F-Z4) |
 | `refuse(request, status, detail, headers, { text })` | A generated page for a navigation, problem JSON otherwise |
-| `page(status, { title, messages, text })` | The generated page, for an endpoint that has none to redirect to. `text` gives its own sentences (`title`, `back`, `again`, `lang`) for a site that is not in English |
+| `page(status, { title, messages, onward, text })` | The generated page, for an endpoint that has none to redirect to. `onward` is an address a page that confirms links to. `text` gives its own sentences (`title`, `back`, `again`, `onward`, `lang`) for a site that is not in English |
+| `sameOriginReferer(request)` | The page a form was posted from, when it is one of this site's own: the address for `onward`, and for the link back on a page that reports errors. Another site's address is never returned |
 
 F-Z2 in detail: a safe method passes. An unsafe request passes when `Sec-Fetch-Site` is `same-origin` or `none`, and is refused when it is `same-site` or `cross-site` unless its origin is on a configured list, which is empty by default. When the header is absent, the host in `Origin` is compared with the request's own. When both are absent the request does not come from a browser, and passes.
 
@@ -390,6 +391,8 @@ F-Z3 and F-Z4 turn on whether the browser is navigating to the answer or a scrip
 Field names are a few bytes each and could ask for far more than was sent, so `readForm` holds a request to two limits: at most 1000 fields (`maxFields`; 413 past it), and at most 10,000 places left empty in lists by indices that skip ahead (400 past it). A form with dense lists never meets the second.
 
 What `readForm` returns is what the client chose to send. A handler reads the fields it knows by name and checks each one's type: a field it expects as text may be a list or an object.
+
+A handler also checks the method it was reached by, and the method `readForm` reports. The cross-site check lets a safe method pass, and `readForm` reads a GET's fields from its address, so a handler wired to every method would write for an image tag on another site. The library's own form handlers answer anything but a POST, a POST with `_method` included, with 405 and `Allow: POST`.
 
 A static site has no template to re-render. For a navigation it answers an invalid post with a small generated page that lists the errors, and a valid one with a 303 to a page named in its own configuration, never by a field in the request.
 

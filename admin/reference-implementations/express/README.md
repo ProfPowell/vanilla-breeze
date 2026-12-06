@@ -77,7 +77,18 @@ through `src/form.js`, which is the library's own helper, unchanged:
 
 `CONTACT_DONE_URL` and `NEWSLETTER_DONE_URL` are paths on your own site
 (they start with one `/`). Any other value is not used, and the log says
-so: a full address there could send a visitor to another site.
+so: a full address there could send a visitor to another site. A
+character outside ASCII may be written as it is (`/danke/schön`); it is
+sent percent-encoded. With neither set, the answer is a small page with
+a link back to the page the form was posted from.
+
+**Behind a proxy that ends TLS** (nginx, a load balancer, most hosts),
+tell Express so: `app.set('trust proxy', 1)` in `src/index.js`, with the
+number of proxies in front of it. The kit builds its own address from
+the request, and without this it takes itself for `http://…` while the
+browser says `https://…`. The pages it writes then lose their link back
+to the form, because the page the form came from no longer looks like
+one of the site's own.
 
 ## Mail: two endpoints
 

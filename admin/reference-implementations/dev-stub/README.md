@@ -43,7 +43,7 @@ The stub reads flat field names only.
 |----------|---------|---------|
 | `CONTACT_TO` | `dev-inbox@example.test` | The inbox `/go/contact` records messages for |
 | `GO_ALLOWED_ORIGINS` | `https://vb.test` | Comma-separated origins that may use the first-party routes |
-| `CONTACT_DONE_URL` | none | A path on your site (it starts with one `/`) to send a visitor to after a contact form posted without script |
+| `CONTACT_DONE_URL` | none | A path on your site (it starts with one `/`) to send a visitor to after a contact form posted without script. A character outside ASCII is sent percent-encoded. Unset: a small page with a link back to the form's page |
 | `NEWSLETTER_DONE_URL` | none | The same, for the two newsletter POST routes |
 | `GO_EMAIL_SECRET` | none | Bearer token `/go/email` requires; unset, or shorter than 16 characters, means 401 for everyone |
 

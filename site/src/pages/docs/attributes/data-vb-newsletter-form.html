@@ -16,7 +16,7 @@ crumbLabel: Data Attributes
   <p>Add <code>data-vb-newsletter-form</code> to a <code>&lt;form&gt;</code> to connect it to the <a href="/docs/extensibility/service-contracts/">/go/newsletter/*</a> endpoints. Three modes share the attribute: subscribe (the default), unsubscribe, and preferences.</p>
   <p><strong>Without JavaScript</strong> a subscribe or unsubscribe form whose <code>action</code> is the service route is posted there by the browser, and the service answers with a page: a redirect to the page named in its <code>NEWSLETTER_DONE_URL</code> setting, a small confirmation of its own, or a page that lists what is wrong. Preferences mode needs script.</p>
   <p><strong>With JavaScript</strong> the <a href="/docs/elements/native/form/">form coordinator</a> sends a subscribe or unsubscribe form and shows the result in place: the success message, the server&rsquo;s messages about the address and the lists, or the form-level error. This attribute is an adapter. It tells the coordinator where the service is (<code>VBService.resolve('newsletter')</code>) and sends <code>{ email, lists }</code> as JSON.</p>
-  <p><strong>One sender.</strong> In those two modes the utility sets <code>data-submit="fetch"</code> and <code>data-response="json"</code> on the form; a value you wrote for either is replaced, and the console says so. With <code>data-validate</code> the coordinator validates first; without it the browser does. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and a loading button work, and while a request is pending every further submit is dropped.</p>
+  <p><strong>One sender.</strong> In those two modes the utility sets <code>method="post"</code>, <code>data-submit="fetch"</code> and <code>data-response="json"</code> on the form; a value you wrote for any of them is replaced, and the console says so. Write <code>method="post"</code> yourself all the same: without it, a browser with no script sends the form as a GET, which the service does not take. The request carries the headers set with <code>VB.service.configure({ headers })</code>, and a field with <a href="/docs/elements/native/form/#request-headers"><code>data-header</code></a> goes as that header when the service is on the page&rsquo;s own origin. With <code>data-validate</code> the coordinator validates first; without it the browser does. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and a loading button work, and while a request is pending every further submit is dropped.</p>
 </section>
 
 <section>
@@ -120,7 +120,7 @@ crumbLabel: Data Attributes
     <thead><tr><th>Attribute</th><th>Required</th><th>Purpose</th></tr></thead>
     <tbody>
       <tr><td><code>data-vb-newsletter-form</code></td><td>yes</td><td><code>subscribe</code> (default), <code>unsubscribe</code>, or <code>preferences</code></td></tr>
-      <tr><td><code>action</code></td><td>subscribe, unsubscribe</td><td>The service route (<code>/go/newsletter/subscribe</code> or <code>/unsubscribe</code>): where the browser posts the form when script has not run.</td></tr>
+      <tr><td><code>action</code>, <code>method="post"</code></td><td>subscribe, unsubscribe</td><td>The service route (<code>/go/newsletter/subscribe</code> or <code>/unsubscribe</code>): where the browser posts the form when script has not run.</td></tr>
       <tr><td><code>data-vb-newsletter-lists</code></td><td>no</td><td>Comma-separated list ids sent when no <code>lists</code> box is checked (a single-list signup).</td></tr>
       <tr><td><code>data-vb-newsletter-no-reset</code></td><td>no</td><td>Skip the automatic <code>form.reset()</code> after a subscribe.</td></tr>
       <tr><td><code>data-vb-newsletter-saved</code></td><td>no</td><td>Preferences mode: the success message (default: &ldquo;Preferences saved.&rdquo;)</td></tr>
@@ -137,7 +137,7 @@ crumbLabel: Data Attributes
     <tbody>
       <tr><td><code>vb-newsletter-form:submitting</code></td><td><code>{ mode }</code></td><td>The request is about to go out</td></tr>
       <tr><td><code>vb-newsletter-form:success</code></td><td><code>{ mode, lists, response }</code></td><td>The service took it. <code>lists</code> is what was sent</td></tr>
-      <tr><td><code>vb-newsletter-form:error</code></td><td><code>{ mode, status, body, outcome }</code></td><td>Anything else. <code>status</code> is <code>0</code> when no answer arrived; <code>outcome</code> is the coordinator&rsquo;s name for what happened. In preferences mode the detail is <code>{ mode, error, status?, body? }</code></td></tr>
+      <tr><td><code>vb-newsletter-form:error</code></td><td><code>{ mode, status, body, outcome, timedOut }</code></td><td>Anything else. <code>status</code> is <code>0</code> when no answer arrived; <code>outcome</code> is the coordinator&rsquo;s name for what happened; <code>timedOut</code> is <code>true</code> when the form&rsquo;s <a href="/docs/elements/native/form/#time-limit">time limit</a> passed. In preferences mode the detail is <code>{ mode, error, status?, body? }</code></td></tr>
       <tr><td><code>vb-newsletter-form:preferences</code></td><td><code>{ email, subscriptions, available }</code></td><td>Preferences mode finished loading existing subscriptions</td></tr>
     </tbody>
   </table>
@@ -146,7 +146,7 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Changed in this version</h2>
-  <p>Subscribe and unsubscribe used to be sent by the utility itself. For those two modes these are gone, each with what replaces it:</p>
+  <p>Subscribe and unsubscribe used to be sent by the utility itself. For those two modes these are gone, each with what replaces it. A form that still has one is told so in the console, with the replacement:</p>
   <table class="props-table">
     <thead><tr><th>Was</th><th>Now</th></tr></thead>
     <tbody>
@@ -155,7 +155,7 @@ crumbLabel: Data Attributes
       <tr><td><code>data-vb-newsletter-error</code></td><td>The content of <code>[data-form-error]</code>, or <code>data-message-network</code> and its siblings on the form</td></tr>
       <tr><td><code>data-vb-newsletter-loading-label</code></td><td><a href="/docs/attributes/data-loading/"><code>data-loading</code></a> on the submit button</td></tr>
       <tr><td>&ldquo;Email is required.&rdquo; and &ldquo;Pick at least one list.&rdquo;, checked in the page</td><td>The service&rsquo;s own messages, shown at the field</td></tr>
-      <tr><td><code>vb-newsletter-form:error</code> with <code>{ mode, error, status?, body? }</code></td><td><code>{ mode, status, body, outcome }</code></td></tr>
+      <tr><td><code>vb-newsletter-form:error</code> with <code>{ mode, error, status?, body? }</code></td><td><code>{ mode, status, body, outcome, timedOut }</code></td></tr>
     </tbody>
   </table>
 </section>

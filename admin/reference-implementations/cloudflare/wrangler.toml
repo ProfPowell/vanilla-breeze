@@ -30,12 +30,16 @@ NEWSLETTER_LISTS = "weekly-digest,release-notes,security-alerts"
 
 # Optional: where a visitor is sent after a form posted without script has
 # been taken. A path on your own site (it starts with one "/"); any other
-# value is not used. Unset: the route answers with a small page.
+# value is not used. A character outside ASCII is sent percent-encoded.
+# Unset: the route answers with a small page.
 # CONTACT_DONE_URL = "/contact/thanks/"
 # NEWSLETTER_DONE_URL = "/newsletter/thanks/"
 
-# Email transport — leave blank to run in record-only mode (auditable in KV
-# under the `email:{id}` keys), populate to deliver via Resend.
+# Email transport — both values set: mail is delivered via Resend. Left
+# blank, the mail endpoints are closed (503) and store nothing: a message
+# is never reported as queued when nobody will receive it. To record
+# messages without sending them (auditable in KV under the `email:{id}`
+# keys), ask for it by name: GO_EMAIL_RECORD_ONLY = "1" under [vars].
 # Set with: npx wrangler secret put RESEND_API_KEY
 # RESEND_API_KEY  → secret
 # RESEND_FROM     → "noreply@yourdomain.com" (set as a secret or [vars])

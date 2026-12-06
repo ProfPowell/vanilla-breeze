@@ -17,7 +17,7 @@ crumbLabel: Data Attributes
   <p><strong>The server chooses the recipient.</strong> The page sends the fields and nothing else: no address to send to and no template. The endpoint delivers to the inbox set in its own configuration, so the form cannot be used to send mail to anyone else, whatever its markup says.</p>
   <p><strong>Without JavaScript</strong> the browser posts the form to <code>/go/contact</code>, and the service answers with a page: a redirect to the page named in its <code>CONTACT_DONE_URL</code> setting, a small confirmation of its own, or a page that lists what is wrong.</p>
   <p><strong>With JavaScript</strong> the <a href="/docs/elements/native/form/">form coordinator</a> sends the form and shows the result in place: the success message, each of the server&rsquo;s messages at its field, or the form-level error. This attribute is an adapter. It tells the coordinator where the service is (<code>VBService.resolve('contact')</code>, so a site can point it at another backend) and sends the fields as JSON.</p>
-  <p><strong>One sender.</strong> The utility sets <code>data-submit="fetch"</code> and <code>data-response="json"</code> on the form. A value you wrote for either is replaced, and the console says so. With <code>data-validate</code> the coordinator validates first; without it the browser does. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and a loading button work, and while a request is pending every further submit is dropped.</p>
+  <p><strong>One sender.</strong> The utility sets <code>method="post"</code>, <code>data-submit="fetch"</code> and <code>data-response="json"</code> on the form. A value you wrote for any of them is replaced, and the console says so. Write <code>method="post"</code> yourself all the same: without it, a browser with no script sends the form as a GET, which the service does not take. With <code>data-validate</code> the coordinator validates first; without it the browser does. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and a loading button work, and while a request is pending every further submit is dropped.</p>
 </section>
 
 <section>
@@ -63,7 +63,7 @@ crumbLabel: Data Attributes
     <thead><tr><th>Attribute</th><th>Required</th><th>Purpose</th></tr></thead>
     <tbody>
       <tr><td><code>data-vb-email-form</code></td><td>yes</td><td>Boolean. Sends the form&rsquo;s fields to the site&rsquo;s contact service. A value is ignored.</td></tr>
-      <tr><td><code>action</code></td><td>yes</td><td>The contact service, <code>/go/contact</code>: where the browser posts the form when script has not run.</td></tr>
+      <tr><td><code>action</code>, <code>method="post"</code></td><td>yes</td><td>The contact service, <code>/go/contact</code>: where the browser posts the form when script has not run.</td></tr>
       <tr><td><code>data-vb-email-no-reset</code></td><td>no</td><td>Skip the automatic <code>form.reset()</code> on success.</td></tr>
     </tbody>
   </table>
@@ -86,7 +86,7 @@ crumbLabel: Data Attributes
     <tbody>
       <tr><td><code>vb-email-form:submitting</code></td><td><code>{}</code></td><td>The request is about to go out</td></tr>
       <tr><td><code>vb-email-form:success</code></td><td><code>{ id }</code></td><td>The service took the message (<code>id</code> is whatever the backend returns)</td></tr>
-      <tr><td><code>vb-email-form:error</code></td><td><code>{ status, body, outcome }</code></td><td>Anything else. <code>status</code> is <code>0</code> when no answer arrived; <code>body</code> is the parsed JSON, or the text; <code>outcome</code> is the coordinator&rsquo;s name for what happened: <code>invalid</code>, <code>denied</code>, <code>busy</code> or <code>failure</code></td></tr>
+      <tr><td><code>vb-email-form:error</code></td><td><code>{ status, body, outcome, timedOut }</code></td><td>Anything else. <code>status</code> is <code>0</code> when no answer arrived; <code>body</code> is the parsed JSON, or the text; <code>outcome</code> is the coordinator&rsquo;s name for what happened: <code>invalid</code>, <code>denied</code>, <code>busy</code> or <code>failure</code>; <code>timedOut</code> is <code>true</code> when the form&rsquo;s <a href="/docs/elements/native/form/#time-limit">time limit</a> passed</td></tr>
     </tbody>
   </table>
   <p>All three bubble and cross shadow boundaries, so a parent app can listen at the document level. The coordinator&rsquo;s own events fire too: <code>vb:beforesubmit</code>, <code>vb:request</code> and <code>vb:response</code>.</p>
@@ -94,12 +94,13 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>What is sent</h2>
-  <p>One JSON object with the form&rsquo;s text fields: <code>{ "name": …, "email": …, "subject": …, "message": … }</code>. A file and a password field stay in the page. A name that appears more than once (a checkbox group) is a list. The request carries the headers set with <code>VB.service.configure({ headers })</code>.</p>
+  <p>One JSON object that holds what a urlencoded form would send, under the same names: <code>{ "name": …, "email": …, "subject": …, "message": … }</code>. A name that appears more than once (a checkbox group) is a list. A password field stays in the page. The service reads text, so of a chosen file only the name is sent, as a urlencoded form sends it; the console says so once.</p>
+  <p>The request carries the headers set with <code>VB.service.configure({ headers })</code>. A field with <a href="/docs/elements/native/form/#request-headers"><code>data-header</code></a> goes as that header and leaves the body, as on any fetch-mode form, when the service is on the page&rsquo;s own origin. To a service on another origin it stays in the body.</p>
 </section>
 
 <section>
   <h2>Changed in this version</h2>
-  <p>The utility used to send the form itself. These are gone, each with what replaces it:</p>
+  <p>The utility used to send the form itself. These are gone, each with what replaces it. A form that still has one is told so in the console, with the replacement:</p>
   <table class="props-table">
     <thead><tr><th>Was</th><th>Now</th></tr></thead>
     <tbody>
@@ -107,7 +108,7 @@ crumbLabel: Data Attributes
       <tr><td><code>data-vb-email-success</code></td><td>The content of <code>[data-form-success]</code>, or <code>data-message-success</code></td></tr>
       <tr><td><code>data-vb-email-error</code></td><td>The content of <code>[data-form-error]</code>, or <code>data-message-network</code> and its siblings on the form</td></tr>
       <tr><td><code>data-vb-email-loading-label</code></td><td><a href="/docs/attributes/data-loading/"><code>data-loading</code></a> on the submit button</td></tr>
-      <tr><td><code>vb-email-form:error</code> with <code>{ error, status?, body? }</code></td><td><code>{ status, body, outcome }</code></td></tr>
+      <tr><td><code>vb-email-form:error</code> with <code>{ error, status?, body? }</code></td><td><code>{ status, body, outcome, timedOut }</code></td></tr>
       <tr><td>A checkbox sent as <code>true</code> or <code>false</code></td><td>Its value when checked, nothing otherwise, as a form sends it</td></tr>
     </tbody>
   </table>

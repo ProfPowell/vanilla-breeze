@@ -156,7 +156,13 @@ NEWSLETTER_DONE_URL = "/newsletter/thanks/"
 
 Both are paths on your own site (they start with one `/`). Any other
 value is not used, and the log says so: a full address there could send
-a visitor to another site.
+a visitor to another site. A character outside ASCII may be written as
+it is (`/danke/schön`); it is sent percent-encoded.
+
+With neither set, the answer to the form is a small page with a link
+back to the page it was posted from. Name a page when you can: the
+browser then lands on an address of its own, and a reload does not send
+the form again.
 
 ## Email transport
 
