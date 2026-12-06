@@ -162,3 +162,194 @@ test('the structure has no prototypes to reach: __proto__ is an ordinary key', a
   expect(text).toBe('{"__proto__":{"polluted":"yes"},"constructor":"c"}');
   expect(await page.evaluate(() => /** @type {any} */ ({}).polluted)).toBeUndefined();
 });
+
+// ── The request plan ─────────────────────────────────────────────────
+
+const plan = (page, submitter = null) => page.evaluate(async (selector) => {
+  const { planRequest } = await import('/src/lib/form-request.js');
+  const form = /** @type {HTMLFormElement} */ (document.getElementById('f'));
+  const made = planRequest(form, selector ? form.querySelector(selector) : null);
+  if ('error' in made) return { error: made.error, on: made.on.id || made.on.getAttribute('name') };
+  const url = new URL(made.url);
+  const body = made.body instanceof FormData ? [...made.body].map(([k, v]) => [k, typeof v === 'string' ? v : `file:${v.name}`])
+    : made.body === null ? null : String(made.body);
+  const headerNames = Object.keys(made.headers).map((name) => name.toLowerCase()).sort().join(',');
+  return { ...made, url: url.pathname + url.search, origin: url.origin, body, headerNames };
+}, submitter);
+
+const PLANS = [
+  ['[F-M1 F-M6] a missing method is GET, with the fields in the query',
+    '<form id="f" action="/x?old=1"><input name="q" value="hello"></form>', null,
+    { method: 'GET', url: '/x?q=hello', body: null, enctype: '' }],
+  ['[F-M1] formmethod wins over method',
+    '<form id="f" action="/x" method="post"><input name="q" value="1"><button id="b" formmethod="get">Go</button></form>', '#b',
+    { method: 'GET', url: '/x?q=1' }],
+  ['[F-M2 F-M5 F-E1] a hidden _method on a POST: the real method, urlencoded, no _method',
+    '<form id="f" action="/x" method="post"><input type="hidden" name="_method" value="PUT"><input name="title" value="T"></form>', null,
+    { method: 'PUT', url: '/x', body: 'title=T', enctype: 'application/x-www-form-urlencoded' }],
+  ['[F-M2] _method is not honoured on a GET',
+    '<form id="f" action="/x" method="get"><input type="hidden" name="_method" value="delete"></form>', null,
+    { method: 'GET', url: '/x?_method=delete' }],
+  ['[F-M4 F-M6] the clicked button wins over a hidden field, and DELETE has no body',
+    '<form id="f" action="/x" method="post"><input type="hidden" name="_method" value="put"><input name="id" value="7"><button id="b" name="_method" value="delete" formaction="/x/7">Delete</button></form>', '#b',
+    { method: 'DELETE', url: '/x/7?id=7', body: null, warnings: [expect.stringContaining('_method')] }],
+  ['[F-M2] a named button chooses the method, and the other buttons do not',
+    '<form id="f" action="/x" method="post"><input name="t" value="T"><button id="a">Publish</button><button id="b" name="_method" value="patch">Save draft</button><button name="_method" value="delete">Delete</button></form>', '#b',
+    { method: 'PATCH', url: '/x', body: 't=T', warnings: [] }],
+  ['[F-M3] method="put" on the form is sent as PUT',
+    '<form id="f" action="/x" method="put"><input name="t" value="T"></form>', null,
+    { method: 'PUT', body: 't=T' }],
+  ['[F-M6] method="delete" on the form: no body, the fields in the query',
+    '<form id="f" action="/x?old=1" method="delete" enctype="application/json"><input name="t" value="T"></form>', null,
+    { method: 'DELETE', url: '/x?t=T', body: null, enctype: '', headerNames: 'accept' }],
+  ['[F-M7] no action: the page itself, whatever <base> says',
+    '<base href="/elsewhere/"><form id="f" method="post"><input name="t" value="T"></form>', null,
+    { url: expect.stringMatching(/^\/__form-page-/) }],
+  ['[F-M7] an empty formaction is the page itself, and a relative action follows <base>',
+    '<base href="/elsewhere/"><form id="f" method="post" action="save"><input name="t" value="T"><button id="b" formaction="">Go</button></form>', '#b',
+    { url: expect.stringMatching(/^\/__form-page-/) }],
+  ['[F-M7] a relative action follows <base>',
+    '<base href="/elsewhere/"><form id="f" method="post" action="save"><input name="t" value="T"></form>', null,
+    { url: '/elsewhere/save' }],
+  ['[F-M7] controls named action, method, id and elements do not change the request',
+    '<form id="f" action="/x" method="post"><input name="action" value="/evil"><input name="method" value="get"><input name="id" value="9"><input name="elements" value="e"></form>', null,
+    { method: 'POST', url: '/x', body: 'action=%2Fevil&method=get&id=9&elements=e' }],
+  ['[F-E2] enctype JSON gives a JSON body',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input name="a[b]" value="1"></form>', null,
+    { enctype: 'application/json', body: '{"a":{"b":"1"}}', headers: expect.objectContaining({ 'content-type': 'application/json' }) }],
+  ['[F-E2 F-M2 F-M5] a JSON PATCH: the method is not in the body',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input type="hidden" name="_method" value="patch"><input type="number" name="qty" value="2"></form>', null,
+    { method: 'PATCH', enctype: 'application/json', body: '{"qty":2}' }],
+  ['[F-E1] formenctype wins over enctype',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input name="a" value="1"><button id="b" formenctype="text/plain">Go</button></form>', '#b',
+    { enctype: 'text/plain', body: 'a=1\r\n' }],
+  ['[F-E1] multipart is sent as the form data set itself',
+    '<form id="f" action="/x" method="post" enctype="multipart/form-data"><input name="a" value="1"></form>', null,
+    { enctype: 'multipart/form-data', body: [['a', '1']], headerNames: 'accept', hasFiles: false }],
+  ['[F-H1] a data-header value becomes a header and leaves the body',
+    '<form id="f" action="/x" method="post"><input type="hidden" name="csrf_token" value="tok" data-header="X-CSRF-Token"><input name="t" value="T"></form>', null,
+    { body: 't=T', headers: expect.objectContaining({ 'X-CSRF-Token': 'tok' }) }],
+  ['[F-H1] only the promoted control leaves the body, not another of the same name',
+    '<form id="f" action="/x" method="post"><input name="k" value="b"><input type="hidden" name="k" value="a" data-header="X-K"><input name="k" value="c"></form>', null,
+    { body: 'k=b&k=c', headers: expect.objectContaining({ 'X-K': 'a' }) }],
+  ['[F-H1] a control that submits nothing sends no header: an unchecked box, a disabled field',
+    '<form id="f" action="/x" method="post"><input type="checkbox" name="beta" value="1" data-header="X-Beta"><input type="checkbox" value="1" data-header="X-Gamma"><input type="hidden" name="off" value="1" data-header="X-Off" disabled><input type="checkbox" value="yes" data-header="X-Delta" checked></form>', null,
+    { body: '', headerNames: 'accept,x-delta', headers: expect.objectContaining({ 'X-Delta': 'yes' }) }],
+  ['[F-H1] a JSON form: the promoted value is not in the JSON either',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input type="hidden" name="version" value="&quot;33a64df5&quot;" data-header="If-Match"><input name="t" value="T"></form>', null,
+    { body: '{"t":"T"}', headers: expect.objectContaining({ 'If-Match': '"33a64df5"' }) }],
+  ['[F-H1] a promoted box in a JSON form is a header and no key',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input type="checkbox" name="beta" data-header="X-Beta" checked><input name="t" value="T"></form>', null,
+    { body: '{"t":"T"}', headers: expect.objectContaining({ 'X-Beta': 'on' }) }],
+  ['[F-H2 F-A1] to another origin: no promoted header, no Prefer, the value stays in the body',
+    '<form id="f" action="https://other.example/x" method="post" data-response="none"><input type="hidden" name="csrf_token" value="tok" data-header="X-CSRF-Token"></form>', null,
+    { sameOrigin: false, body: 'csrf_token=tok', headerNames: 'accept', headers: { accept: 'application/json, application/problem+json' } }],
+  ['[F-H4] a data-header control with no name is a header only',
+    '<form id="f" action="/x" method="post"><input type="hidden" data-header="X-Requested-With" value="XMLHttpRequest"><input name="t" value="T"></form>', null,
+    { body: 't=T', headers: expect.objectContaining({ 'X-Requested-With': 'XMLHttpRequest' }) }],
+  ['[F-A1 F-A2] the default Accept, and nothing that names the library',
+    '<form id="f" action="/x" method="post"><input name="t" value="T"></form>', null,
+    { response: 'html', sameOrigin: true, headerNames: 'accept', headers: { accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8' } }],
+  ['[F-A1] data-response="json" asks for JSON',
+    '<form id="f" action="/x" method="post" data-response="JSON"><input name="t" value="T"></form>', null,
+    { response: 'json', headerNames: 'accept', headers: { accept: 'application/json, application/problem+json' } }],
+  ['[F-A1] data-response="none" asks for a minimal answer',
+    '<form id="f" action="/x" method="post" data-response="none"><input name="t" value="T"></form>', null,
+    { response: 'none', headerNames: 'accept,prefer', headers: { accept: 'application/json, application/problem+json', prefer: 'return=minimal' } }],
+];
+
+for (const [title, markup, submitter, expected] of PLANS) {
+  test(title, async ({ page }) => {
+    await loadForm(page, markup, '#f');
+    expect(await plan(page, submitter)).toMatchObject(expected);
+  });
+}
+
+const REFUSED = [
+  ['[F-M3] an unknown _method', '<form id="f" action="/x" method="post"><input type="hidden" name="_method" value="trace"></form>', '_method'],
+  ['[F-M3] an unknown method', '<form id="f" action="/x" method="query"></form>', 'f'],
+  ['[F-M3] method="dialog": a fetch-mode form sends a request', '<form id="f" action="/x" method="dialog"></form>', 'f'],
+  ['[F-E2] an unknown enctype', '<form id="f" action="/x" method="post" enctype="text/xml"></form>', 'f'],
+  ['[F-A1] an unknown data-response', '<form id="f" action="/x" method="post" data-response="xml"></form>', 'f'],
+  ['[F-J9] an unknown data-value-type', '<form id="f" action="/x" method="post"><input name="d" data-value-type="date"></form>', 'd'],
+  ['[F-H3] a header value that cannot be a header', '<form id="f" action="/x" method="post"><textarea name="h" data-header="X-Note">one\ntwo</textarea></form>', 'h'],
+  ...['Cookie', 'Host', 'Sec-Fetch-Site', 'Proxy-Authorization', 'X Bad', '', 'Content-Type', 'Accept'].map((name) => [
+    `[F-H3] data-header="${name}" is refused`,
+    `<form id="f" action="/x" method="post"><input type="hidden" name="h" value="v" data-header="${name}"></form>`, 'h']),
+];
+
+for (const [title, markup, on] of REFUSED) {
+  test(title, async ({ page }) => {
+    await loadForm(page, markup, '#f');
+    const made = await plan(page);
+    expect(made.error).toEqual(expect.any(String));
+    expect(made.error.length).toBeGreaterThan(10);
+    expect(made.on).toBe(on);
+  });
+}
+
+test('[F-M3] a clicked button with an unknown _method is refused, and so is an unknown formmethod or formenctype', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/x" method="post"><input name="t" value="T">
+    <button id="ok">Save</button><button id="m" name="_method" value="trace">Trace</button>
+    <button id="fm" formmethod="query">Query</button><button id="fe" formenctype="text/xml">XML</button></form>`, '#f');
+  expect(await plan(page, '#ok')).toMatchObject({ method: 'POST', body: 't=T' });
+  for (const id of ['m', 'fm', 'fe']) expect(await plan(page, `#${id}`)).toEqual({ error: expect.any(String), on: id });
+});
+
+test('[F-M3 F-J12] a _method a formdata listener set is checked too', async ({ page }) => {
+  await loadForm(page, '<form id="f" action="/x" method="post"><input name="t" value="T"></form>', '#f');
+  await page.evaluate(() => { /** @type {any} */ (window).method = 'delete'; });
+  await page.evaluate(() => document.getElementById('f').addEventListener('formdata', (event) => {
+    /** @type {FormDataEvent} */ (event).formData.set('_method', /** @type {any} */ (window).method);
+  }));
+  expect(await plan(page)).toMatchObject({ method: 'DELETE', url: '/x?t=T', body: null });
+  await page.evaluate(() => { /** @type {any} */ (window).method = 'connect'; });
+  expect(await plan(page)).toEqual({ error: expect.any(String), on: 'f' });
+});
+
+test('[F-H1 F-J12] the header carries what the form data set holds, so a formdata listener can refresh a token', async ({ page }) => {
+  await loadForm(page, '<form id="f" action="/x" method="post"><input type="hidden" name="csrf_token" value="stale" data-header="X-CSRF-Token"><input name="t" value="T"></form>', '#f');
+  await page.evaluate(() => document.getElementById('f').addEventListener('formdata', (event) => {
+    /** @type {FormDataEvent} */ (event).formData.set('csrf_token', 'fresh');
+  }));
+  expect(await plan(page)).toMatchObject({ body: 't=T', headers: expect.objectContaining({ 'X-CSRF-Token': 'fresh' }) });
+});
+
+test('[F-E3 F-E4] a selected file: multipart for a JSON form, its name for a urlencoded one', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/x" method="post" enctype="application/json"><input name="t" value="T"><input type="file" id="doc" name="doc"></form>`, '#f');
+  expect(await plan(page)).toMatchObject({ enctype: 'application/json', hasFiles: false, body: '{"t":"T"}', warnings: [] });
+  await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  expect(await plan(page)).toMatchObject({ enctype: 'multipart/form-data', hasFiles: true, body: [['t', 'T'], ['doc', 'file:note.txt']], headerNames: 'accept' });
+  await page.evaluate(() => document.getElementById('f').removeAttribute('enctype'));
+  expect(await plan(page)).toMatchObject({ enctype: 'application/x-www-form-urlencoded', body: 't=T&doc=note.txt', warnings: [expect.stringContaining('multipart/form-data')] });
+  await page.evaluate(() => document.getElementById('f').setAttribute('method', 'get'));
+  expect(await plan(page)).toMatchObject({ method: 'GET', url: '/x?t=T&doc=note.txt', body: null, hasFiles: true, warnings: [expect.stringContaining('multipart/form-data')] });
+});
+
+test('[F-E4] an empty file input is sent as the browser sends it, and is not a file', async ({ page }) => {
+  await loadForm(page, '<form id="f" action="/x" method="post"><input name="t" value="T"><input type="file" name="doc"></form>', '#f');
+  expect(await plan(page)).toMatchObject({ body: 't=T&doc=', hasFiles: false, warnings: [] });
+});
+
+test('toRequest makes the Request the plan describes, with what the caller adds', async ({ page }) => {
+  await loadForm(page, '<form id="f" action="/x?old=1" method="post" enctype="application/json"><input type="hidden" name="_method" value="put"><input type="hidden" name="v" value="7" data-header="If-Match"><input name="t" value="T"></form>', '#f');
+  const made = await page.evaluate(async () => {
+    const { planRequest, toRequest } = await import('/src/lib/form-request.js');
+    const built = planRequest(/** @type {HTMLFormElement} */ (document.getElementById('f')));
+    if ('error' in built) return built.error;
+    const controller = new AbortController();
+    const request = toRequest(built, { signal: controller.signal });
+    const before = request.signal.aborted;
+    controller.abort();
+    return {
+      isRequest: request instanceof Request, method: request.method, url: new URL(request.url).pathname + new URL(request.url).search,
+      accept: request.headers.get('accept'), type: request.headers.get('content-type'), match: request.headers.get('if-match'),
+      credentials: request.credentials, redirect: request.redirect, body: await request.clone().text(), aborts: [before, request.signal.aborted],
+    };
+  });
+  expect(made).toEqual({
+    isRequest: true, method: 'PUT', url: '/x?old=1',
+    accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8', type: 'application/json', match: '7',
+    credentials: 'same-origin', redirect: 'follow', body: '{"t":"T"}', aborts: [false, true],
+  });
+});

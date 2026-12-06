@@ -63,7 +63,7 @@ The attributes are read as authored (F-M7) because a control named `action`, `me
 | F-E3 | A JSON form with a file selected is sent as multipart. |
 | F-E4 | urlencoded and `text/plain` send a file's name, as the browser does. |
 
-A form with a file input needs `enctype="multipart/form-data"`, with and without script. When a file is selected and the encoding sends only its name, the console says so.
+A form with a file input needs `enctype="multipart/form-data"`, with and without script. When a file is selected and the encoding sends only its name, the console says so. The same goes for a GET or DELETE, whose query carries the name.
 
 **Without JavaScript:** the browser does not know `application/json` and sends urlencoded with the same names. The server builds the same structure from either (F-Z1), with text values.
 
@@ -158,6 +158,8 @@ A typed number that could be read two ways is refused, not guessed. A group sepa
 | `none` | `application/json, application/problem+json`, with `Prefer: return=minimal` to the page's own origin |
 
 The refused names (F-H3) are `accept`, `accept-charset`, `accept-encoding`, `access-control-request-headers`, `access-control-request-method`, `connection`, `content-length`, `content-type`, `cookie`, `cookie2`, `date`, `dnt`, `expect`, `host`, `keep-alive`, `origin`, `referer`, `set-cookie`, `te`, `trailer`, `transfer-encoding`, `upgrade`, `via`, and any name that starts with `proxy-` or `sec-`.
+
+The header's value is the control's entry in the form data set, so a `formdata` listener that refreshes a token changes the header. A control that submits nothing sends no header: an unchecked box, a disabled field. Only that control's entry leaves the body; another control of the same name keeps its own. A value that cannot be a header (one with a line break, or a character beyond Latin-1) is an authoring error like a refused name.
 
 A back end that tests for `X-Requested-With` opts in (F-A2). One form does it with a header-only field (F-H4), a whole site with one listener (F-V1):
 
@@ -262,7 +264,7 @@ A message goes to the first place that fits: the `<form-field>` that owns a cont
 | F-L1 | A request without files is abandoned after 30 seconds, one with files never. `data-timeout` sets the limit in milliseconds; `0` means none. |
 | F-L2 | After a time limit nothing the user entered is cleared, and the message says that no answer arrived. |
 
-An authoring error (F-M3, F-E2, F-H3, F-A1) is shown as a `failure`.
+An authoring error (F-M3, F-E2, F-H3, F-A1, or a `data-value-type` that names no type) is shown as a `failure`: nothing is sent, and the console names the element. `method="dialog"` is one of them in fetch mode, which exists to send a request. The encoding is checked whenever the form's own method is not GET.
 
 The form-level text for an outcome is the first of these that exists: the server's own messages; the outcome's attribute on the form; what the author wrote in `[data-form-error]`; the default.
 

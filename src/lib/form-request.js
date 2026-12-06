@@ -437,15 +437,16 @@ function hasPlace(root, path) {
  * @param {HTMLFormElement} form
  * @param {HTMLElement | null} [submitter] - The button that was pressed
  * @param {FormData} [data] - The form data set, when the caller has built it
+ * @param {Element[]} [without] - Controls to leave out: their entries have been taken from `data`
  * @returns {{ value: Record<string, unknown>, failed: { control: Element, type: string }[] }}
  */
-export function formToJSON(form, submitter = null, data = new FormData(form, submitter)) {
+export function formToJSON(form, submitter = null, data = new FormData(form, submitter), without = []) {
   /** @type {Map<string, Element[]>} */
   const groups = new Map();
   for (const el of listedElements(form)) {
     const kind = kindOf(el);
     const name = controlName(el);
-    if (name === '' || kind === 'button' || kind === 'none' || el.matches(':disabled')) continue;
+    if (name === '' || kind === 'button' || kind === 'none' || el.matches(':disabled') || without.includes(el)) continue;
     const group = groups.get(name);
     if (group) group.push(el);
     else groups.set(name, [el]);
@@ -498,4 +499,284 @@ export function formToJSON(form, submitter = null, data = new FormData(form, sub
   }
 
   return { value: root, failed };
+}
+
+// ── The request (contract sections 1, 2 and 5) ───────────────────────
+
+/** The methods a form may name (F-M3). */
+const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
+/** What a `_method` entry on a POST may ask for (F-M2). */
+const OVERRIDES = new Set(['put', 'patch', 'delete']);
+/** Methods that carry a body. The others carry their entries in the query (F-M6). */
+const BODY_METHODS = new Set(['post', 'put', 'patch']);
+const URLENCODED = 'application/x-www-form-urlencoded';
+const MULTIPART = 'multipart/form-data';
+const TEXT = 'text/plain';
+const JSON_TYPE = 'application/json';
+/** The encodings a form may name (F-E2). */
+const ENCODINGS = new Set([URLENCODED, MULTIPART, TEXT, JSON_TYPE]);
+
+/** The `Accept` header for each `data-response` (F-A1). */
+const ACCEPT = {
+  html: 'text/html, application/problem+json;q=0.9, application/json;q=0.8',
+  json: 'application/json, application/problem+json',
+  none: 'application/json, application/problem+json',
+};
+
+/** A header name as HTTP allows one. */
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+/** What a header's value may hold: no line break, nothing beyond Latin-1. */
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+/**
+ * Names `data-header` may not use (F-H3): those the browser forbids a
+ * script to set, and the two this code sets itself.
+ */
+const REFUSED_HEADERS = new Set([
+  'accept', 'accept-charset', 'accept-encoding', 'access-control-request-headers',
+  'access-control-request-method', 'connection', 'content-length', 'content-type', 'cookie',
+  'cookie2', 'date', 'dnt', 'expect', 'host', 'keep-alive', 'origin', 'referer', 'set-cookie',
+  'te', 'trailer', 'transfer-encoding', 'upgrade', 'via',
+]);
+
+/**
+ * An attribute as its author wrote it, trimmed and in lower case. The
+ * properties are not used: a control named "method" or "action" takes the
+ * place of the form property of that name, and a property maps a value it
+ * does not know to a default (F-M7).
+ *
+ * @param {Element | null} el
+ * @param {string} name
+ */
+function authored(el, name) {
+  return el?.getAttribute(name)?.trim().toLowerCase() ?? '';
+}
+
+/** @param {Element} el */
+function isRefusedHeader(el) {
+  const name = (el.getAttribute('data-header') ?? '').trim();
+  const lower = name.toLowerCase();
+  return !HEADER_NAME.test(name) || REFUSED_HEADERS.has(lower) || lower.startsWith('proxy-') || lower.startsWith('sec-');
+}
+
+/**
+ * The form's controls that can take part in a submission: listed, not
+ * disabled, and not a button (a button takes part only when pressed).
+ *
+ * @param {HTMLFormElement} form
+ */
+function liveControls(form) {
+  return listedElements(form).filter((el) => {
+    const kind = kindOf(el);
+    return kind !== 'button' && kind !== 'none' && !el.matches(':disabled');
+  });
+}
+
+/**
+ * What is wrong with a form's markup, if anything (F-M3, F-E2, F-A1, F-H3,
+ * F-J9): its method, its encoding, `data-response`, the name in every
+ * `data-header`, the type in every `data-value-type`, and the `_method`
+ * of its fields and of the pressed button. This is known before anything
+ * is collected, so a caller can refuse before it starts.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @returns {{ error: string, on: Element } | null} The mistake and the element that carries it
+ */
+export function checkForm(form, submitter = null) {
+  const buttonMethod = authored(submitter, 'formmethod');
+  const method = buttonMethod || authored(form, 'method') || 'get';
+  if (!METHODS.has(method)) {
+    return { error: `method="${method}" is not a method a form can send (get, post, put, patch, delete)`, on: buttonMethod && submitter ? submitter : form };
+  }
+
+  if (method !== 'get') {
+    const buttonType = authored(submitter, 'formenctype');
+    const type = buttonType || authored(form, 'enctype') || URLENCODED;
+    if (!ENCODINGS.has(type)) {
+      return { error: `enctype="${type}" is not an encoding a form can send (${[...ENCODINGS].join(', ')})`, on: buttonType && submitter ? submitter : form };
+    }
+  }
+
+  const response = authored(form, 'data-response') || 'html';
+  if (!Object.hasOwn(ACCEPT, response)) {
+    return { error: `data-response="${response}" is not one of html, json, none`, on: form };
+  }
+
+  const controls = liveControls(form);
+  for (const el of controls) {
+    if (el.hasAttribute('data-header') && isRefusedHeader(el)) {
+      return { error: `data-header="${el.getAttribute('data-header')}" is not a header a form can set`, on: el };
+    }
+    const type = el.getAttribute('data-value-type');
+    if (type !== null && !VALUE_TYPES.has(type)) {
+      return { error: `data-value-type="${type}" is not one of ${[...VALUE_TYPES].join(', ')}`, on: el };
+    }
+  }
+
+  // _method counts on a POST only (F-M2); elsewhere it is a field like any other.
+  if (method === 'post') {
+    const named = submitter && controlName(submitter) === '_method' ? [submitter] : controls.filter((el) => controlName(el) === '_method');
+    for (const el of named) {
+      const value = String(/** @type {any} */ (el).value ?? el.getAttribute('value') ?? '').trim().toLowerCase();
+      if (!OVERRIDES.has(value)) return { error: `_method="${value}" is not one of put, patch, delete`, on: el };
+    }
+  }
+  return null;
+}
+
+/**
+ * @typedef {object} RequestPlan
+ * @property {string} method - In upper case
+ * @property {string} url - Absolute
+ * @property {Record<string, string>} headers - Promoted names as the author wrote them
+ * @property {FormData | URLSearchParams | string | null} body
+ * @property {string} enctype - '' when there is no body
+ * @property {'html' | 'json' | 'none'} response - From data-response
+ * @property {boolean} sameOrigin - Does the request go to the page's own origin?
+ * @property {boolean} hasFiles - Is a file selected?
+ * @property {string[]} warnings - For the console: what the author may not have meant
+ */
+
+/**
+ * A form as the request it asks for (F-M1 to F-M7, F-E1 to F-E4, F-H1 to
+ * F-H4, F-A1, F-A2). The form data set is built once, here.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @returns {RequestPlan | { error: string, on: Element }}
+ */
+export function planRequest(form, submitter = null) {
+  const mistake = checkForm(form, submitter);
+  if (mistake) return mistake;
+
+  /** @type {string[]} */
+  const warnings = [];
+  /** @type {FormData} */
+  let data;
+  try {
+    data = new FormData(form, submitter);
+  } catch {
+    data = new FormData(form); // the element given is not one of the form's submit buttons
+  }
+
+  // ── Method (F-M1 to F-M5) ──
+  let method = authored(submitter, 'formmethod') || authored(form, 'method') || 'get';
+  if (method === 'post' && data.has('_method')) {
+    // The pressed button's value when it names _method, else the last entry,
+    // which is the one a server reading the native post would take.
+    const entries = data.getAll('_method');
+    const fromButton = submitter !== null && controlName(submitter) === '_method';
+    const asked = fromButton ? /** @type {any} */ (submitter).value : entries[entries.length - 1];
+    const override = typeof asked === 'string' ? asked.trim().toLowerCase() : '';
+    if (!OVERRIDES.has(override)) {
+      return { error: `_method="${override}" is not one of put, patch, delete`, on: fromButton && submitter ? submitter : form };
+    }
+    if (fromButton && entries.length > 1) {
+      warnings.push('A field and the pressed button both name _method. The button\'s value is used; a form should declare its method one way.');
+    }
+    method = override;
+    data.delete('_method');
+  }
+
+  // ── Address (F-M7) ──
+  const action = (submitter?.hasAttribute('formaction') ? submitter.getAttribute('formaction') : form.getAttribute('action'))?.trim() ?? '';
+  /** @type {URL} */
+  let url;
+  try {
+    // No action is the page itself, whatever <base> says.
+    url = action === '' ? new URL(document.URL) : new URL(action, document.baseURI);
+  } catch {
+    return { error: `action="${action}" is not an address`, on: submitter?.hasAttribute('formaction') ? submitter : form };
+  }
+  const sameOrigin = url.origin === location.origin;
+
+  // ── Headers (F-H1 to F-H4, F-A1, F-A2) ──
+  const response = /** @type {'html' | 'json' | 'none'} */ (authored(form, 'data-response') || 'html');
+  /** @type {Record<string, string>} */
+  const headers = { accept: ACCEPT[response] };
+  if (response === 'none' && sameOrigin) headers.prefer = 'return=minimal';
+
+  // To another origin a promoted value stays where it was, in the body (F-H2).
+  /** @type {Element[]} */
+  const promoted = [];
+  if (sameOrigin) {
+    const controls = liveControls(form);
+    for (const el of controls) {
+      if (!el.hasAttribute('data-header')) continue;
+      const name = controlName(el);
+      /** @type {FormDataEntryValue | null} */
+      let value = null;
+      if (name === '') {
+        // A header and nothing else (F-H4). A box that is not checked says nothing.
+        const kind = kindOf(el);
+        const unchecked = (kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (el).checked);
+        if (!unchecked) value = String(/** @type {any} */ (el).value ?? '');
+      } else {
+        // Its entry leaves the data set and becomes the header's value, so
+        // what a formdata listener set is what is sent. When another
+        // control shares the name, the entry is told apart by its value.
+        const entries = data.getAll(name);
+        const alone = controls.filter((other) => controlName(other) === name).length === 1;
+        const own = String(/** @type {any} */ (el).value ?? '');
+        const at = alone ? (entries.length > 0 ? 0 : -1) : entries.indexOf(own);
+        if (at !== -1) {
+          [value] = entries.splice(at, 1);
+          data.delete(name);
+          for (const entry of entries) data.append(name, entry);
+          promoted.push(el);
+        }
+      }
+      if (value === null) continue;
+      if (typeof value !== 'string') value = value.name;
+      if (!HEADER_VALUE.test(value)) {
+        return { error: `The value of data-header="${el.getAttribute('data-header')}" cannot be sent as a header`, on: el };
+      }
+      headers[/** @type {string} */ (el.getAttribute('data-header')).trim()] = value;
+    }
+  }
+
+  // ── Body (F-M6, F-E1 to F-E4) ──
+  const isFile = (/** @type {FormDataEntryValue} */ entry) => typeof entry !== 'string' && (entry.name !== '' || entry.size > 0);
+  const hasFiles = [...data.values()].some(isFile);
+  /** Entries as text: a file gives its name, as the browser sends it (F-E4). */
+  const pairs = () => [...data].map(([name, entry]) => [name, typeof entry === 'string' ? entry : entry.name]);
+  const namesOnly = 'A file is selected, but only its name is sent: the form needs enctype="multipart/form-data" to send the file.';
+
+  /** @type {FormData | URLSearchParams | string | null} */
+  let body = null;
+  let enctype = '';
+  if (!BODY_METHODS.has(method)) {
+    // The entries take the place of the address's own query, as in a native GET.
+    url.search = new URLSearchParams(pairs()).toString();
+    if (hasFiles) warnings.push(namesOnly);
+  } else {
+    enctype = authored(submitter, 'formenctype') || authored(form, 'enctype') || URLENCODED;
+    // JSON cannot carry a file, so a JSON form with one goes as multipart (F-E3).
+    if (enctype === JSON_TYPE && hasFiles) enctype = MULTIPART;
+    if (enctype === MULTIPART) {
+      body = data;
+    } else if (enctype === JSON_TYPE) {
+      body = JSON.stringify(formToJSON(form, submitter, data, promoted).value);
+      headers['content-type'] = JSON_TYPE;
+    } else {
+      if (hasFiles) warnings.push(namesOnly);
+      body = enctype === TEXT
+        ? pairs().map(([name, value]) => `${name}=${value}\r\n`).join('')
+        : new URLSearchParams(pairs());
+    }
+  }
+
+  return { method: method.toUpperCase(), url: url.href, headers, body, enctype, response, sameOrigin, hasFiles, warnings };
+}
+
+/**
+ * The `Request` a plan describes. The browser's defaults do the rest:
+ * cookies go to the page's own origin only, and a redirect is followed.
+ *
+ * @param {RequestPlan} plan
+ * @param {RequestInit} [init] - More for the Request: a signal, for one
+ * @returns {Request}
+ */
+export function toRequest(plan, init = {}) {
+  return new Request(plan.url, { method: plan.method, headers: plan.headers, body: plan.body, ...init });
 }
