@@ -371,6 +371,21 @@ test('[F-R2] a form with no id and a 2xx page that holds it again: the page is s
   expect(said[0]).toContain('<main>');
 });
 
+test('[F-R2] a form with no id is known again by where it posts, however the page that comes back writes the address', async ({ page }) => {
+  const said = hints(page);
+  // The page that answers writes the action relative to itself: "save" there is /__form/rel/save.
+  await page.route('**/__form/rel/save', (route) => route.fulfill({
+    status: 200, contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><title>Profile</title>${SEARCH}<main><form action="save" method="post" data-submit="fetch"><p id="msg">Saved.</p><button id="go">Send</button></form></main>`,
+  }));
+  await loadForm(page, NO_ID('/__form/rel/save'));
+  await page.click('#go');
+  await expect(page.locator('#msg')).toHaveText('Saved.');
+  // It is the form again: the console says what an id would do, and the form is the server's answer.
+  expect(said).toHaveLength(1);
+  await expect(page.locator('main form')).toHaveAttribute('data-vb-rerendered', '');
+});
+
 test('a form with no id needs none for a confirmation page, a redirect or an error page: the console is quiet', async ({ page }) => {
   const said = hints(page);
   // Another form in the page (a search box in its header) is not this form.

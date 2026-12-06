@@ -983,13 +983,7 @@ function redirectTarget(response) {
  *   against (its <base href>, else the address that answered).
  */
 function contentOf(doc, id, url = '') {
-  let base = url;
-  try {
-    const written = doc.querySelector('base[href]')?.getAttribute('href');
-    if (written != null && url) base = new URL(written, url).href;
-  } catch {
-    base = url; // a <base> that is not an address changes nothing
-  }
+  const base = baseOf(doc, url);
   const same = id ? doc.getElementById(id) : null;
   const root = same ?? doc.querySelector('main') ?? doc.body;
   if (!root) return { nodes: [], containsForm: false, empty: true, base };
@@ -1040,15 +1034,69 @@ function showsError(nodes) {
 }
 
 /**
- * Does this page hold the form again: a form with the same action, as the
- * author wrote it? Another form in the page (a search box in its header)
- * is not this one.
+ * What an answer's relative addresses are read against: its own
+ * <base href>, else the address that answered.
+ * @param {Document} doc - The answer, parsed
+ * @param {string} url - The address that answered ('' when it has none)
+ */
+function baseOf(doc, url) {
+  try {
+    const written = doc.querySelector('base[href]')?.getAttribute('href');
+    return written != null && url ? new URL(written, url).href : url;
+  } catch {
+    return url; // a <base> that is not an address changes nothing
+  }
+}
+
+/**
+ * Where a form posts, as the browser reads its action: against the
+ * document's base, and to the document's own address when it has none.
+ *
+ * @param {Element} formEl
+ * @param {string} base - What the document's relative addresses are read against
+ * @param {string} url - The document's own address
+ * @returns {string} The address without its fragment; '' when there is none to give
+ */
+function postsTo(formEl, base, url) {
+  const written = formEl.getAttribute('action')?.trim() ?? '';
+  try {
+    const address = written === '' ? new URL(url) : new URL(written, base);
+    address.hash = '';
+    return address.href;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Is this form of an answer the page's form again: does it post to the
+ * same address? Another form in the page (a search box in its header) is
+ * not this one. The address is compared as the browser reads it, so
+ * `action="save"` in the page that answered from /profile/save is the
+ * form whose action is `/profile/save`, and a form with no action at all
+ * posts to the page it is in.
+ *
+ * @param {HTMLFormElement} form - The form in the page
+ * @param {Element} other - A form in the answer
+ * @param {string} base - What the answer's relative addresses are read against
+ * @param {string} url - The address that answered ('' when it has none)
+ */
+function isFormAgain(form, other, base, url) {
+  // An answer with no address of its own (a Response made by script): as written.
+  if (!url) return other.getAttribute('action') === form.getAttribute('action');
+  const mine = postsTo(form, document.baseURI, document.URL);
+  return mine !== '' && postsTo(other, base || url, url) === mine;
+}
+
+/**
+ * Does this page hold the form again?
  * @param {Document} doc
  * @param {HTMLFormElement} form
+ * @param {string} url - The address that answered
  */
-function holdsFormAgain(doc, form) {
-  const action = form.getAttribute('action');
-  return [...doc.querySelectorAll('form')].some(other => other.getAttribute('action') === action);
+function holdsFormAgain(doc, form, url) {
+  const base = baseOf(doc, url);
+  return [...doc.querySelectorAll('form')].some(other => isFormAgain(form, other, base, url));
 }
 
 /** Which of the two hints below the console has had, once each for a page. */
@@ -1144,7 +1192,7 @@ function readAnswer(form, plan, response, body) {
     const doc = parseAnswer(body, type);
     if (doc) {
       // Before contentOf() takes anything out of the page.
-      const again = holdsFormAgain(doc, form);
+      const again = holdsFormAgain(doc, form, response.url);
       content = contentOf(doc, id, response.url);
       if (again && !content.containsForm) hintNotFound(form, response, id);
     }
@@ -1249,12 +1297,11 @@ function replaceForm(form, content, response) {
     [...(el.matches(selector) ? [el] : []), ...el.querySelectorAll(selector)]));
 
   // The form again, when the answer holds it: the one with its id, else
-  // the one with its action, as the server wrote it.
+  // the one that posts where it posts.
   const id = form.getAttribute('id');
-  const action = form.getAttribute('action');
   const forms = /** @type {HTMLFormElement[]} */ (all('form'));
   const again = (id ? forms.find(other => other.getAttribute('id') === id) : undefined)
-    ?? forms.find(other => other.getAttribute('action') === action)
+    ?? forms.find(other => isFormAgain(form, other, content.base, response.url))
     ?? null;
 
   const said = showsError(incoming);
