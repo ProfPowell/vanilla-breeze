@@ -16,18 +16,28 @@
  * Then point VBService at it from your page:
  *   VBService.configure({ baseUrl: 'http://localhost:3010/go' });
  *
- * CORS is wide open (Access-Control-Allow-Origin: *) on the read and
- * subscription endpoints so a page served at https://vb.test can reach
- * this stub at http://localhost:3010. Dev-only.
+ * CORS is wide open (Access-Control-Allow-Origin: *) on the two lists
+ * anyone may read (GET /go/notify/messages, GET /go/feed) and on
+ * GET /go/notify/subscribe. Dev-only.
  *
- * The two mail endpoints follow the real contract instead:
+ * Everything that changes something, or holds a visitor's data, follows
+ * the real contract instead: it accepts a request from this origin or one
+ * in GO_ALLOWED_ORIGINS (default: https://vb.test, so a page served there
+ * can reach this stub at http://localhost:3010), and refuses any other
+ * site.
  *   POST /go/contact  the one a page calls. It records a message for
- *                     CONTACT_TO whatever the request says, and accepts a
- *                     post from this origin or one in GO_ALLOWED_ORIGINS
- *                     (default: https://vb.test).
+ *                     CONTACT_TO whatever the request says.
+ *   POST /go/newsletter/subscribe, /unsubscribe; GET …/preferences
+ *   PATCH /go/notify/messages/:id; POST, DELETE /go/notify/subscribe
  *   POST /go/email    for server code. It needs
  *                     `Authorization: Bearer <GO_EMAIL_SECRET>` and answers
  *                     401 to everyone while that variable is unset.
+ *
+ * The contact and newsletter routes answer a form however it was sent
+ * (urlencoded, multipart or JSON), as the form submission contract asks: a
+ * form with no script is sent to CONTACT_DONE_URL or NEWSLETTER_DONE_URL (a
+ * path on your site) or shown a small page, and a script gets JSON. The
+ * stub reads flat field names only; the kits read nested ones too.
  */
 
 import { createServer } from 'node:http';
@@ -38,9 +48,9 @@ const PORT = Number(process.env.PORT ?? 3010);
 /** The inbox /go/contact sends to. A real backend has no default: unset means closed. */
 const CONTACT_TO = (process.env.CONTACT_TO ?? '').trim() || 'dev-inbox@example.test';
 /**
- * Origins, other than this server's own, that may post to /go/contact.
- * Each entry is reduced to its origin; "null" and anything that is not a
- * URL list nothing.
+ * Origins, other than this server's own, that may use the first-party
+ * routes. Each entry is reduced to its origin; "null" and anything that is
+ * not a URL list nothing.
  */
 const ALLOWED_ORIGINS = new Set();
 for (const entry of (process.env.GO_ALLOWED_ORIGINS ?? 'https://vb.test').split(',')) {
@@ -60,6 +70,22 @@ const EMAIL_SECRET = (process.env.GO_EMAIL_SECRET ?? '').trim();
 const SECRET_USABLE = EMAIL_SECRET.length >= 16;
 const EMAIL_TEMPLATES = ['page-watch-update', 'goodurl-digest', 'contact-form', 'newsletter-welcome'];
 const CONTACT_LIMITS = { name: 200, email: 254, subject: 200, message: 10000, body: 32768 };
+
+/**
+ * A page of your site to send a visitor to after a form posted without
+ * script has been taken: a path that starts with one "/". Anything else is
+ * not used, because it could send the visitor to another site.
+ * @param {string} name - The environment variable
+ */
+function donePath(name) {
+  const value = (process.env[name] ?? '').trim();
+  if (value === '') return null;
+  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(value)) return value;
+  console.error(`[go] ${name} is not a path on this site (it must start with one "/"), so it is not used.`);
+  return null;
+}
+const CONTACT_DONE_URL = donePath('CONTACT_DONE_URL');
+const NEWSLETTER_DONE_URL = donePath('NEWSLETTER_DONE_URL');
 
 // ── In-memory state ─────────────────────────────────────────────────
 
@@ -164,8 +190,57 @@ function err(res, status, code, message, headers = CORS_HEADERS) {
 
 const STATUS_PHRASE = {
   400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 413: 'Content Too Large',
-  422: 'Unprocessable Content', 500: 'Internal Server Error',
+  422: 'Unprocessable Content', 500: 'Internal Server Error', 503: 'Service Unavailable',
 };
+
+// ── Answering a form (form submission contract, server rules 3 and 4) ──
+// The rules of functions/_lib/go/form.js, written out here because the
+// stub is a single file.
+
+/** Does this client take an HTML page for an answer? */
+const acceptsHtml = (req) => /(^|[\s,])text\/html\b/i.test(req.headers.accept ?? '');
+
+/**
+ * Is the browser navigating to the answer (a form with no script), or is a
+ * script reading it? Sec-Fetch-Mode says; without it, Accept does.
+ */
+function isNavigation(req) {
+  const mode = req.headers['sec-fetch-mode'];
+  if (typeof mode === 'string') return mode.toLowerCase() === 'navigate';
+  return acceptsHtml(req) && !/application\/([\w.-]+\+)?json\b/i.test(req.headers.accept ?? '');
+}
+
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** A small complete page, for an endpoint that has none of its own. */
+function sendPage(res, status, { title, messages = [], list = [], back = false }, headers = {}) {
+  const parts = [`<h1>${escapeHtml(title)}</h1>`, ...messages.map((text) => `<p>${escapeHtml(text)}</p>`)];
+  if (list.length) parts.push(`<ul>\n${list.map((text) => `<li>${escapeHtml(text)}</li>`).join('\n')}\n</ul>`);
+  if (back) parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
+  const payload = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(title)}</title>\n</head>\n<body>\n<main>\n${parts.join('\n')}\n</main>\n</body>\n</html>\n`;
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(payload), ...headers });
+  res.end(payload);
+}
+
+/** After a write: 303 for a navigation, 204 with Location for a script. */
+function sendSeeOther(req, res, location, headers = {}) {
+  res.writeHead(isNavigation(req) ? 303 : 204, { ...headers, location });
+  res.end();
+}
+
+/** Invalid data, always 422: a page for a navigation, problem JSON for a script. */
+function sendInvalid(req, res, { detail, errors }, headers = {}) {
+  if (isNavigation(req)) {
+    return sendPage(res, 422, { title: 'There is a problem', messages: [detail], list: errors.map((error) => error.detail), back: true }, headers);
+  }
+  return sendProblem(res, 422, { detail, errors }, headers);
+}
+
+/** A refusal that is not about the fields: a page for a navigation, problem JSON otherwise. */
+function refuse(req, res, status, detail, headers = {}) {
+  if (isNavigation(req)) return sendPage(res, status, { title: 'There is a problem', messages: [detail], back: true }, headers);
+  return sendProblem(res, status, { detail }, headers);
+}
 
 /**
  * RFC 9457 problem details, the error format of the form endpoints. With
@@ -202,10 +277,12 @@ function hostOf(value) {
 }
 
 /**
- * May this request post a contact form? A request from this origin, or
- * from no browser at all, may; one from another site only if its origin is
- * listed. This is the rule of functions/_lib/go/guard.js, written out here
- * because the stub is a single file.
+ * May this request change something? A safe one always may. An unsafe one
+ * from this origin, or from no browser at all, may; one from another site
+ * only if its origin is listed. A listed origin is named in the answer, so
+ * its page can read it; no other origin is. This is the rule of
+ * functions/_lib/go/guard.js, written out here because the stub is a
+ * single file.
  *
  * @param {import('node:http').IncomingMessage} req
  * @returns {{ allowed: boolean, cors: Record<string, string> }}
@@ -216,6 +293,7 @@ function guard(req) {
   const listed = typeof origin === 'string' && ALLOWED_ORIGINS.has(origin);
   const cors = listed ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
 
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? '')) return { allowed: true, cors: site === 'same-origin' ? {} : cors };
   if (site === 'same-origin' || site === 'none') return { allowed: true, cors: {} };
   if (site !== undefined) return { allowed: listed, cors };
   if (origin === undefined) return { allowed: true, cors: {} };
@@ -287,6 +365,72 @@ async function readJson(req, limit = Infinity) {
   }
 }
 
+/**
+ * Read a form, whichever way it was sent: urlencoded and multipart when
+ * the content type says so, JSON otherwise. The fields come back as one
+ * flat object with no prototype; a name sent twice, or ending in `[]`, is
+ * a list. (The kits' readForm also builds nested names such as
+ * `customer[email]`; the stub's routes have none.)
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} limit - Bytes
+ * @returns {Promise<{ ok: true, data: Record<string, any> } | { ok: false, status: number, detail: string }>}
+ */
+async function readForm(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= limit) chunks.push(chunk);
+  }
+  if (size > limit) return { ok: false, status: 413, detail: `The request is larger than ${Math.round(limit / 1024)} KB.` };
+  const bytes = Buffer.concat(chunks);
+  const type = req.headers['content-type'] ?? '';
+
+  /** @param {Iterable<[string, unknown]>} entries */
+  const flat = (entries) => {
+    const data = Object.create(null);
+    for (const [raw, value] of entries) {
+      if (typeof value !== 'string') continue; // a file: the stub keeps none
+      const list = raw.endsWith('[]');
+      const name = list ? raw.slice(0, -2) : raw;
+      if (name in data) data[name] = [].concat(data[name], value);
+      else data[name] = list ? [value] : value;
+    }
+    return data;
+  };
+
+  if (/^\s*application\/x-www-form-urlencoded\b/i.test(type)) {
+    return { ok: true, data: flat(new URLSearchParams(bytes.toString('utf8'))) };
+  }
+  if (/^\s*multipart\/form-data\b/i.test(type)) {
+    try {
+      return { ok: true, data: flat(await new Response(bytes, { headers: { 'content-type': type } }).formData()) };
+    } catch {
+      return { ok: false, status: 400, detail: 'The body is not a valid multipart form.' };
+    }
+  }
+  try {
+    const parsed = JSON.parse(bytes.toString('utf8'));
+    if (!isPlainObject(parsed)) return { ok: false, status: 400, detail: 'The body must be a JSON object.' };
+    return { ok: true, data: parsed };
+  } catch {
+    return { ok: false, status: 400, detail: 'The body is not valid JSON.' };
+  }
+}
+
+/** The email and the lists of a subscription form, or what is wrong with them. */
+function readSubscription(data, offered) {
+  const email = typeof data.email === 'string' ? data.email.trim() : '';
+  const named = Array.isArray(data.lists) ? data.lists : [data.lists];
+  const asked = [...new Set(named.filter((id) => typeof id === 'string' && id.trim() !== '').map((id) => id.trim()))];
+  const lists = offered ? asked.filter((id) => offered.includes(id)) : asked;
+  const errors = [];
+  if (!isAddress(email)) errors.push({ detail: 'Enter an email address like name@example.com.', pointer: '#/email' });
+  if (lists.length === 0) errors.push({ detail: 'Choose at least one list.', pointer: '#/lists' });
+  return errors.length ? { errors } : { email: email.toLowerCase(), lists };
+}
+
 // ── Routes ──────────────────────────────────────────────────────────
 
 /** @type {Array<{method: string, pattern: RegExp, handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, params: Record<string, string>, url: URL) => Promise<void> | void}>} */
@@ -322,21 +466,37 @@ route('GET', '/go/notify/messages', (_req, res, _params, url) => {
   send(res, 200, { items: items.slice(0, limit), total, unread });
 });
 
+/**
+ * The routes that change something are first party. Returns the headers
+ * for the answer (the caller's origin when it is listed, else none), or
+ * null after refusing a request from another site.
+ */
+function firstParty(req, res) {
+  const access = guard(req);
+  if (access.allowed) return access.cors;
+  err(res, 403, 'forbidden', 'Requests from another site are not accepted.', {});
+  return null;
+}
+
 route('PATCH', '/go/notify/messages/:id', async (req, res, params) => {
+  const cors = firstParty(req, res);
+  if (!cors) return;
   const body = await readJson(req);
-  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON');
+  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON', cors);
   const n = notifications.find(x => x.id === params.id);
-  if (!n) return err(res, 404, 'not_found', `Notification ${params.id} not found`);
+  if (!n) return err(res, 404, 'not_found', `Notification ${params.id} not found`, cors);
   if (typeof body?.read === 'boolean') n.read = body.read;
   if (typeof body?.dismissed === 'boolean') n.dismissed = body.dismissed;
-  send(res, 200, { id: n.id, read: n.read, dismissed: n.dismissed });
+  send(res, 200, { id: n.id, read: n.read, dismissed: n.dismissed }, cors);
 });
 
 route('POST', '/go/notify/subscribe', async (req, res) => {
+  const cors = firstParty(req, res);
+  if (!cors) return;
   const body = await readJson(req);
-  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON');
+  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON', cors);
   if (!body?.url || !body?.type) {
-    return err(res, 400, 'invalid_input', 'url and type are required');
+    return err(res, 400, 'invalid_input', 'url and type are required', cors);
   }
   const id = `sub_${randomUUID().slice(0, 8)}`;
   const sub = {
@@ -348,15 +508,17 @@ route('POST', '/go/notify/subscribe', async (req, res) => {
     createdAt: new Date().toISOString(),
   };
   subscriptions.set(id, sub);
-  send(res, 201, { id, status: 'active' });
+  send(res, 201, { id, status: 'active' }, cors);
 });
 
-route('DELETE', '/go/notify/subscribe/:id', (_req, res, params) => {
+route('DELETE', '/go/notify/subscribe/:id', (req, res, params) => {
+  const cors = firstParty(req, res);
+  if (!cors) return;
   if (!subscriptions.has(params.id)) {
-    return err(res, 404, 'not_found', `Subscription ${params.id} not found`);
+    return err(res, 404, 'not_found', `Subscription ${params.id} not found`, cors);
   }
   subscriptions.delete(params.id);
-  send(res, 200, { status: 'removed' });
+  send(res, 200, { status: 'removed' }, cors);
 });
 
 route('GET', '/go/notify/subscribe', (_req, res) => {
@@ -378,38 +540,64 @@ route('GET', '/go/feed', (_req, res, _params, url) => {
 
 // /go/newsletter ─────────────────────────────────────────────────────
 
-route('POST', '/go/newsletter/subscribe', async (req, res) => {
-  const body = await readJson(req);
-  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON');
-  if (!body?.email || !Array.isArray(body?.lists)) {
-    return err(res, 400, 'invalid_input', 'email (string) and lists (array) are required');
-  }
-  const set = newsletterSubs.get(body.email) ?? new Set();
-  for (const list of body.lists) {
-    if (NEWSLETTER_LISTS.includes(list)) set.add(list);
-  }
-  newsletterSubs.set(body.email, set);
-  send(res, 201, { status: 'subscribed', lists: [...set] });
-});
+// A subscription is a visitor's data: these routes are first party, and no
+// answer of theirs is for every origin. They take a form however it was
+// sent, and say what is wrong with it as a problem.
 
-route('POST', '/go/newsletter/unsubscribe', async (req, res) => {
-  const body = await readJson(req);
-  if (body === undefined) return err(res, 400, 'invalid_input', 'Body must be valid JSON');
-  if (!body?.email || !Array.isArray(body?.lists)) {
-    return err(res, 400, 'invalid_input', 'email (string) and lists (array) are required');
-  }
-  const set = newsletterSubs.get(body.email) ?? new Set();
-  for (const list of body.lists) set.delete(list);
-  if (set.size === 0) newsletterSubs.delete(body.email);
-  else newsletterSubs.set(body.email, set);
-  send(res, 200, { status: 'unsubscribed', lists: body.lists });
-});
+/**
+ * The shared course of the two POST routes.
+ * @param {{ offered: string[] | null, refusal: string, title: string, message: string, change: (email: string, lists: string[]) => [number, unknown] }} route
+ */
+async function answerSubscription(req, res, { offered, refusal, title, message, change }) {
+  const access = guard(req);
+  if (!access.allowed) return refuse(req, res, 403, 'Requests from another site are not accepted.');
+  const { cors } = access;
 
-route('GET', '/go/newsletter/preferences', (_req, res, _params, url) => {
+  const form = await readForm(req, CONTACT_LIMITS.body);
+  if (!form.ok) return refuse(req, res, form.status, form.detail, cors);
+
+  const read = readSubscription(form.data, offered);
+  if (read.errors) return sendInvalid(req, res, { detail: refusal, errors: read.errors }, cors);
+
+  const [status, body] = change(read.email, read.lists);
+  if (!acceptsHtml(req)) return send(res, status, body, cors);
+  if (NEWSLETTER_DONE_URL) return sendSeeOther(req, res, NEWSLETTER_DONE_URL, cors);
+  return sendPage(res, 200, { title, messages: [message] }, cors);
+}
+
+route('POST', '/go/newsletter/subscribe', (req, res) => answerSubscription(req, res, {
+  offered: NEWSLETTER_LISTS,
+  refusal: 'You were not subscribed.',
+  title: 'You are subscribed',
+  message: 'Thank you. You will hear from us.',
+  change: (email, lists) => {
+    const set = newsletterSubs.get(email) ?? new Set();
+    for (const list of lists) set.add(list);
+    newsletterSubs.set(email, set);
+    return [201, { status: 'subscribed', lists: [...set] }];
+  },
+}));
+
+route('POST', '/go/newsletter/unsubscribe', (req, res) => answerSubscription(req, res, {
+  offered: null,
+  refusal: 'Nothing was changed.',
+  title: 'You are unsubscribed',
+  message: 'You will not hear from us on those lists again.',
+  change: (email, lists) => {
+    const set = newsletterSubs.get(email) ?? new Set();
+    for (const list of lists) set.delete(list);
+    if (set.size === 0) newsletterSubs.delete(email);
+    else newsletterSubs.set(email, set);
+    return [200, { status: 'unsubscribed', lists }];
+  },
+}));
+
+route('GET', '/go/newsletter/preferences', (req, res, _params, url) => {
+  const { cors } = guard(req);
   const email = url.searchParams.get('email');
-  if (!email) return err(res, 400, 'invalid_input', 'email query param required');
-  const set = newsletterSubs.get(email) ?? new Set();
-  send(res, 200, { subscriptions: [...set], available: NEWSLETTER_LISTS });
+  if (!email) return err(res, 400, 'invalid_input', 'email query param required', cors);
+  const set = newsletterSubs.get(email.toLowerCase()) ?? new Set();
+  send(res, 200, { subscriptions: [...set], available: NEWSLETTER_LISTS }, cors);
 });
 
 // /go/contact ────────────────────────────────────────────────────────
@@ -418,23 +606,23 @@ route('GET', '/go/newsletter/preferences', (_req, res, _params, url) => {
 
 route('POST', '/go/contact', async (req, res) => {
   const access = guard(req);
-  if (!access.allowed) return sendProblem(res, 403, { detail: 'Requests from another site are not accepted.' });
+  if (!access.allowed) return refuse(req, res, 403, 'Requests from another site are not accepted.');
   const { cors } = access;
 
-  const body = await readJson(req, CONTACT_LIMITS.body);
-  if (body === TOO_LARGE) return sendProblem(res, 413, { detail: 'The request is larger than 32 KB.' }, cors);
-  if (!isPlainObject(body)) return sendProblem(res, 400, { detail: 'The body must be a JSON object.' }, cors);
+  const form = await readForm(req, CONTACT_LIMITS.body);
+  if (!form.ok) return refuse(req, res, form.status, form.detail, cors);
 
-  const checked = validateContact(body);
-  if (checked.errors) {
-    return sendProblem(res, 422, { detail: 'The message was not sent.', errors: checked.errors }, cors);
-  }
+  const checked = validateContact(form.data);
+  if (checked.errors) return sendInvalid(req, res, { detail: 'The message was not sent.', errors: checked.errors }, cors);
 
   const id = `msg_${randomUUID().slice(0, 8)}`;
   sentEmails.push({ id, to: CONTACT_TO, template: 'contact-form', data: checked.data, queuedAt: new Date().toISOString() });
   // Echo to stdout so devs can see what their app would have sent
   console.log(`[contact] queued ${id} → ${CONTACT_TO}`);
-  send(res, 202, { status: 'queued', id }, cors);
+
+  if (!acceptsHtml(req)) return send(res, 202, { status: 'queued', id }, cors);
+  if (CONTACT_DONE_URL) return sendSeeOther(req, res, CONTACT_DONE_URL, cors);
+  return sendPage(res, 200, { title: 'Message sent', messages: ['Thank you. We have your message.'] }, cors);
 });
 
 // /go/email ──────────────────────────────────────────────────────────
@@ -484,19 +672,35 @@ route('GET', '/go/__debug/state', (_req, res) => {
 
 // ── Server ──────────────────────────────────────────────────────────
 
+/**
+ * The routes that are not for every origin, with the methods a preflight
+ * from a listed origin is told about.
+ * @type {[RegExp, string][]}
+ */
+const FIRST_PARTY = [
+  [/^\/go\/contact$/, 'POST, OPTIONS'],
+  [/^\/go\/newsletter\/(subscribe|unsubscribe)$/, 'POST, OPTIONS'],
+  [/^\/go\/newsletter\/preferences$/, 'GET, OPTIONS'],
+  [/^\/go\/notify\/messages\/[^/]+$/, 'PATCH, OPTIONS'],
+  [/^\/go\/notify\/subscribe$/, 'GET, POST, OPTIONS'],
+  [/^\/go\/notify\/subscribe\/[^/]+$/, 'DELETE, OPTIONS'],
+];
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
-  // CORS preflight. The contact form answers one for listed origins only,
-  // and the internal mail sender answers none.
+  // CORS preflight. The first-party routes answer one for listed origins
+  // only, the internal mail sender answers none, and the lists anyone may
+  // read answer everyone.
   if (req.method === 'OPTIONS') {
     const origin = req.headers.origin;
-    if (url.pathname === '/go/contact') {
+    const methods = FIRST_PARTY.find(([pattern]) => pattern.test(url.pathname))?.[1];
+    if (methods) {
       if (typeof origin === 'string' && ALLOWED_ORIGINS.has(origin)) {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': origin,
           Vary: 'Origin',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Methods': methods,
           'Access-Control-Allow-Headers': 'Content-Type',
         });
       } else {
@@ -519,8 +723,8 @@ const server = createServer(async (req, res) => {
       await r.handler(req, res, match.groups ?? {}, url);
     } catch (e) {
       console.error('[handler error]', e);
-      // The mail routes say nothing about a fault to other origins.
-      if (url.pathname === '/go/contact' || url.pathname === '/go/email') {
+      // The first-party routes say nothing about a fault to other origins.
+      if (url.pathname === '/go/email' || FIRST_PARTY.some(([pattern]) => pattern.test(url.pathname))) {
         err(res, 500, 'internal', 'Internal error', {});
       } else {
         err(res, 500, 'internal', e instanceof Error ? e.message : String(e));
@@ -556,7 +760,9 @@ server.listen(PORT, () => {
     '      GET    /go/__debug/state             dump in-memory state',
     '',
     '    Mail:',
-    `      /go/contact records for ${CONTACT_TO}; accepts posts from this origin and ${others}`,
+    `      /go/contact records for ${CONTACT_TO}`,
+    `      /go/contact, /go/newsletter and the notify routes that change something accept this origin and ${others}`,
+    `      a form posted without script is sent to ${CONTACT_DONE_URL ?? 'a small page (set CONTACT_DONE_URL)'} and ${NEWSLETTER_DONE_URL ?? 'a small page (set NEWSLETTER_DONE_URL)'}`,
     `      /go/email ${SECRET_USABLE ? 'needs the GO_EMAIL_SECRET bearer token' : EMAIL_SECRET ? 'is closed: GO_EMAIL_SECRET is shorter than 16 characters' : 'is closed: set GO_EMAIL_SECRET to open it'}`,
     '',
     '    Wire it up:',

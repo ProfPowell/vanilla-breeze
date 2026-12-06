@@ -22,19 +22,29 @@ Default port: **3010**.
 
 ## Wire it up from the browser
 
-The stub sends `Access-Control-Allow-Origin: *` on its read and
-subscription endpoints so a page served at `https://vb.test` can reach
-`http://localhost:3010` without proxy gymnastics.
+The stub sends `Access-Control-Allow-Origin: *` on what anyone may read
+(`GET /go/notify/messages`, `GET /go/notify/subscribe`, `GET /go/feed`).
 
-The two mail endpoints follow the real contract instead. `/go/contact`
-accepts a post from the stub's own origin and from the origins in
-`GO_ALLOWED_ORIGINS`, which defaults to `https://vb.test`. `/go/email`
-is for server code and is closed until you set `GO_EMAIL_SECRET`.
+Everything that changes something, or holds a visitor's data, follows
+the real contract instead: `/go/contact`, `/go/newsletter/*`, and the
+notify routes that are not lists. They accept a request from the stub's
+own origin and from the origins in `GO_ALLOWED_ORIGINS`, which defaults
+to `https://vb.test`, so a page served there can reach
+`http://localhost:3010` without proxy gymnastics. `/go/email` is for
+server code and is closed until you set `GO_EMAIL_SECRET`.
+
+`/go/contact` and the two newsletter POST routes take a form however it
+was sent (urlencoded, multipart or JSON). A form posted without script
+is sent to `CONTACT_DONE_URL` or `NEWSLETTER_DONE_URL`, or shown a small
+page; a script gets JSON, and RFC 9457 problem JSON for what is wrong.
+The stub reads flat field names only.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `CONTACT_TO` | `dev-inbox@example.test` | The inbox `/go/contact` records messages for |
-| `GO_ALLOWED_ORIGINS` | `https://vb.test` | Comma-separated origins that may post to `/go/contact` |
+| `GO_ALLOWED_ORIGINS` | `https://vb.test` | Comma-separated origins that may use the first-party routes |
+| `CONTACT_DONE_URL` | none | A path on your site (it starts with one `/`) to send a visitor to after a contact form posted without script |
+| `NEWSLETTER_DONE_URL` | none | The same, for the two newsletter POST routes |
 | `GO_EMAIL_SECRET` | none | Bearer token `/go/email` requires; unset, or shorter than 16 characters, means 401 for everyone |
 
 ```html
@@ -115,10 +125,10 @@ not from a page.
 - **No user auth.** Only `/go/email` checks a secret. Pretend whatever
   sits in front of this in production rejects unauthenticated requests
   to the rest; the stub does not.
-- **Which origins may post a contact form.** The stub's own, and
+- **Which origins may use the first-party routes.** The stub's own, and
   `https://vb.test`. Change the list with
   `GO_ALLOWED_ORIGINS='https://a.test,https://b.test'`. A real backend
-  lists none by default. The other endpoints accept any origin.
+  lists none by default. The lists anyone may read accept any origin.
 - **No rate limiting.**
 - **No email actually sent.** `/go/contact` and `/go/email` log to stdout
   and queue an in-memory record. Use the Cloudflare or Express ref

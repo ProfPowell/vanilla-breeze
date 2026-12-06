@@ -117,8 +117,12 @@ made a deployment with a mail key an open relay.
 
 ### Other origins
 
-A request from another site is refused. If your pages are on a different
-origin from this Worker, list that origin:
+Everything that changes something, or holds a visitor's data, is first
+party: `/go/contact`, `/go/newsletter/*`, and the notify routes that are
+not lists (`PATCH /go/notify/messages/:id`, `POST` and `DELETE
+/go/notify/subscribe`). A request to them from another site is refused.
+If your pages are on a different origin from this Worker, list that
+origin:
 
 ```toml
 [vars]
@@ -126,7 +130,33 @@ GO_ALLOWED_ORIGINS = "https://www.yourdomain.com"
 ```
 
 Listed origins get a CORS header naming them, and a preflight answer.
-The list is empty by default.
+The list is empty by default. The lists anyone may read
+(`GET /go/notify/messages`, `GET /go/notify/subscribe`, `GET /go/feed`)
+answer every origin.
+
+## Forms: with and without script
+
+`/go/contact` and the two newsletter POST routes take a form however it
+was sent: urlencoded or multipart (what a browser posts on its own) and
+JSON (what a script may send). They follow the
+[form submission contract](../../specs/form-submission-v1.md), section 11,
+through `src/form.js`, which is the library's own helper, unchanged:
+
+| The request | A valid form | An invalid one |
+|---|---|---|
+| A browser navigating (a form with no script) | 303 to `CONTACT_DONE_URL` / `NEWSLETTER_DONE_URL`, or a small page | 422, a page that lists what is wrong |
+| A script that accepts HTML (`data-submit="fetch"`) | 204 with `Location`, or that small page | 422, RFC 9457 problem JSON |
+| Any other client | the JSON it always got (`202 { status: 'queued', id }`, `201 { status: 'subscribed', lists }`) | 422, problem JSON |
+
+```toml
+[vars]
+CONTACT_DONE_URL = "/contact/thanks/"
+NEWSLETTER_DONE_URL = "/newsletter/thanks/"
+```
+
+Both are paths on your own site (they start with one `/`). Any other
+value is not used, and the log says so: a full address there could send
+a visitor to another site.
 
 ## Email transport
 
@@ -189,10 +219,12 @@ wrangler kv key put --binding=VB_KV "msg:welcome" \
 wrangler kv key put --binding=VB_KV "index:msgs" '["welcome"]'
 ```
 
-Until the binding is provisioned, the notify, feed and newsletter
-endpoints return a clean 503 (`service_unavailable`) instead of a 500 —
-the runtime guard lives in `functions/_lib/go/shared.js#requireKV`. The
-two mail endpoints stay closed as described above (401 and 503).
+Until the binding is provisioned, the notify and feed endpoints return a
+clean 503 (`service_unavailable`) instead of a 500 — the runtime guard
+lives in `functions/_lib/go/shared.js#requireKV` — and the newsletter
+routes answer 503 with "The newsletter is not set up on this site." (a
+page for a form posted without script, a problem response otherwise).
+The two mail endpoints stay closed as described above (401 and 503).
 
 ## Limitations
 
@@ -204,8 +236,10 @@ two mail endpoints stay closed as described above (401 and 503).
 - No rate limiting. `/go/contact` is public, so anyone can fill your
   inbox. Use Cloudflare Workers' built-in rate limit binding or a
   Durable Object if you need per-user/per-IP caps.
-- The cross-site check covers `/go/contact` only. The other endpoints
-  that change state still accept any origin.
+- The cross-site check is not a login. It keeps another site from using
+  a visitor's browser against these routes. A script that is not a
+  browser sends no such headers, and passes: anyone who knows an address
+  can still read or change its newsletter subscriptions.
 - No background workers. Page-watch server-side polling (re-checking
   watched pages and writing change notifications) needs a Cron Trigger
   — out of scope for this starter; see `src/notify.js#pushNotification`

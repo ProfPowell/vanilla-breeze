@@ -1,15 +1,39 @@
 /**
  * /go/notify/* — notification delivery and subscriptions.
+ *
+ * The two lists (GET) are for every origin. The three routes that change
+ * something (PATCH a message, POST and DELETE a subscription) are first
+ * party: a request from another site is refused unless its origin is
+ * listed in GO_ALLOWED_ORIGINS, and their answers name that origin or none
+ * (form submission contract, server rule 2).
+ *
+ * Mount this before the app's own JSON parser and before any wildcard CORS
+ * middleware: each route here sets its own.
  */
 
-import { Router } from 'express';
+import express, { Router } from 'express';
+import cors from 'cors';
 import { err, newId, wrap } from './shared.js';
+import { guard, preflight } from './guard.js';
+
+/** The lists anyone may read. */
+const open = cors({ origin: '*', methods: ['GET', 'OPTIONS'] });
+const json = express.json({ limit: '64kb' });
+
+/** The cross-site check for a route that changes something. Nothing is read before it. */
+function firstParty(req, res, next) {
+  const access = guard(req);
+  if (!access.allowed) return err(res, 403, 'forbidden', 'Requests from another site are not accepted.');
+  res.set(access.cors);
+  next();
+}
 
 export function notifyRouter(store) {
   const r = Router();
 
   // GET /go/notify/messages
-  r.get('/messages', wrap(async (req, res) => {
+  r.options('/messages', open);
+  r.get('/messages', open, wrap(async (req, res) => {
     const { since, type, unread, limit } = req.query;
     const all = store.listMessages();
     let items = all.filter(m => !m.dismissed);
@@ -26,7 +50,8 @@ export function notifyRouter(store) {
   }));
 
   // PATCH /go/notify/messages/:id
-  r.patch('/messages/:id', wrap(async (req, res) => {
+  r.options('/messages/:id', (req, res) => preflight(req, res, 'PATCH, OPTIONS'));
+  r.patch('/messages/:id', firstParty, json, wrap(async (req, res) => {
     const msg = store.getMessage(req.params.id);
     if (!msg) return err(res, 404, 'not_found', `Notification ${req.params.id} not found`);
     if (typeof req.body?.read === 'boolean') msg.read = req.body.read;
@@ -36,7 +61,8 @@ export function notifyRouter(store) {
   }));
 
   // POST /go/notify/subscribe
-  r.post('/subscribe', wrap(async (req, res) => {
+  r.options('/subscribe', (req, res) => preflight(req, res, 'GET, POST, OPTIONS'));
+  r.post('/subscribe', firstParty, json, wrap(async (req, res) => {
     if (!req.body?.url || !req.body?.type) {
       return err(res, 400, 'invalid_input', 'url and type are required');
     }
@@ -54,14 +80,15 @@ export function notifyRouter(store) {
   }));
 
   // DELETE /go/notify/subscribe/:id
-  r.delete('/subscribe/:id', wrap(async (req, res) => {
+  r.options('/subscribe/:id', (req, res) => preflight(req, res, 'DELETE, OPTIONS'));
+  r.delete('/subscribe/:id', firstParty, wrap(async (req, res) => {
     const removed = store.deleteSubscription(req.params.id);
     if (!removed) return err(res, 404, 'not_found', `Subscription ${req.params.id} not found`);
     res.json({ status: 'removed' });
   }));
 
   // GET /go/notify/subscribe
-  r.get('/subscribe', wrap(async (_req, res) => {
+  r.get('/subscribe', open, wrap(async (_req, res) => {
     res.json({ subscriptions: store.listSubscriptions() });
   }));
 

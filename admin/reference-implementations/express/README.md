@@ -52,11 +52,32 @@ The server seeds one notification (`release-3.0`) and one feed entry
 </script>
 ```
 
-CORS is wide-open (`Access-Control-Allow-Origin: *`) on the read and
-subscription endpoints so the server can be reached from any origin
-during development. Lock that down via the `cors` middleware options
-before deploying. The two mail endpoints are mounted before that
-middleware and never get the wildcard.
+CORS is wide-open (`Access-Control-Allow-Origin: *`) on what anyone may
+read: the two lists under `/go/notify` and `/go/feed`. Everything that
+changes something, or holds a visitor's data, is first party: the mail
+endpoints, `/go/newsletter/*`, and the notify routes that are not lists
+(`PATCH /go/notify/messages/:id`, `POST` and `DELETE /go/notify/subscribe`).
+Those are mounted before the wildcard middleware and never get it. They
+refuse a request from another site unless its origin is in
+`GO_ALLOWED_ORIGINS`.
+
+## Forms: with and without script
+
+`/go/contact` and the two newsletter POST routes take a form however it
+was sent: urlencoded or multipart (what a browser posts on its own) and
+JSON (what a script may send). They follow the
+[form submission contract](../../specs/form-submission-v1.md), section 11,
+through `src/form.js`, which is the library's own helper, unchanged:
+
+| The request | A valid form | An invalid one |
+|---|---|---|
+| A browser navigating (a form with no script) | 303 to `CONTACT_DONE_URL` / `NEWSLETTER_DONE_URL`, or a small page | 422, a page that lists what is wrong |
+| A script that accepts HTML (`data-submit="fetch"`) | 204 with `Location`, or that small page | 422, RFC 9457 problem JSON |
+| Any other client | the JSON it always got (`202 { status: 'queued', id }`, `201 { status: 'subscribed', lists }`) | 422, problem JSON |
+
+`CONTACT_DONE_URL` and `NEWSLETTER_DONE_URL` are paths on your own site
+(they start with one `/`). Any other value is not used, and the log says
+so: a full address there could send a visitor to another site.
 
 ## Mail: two endpoints
 
@@ -81,7 +102,9 @@ made a deployment with an SMTP account an open relay.
 | `GO_EMAIL_SECRET` | Bearer token `/go/email` requires. Unset, or shorter than 16 characters: it answers 401 to everyone, before reading anything |
 | `GO_EMAIL_RECORD_ONLY` | Set to `1` in development: messages are kept in the store and not sent, and no SMTP account is needed |
 | `GO_DEBUG` | Set to `1` to mount `GET /go/__debug/state`. It returns every recorded message, so it is off by default |
-| `GO_ALLOWED_ORIGINS` | Comma-separated origins, other than this server's own, that may post to `/go/contact`. Empty by default |
+| `GO_ALLOWED_ORIGINS` | Comma-separated origins, other than this server's own, that may use the first-party routes. Empty by default |
+| `CONTACT_DONE_URL` | A path on your site that a visitor is sent to after `/go/contact` has taken a form posted without script. Unset: a small page |
+| `NEWSLETTER_DONE_URL` | The same, for the two newsletter POST routes |
 
 A request from another site is refused. If your pages are served from a
 different origin than this app, list that origin in `GO_ALLOWED_ORIGINS`;
@@ -210,7 +233,9 @@ curl -s http://localhost:3020/go/__debug/state | jq
 - **No rate limiting.** `/go/contact` is public, so anyone can fill your
   inbox. Use `express-rate-limit` (or whatever your ingress provides)
   before hitting these handlers in production.
-- **The cross-site check covers `/go/contact` only.** The other
-  endpoints that change state still accept any origin.
+- **The cross-site check is not a login.** It keeps another site from
+  using a visitor's browser against these routes. A script that is not a
+  browser sends no such headers, and passes: anyone who knows an address
+  can still read or change its newsletter subscriptions.
 - **Single-tenant.** `notify` and `feed` use a single global namespace.
   Add per-user keys in your storage adapter if you need isolation.

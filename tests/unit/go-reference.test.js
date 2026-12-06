@@ -9,6 +9,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,12 +24,71 @@ const fakeEnv = (extra = {}) => {
   return { store, VB_KV: { async get(k) { return store.get(k) ?? null; }, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); } }, ...extra };
 };
 
+const NAVIGATION = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', accept: 'text/html,application/xhtml+xml', 'content-type': 'application/x-www-form-urlencoded' };
+const FOREIGN = { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test', 'content-type': 'application/json' };
+const CONTACT_FORM = 'name=Ada&email=ada%40example.com&message=Hi&to=victim%40example.com';
+const SUBSCRIPTION = JSON.stringify({ email: 'ada@example.com', lists: ['weekly-digest'] });
+
 describe('Cloudflare reference implementation', () => {
-  for (const file of ['shared.js', 'guard.js', 'problem.js', 'email.js', 'contact.js']) {
+  // notify.js is the kit's own: the live one also serves this site's
+  // release notes, which no other site wants. Its checks are tested below.
+  for (const file of ['shared.js', 'guard.js', 'problem.js', 'email.js', 'contact.js', 'form.js', 'newsletter.js']) {
     it(`${file} is the live module, unchanged`, async () => {
       assert.equal(await readFile(join(REF, 'cloudflare', 'src', file), 'utf8'), await readFile(join(LIVE, file), 'utf8'));
     });
   }
+
+  it('takes a contact form posted without script, and sends it to the configured inbox', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const env = fakeEnv({ CONTACT_TO: 'owner@site.test', GO_EMAIL_RECORD_ONLY: '1' });
+    const page = await worker.fetch(new Request('https://site.test/go/contact', { method: 'POST', headers: NAVIGATION, body: CONTACT_FORM }), env);
+    assert.deepEqual([page.status, page.headers.get('content-type')], [200, 'text/html; charset=utf-8']);
+    assert.equal(JSON.parse([...env.store.values()][0]).to, 'owner@site.test');
+    const sent = await worker.fetch(new Request('https://site.test/go/contact', { method: 'POST', headers: NAVIGATION, body: CONTACT_FORM }), { ...env, CONTACT_DONE_URL: '/thanks/' });
+    assert.deepEqual([sent.status, sent.headers.get('location')], [303, '/thanks/']);
+  });
+
+  it('[F-Z2] refuses another site on the newsletter and on the notify routes that change something', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const env = fakeEnv();
+    for (const [method, path, body] of [
+      ['POST', '/go/newsletter/subscribe', SUBSCRIPTION],
+      ['POST', '/go/newsletter/unsubscribe', SUBSCRIPTION],
+      ['PATCH', '/go/notify/messages/m1', '{"read":true}'],
+      ['POST', '/go/notify/subscribe', '{"url":"https://x.test/","type":"page"}'],
+      ['DELETE', '/go/notify/subscribe/s1', undefined],
+    ]) {
+      const res = await worker.fetch(new Request(`https://site.test${path}`, { method, headers: FOREIGN, body }), env);
+      assert.equal(res.status, 403, `${method} ${path}`);
+      assert.equal(res.headers.get('access-control-allow-origin'), null, `${method} ${path}`);
+    }
+    assert.equal(env.store.size, 0);
+
+    // This site's own page may, and the answer is not for every origin.
+    const ok = await worker.fetch(new Request('https://site.test/go/newsletter/subscribe', {
+      method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', accept: 'application/json' }, body: SUBSCRIPTION }), env);
+    assert.deepEqual([ok.status, ok.headers.get('access-control-allow-origin')], [201, null]);
+    // The lists anyone may read still say so.
+    const list = await worker.fetch(new Request('https://site.test/go/notify/messages', { headers: { origin: 'https://evil.test' } }), env);
+    assert.equal(list.headers.get('access-control-allow-origin'), '*');
+  });
+
+  it('answers a preflight for those routes to a listed origin only', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const env = fakeEnv({ GO_ALLOWED_ORIGINS: 'https://app.example.com' });
+    const options = (path, origin) => worker.fetch(new Request(`https://site.test${path}`, { method: 'OPTIONS', headers: { origin } }), env);
+    for (const [path, methods] of [
+      ['/go/newsletter/subscribe', 'POST, OPTIONS'], ['/go/newsletter/unsubscribe', 'POST, OPTIONS'], ['/go/newsletter/preferences', 'GET, OPTIONS'],
+      ['/go/notify/messages/m1', 'PATCH, OPTIONS'], ['/go/notify/subscribe', 'GET, POST, OPTIONS'], ['/go/notify/subscribe/s1', 'DELETE, OPTIONS'],
+    ]) {
+      const ok = await options(path, 'https://app.example.com');
+      assert.deepEqual([ok.status, ok.headers.get('access-control-allow-origin'), ok.headers.get('access-control-allow-methods')], [204, 'https://app.example.com', methods], path);
+      const no = await options(path, 'https://evil.test');
+      assert.deepEqual([no.status, no.headers.get('access-control-allow-origin')], [403, null], path);
+    }
+    // The list of messages is for every origin, and so is its preflight.
+    assert.equal((await options('/go/notify/messages', 'https://evil.test')).headers.get('access-control-allow-origin'), '*');
+  });
 
   it('keeps /go/email closed and routes /go/contact', async () => {
     const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
@@ -55,7 +115,7 @@ describe('Cloudflare reference implementation', () => {
     const realError = console.error;
     console.error = () => {};
     try {
-      for (const path of ['/go/contact', '/go/email']) {
+      for (const path of ['/go/contact', '/go/email', '/go/newsletter/subscribe', '/go/notify/subscribe']) {
         const res = await worker.fetch(new Request(`https://site.test${path}`, {
           method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: '{}',
         }), faulty);
@@ -89,6 +149,27 @@ async function startServer(entry, env = {}) {
     child.kill();
     throw error;
   }
+}
+
+/**
+ * A request with exactly these headers. fetch() sets Sec-Fetch-Mode itself,
+ * so it cannot stand in for a browser that is navigating.
+ * @param {string} base
+ * @param {string} path
+ * @param {{ method?: string, headers?: Record<string, string>, body?: string }} [init]
+ * @returns {Promise<{ status: number, headers: Record<string, any>, text: string }>}
+ */
+function raw(base, path, { method = 'POST', headers = {}, body = '' } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(`${base}${path}`, { method, headers: { ...headers, 'content-length': Buffer.byteLength(body) } }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { text += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
 }
 
 const SECRET = 'correct-horse-battery-staple';
@@ -185,6 +266,70 @@ function checksMailContract(entry, emails, base = {}) {
     } finally { server.stop(); }
   });
 
+  it('takes a contact form posted without script: a page or a redirect, and the configured inbox', async () => {
+    const server = await startServer(entry, { ...base, CONTACT_TO: 'owner@dev.test' });
+    try {
+      const page = await raw(server.base, '/go/contact', { headers: NAVIGATION, body: CONTACT_FORM });
+      assert.equal(page.status, 200);
+      assert.match(page.headers['content-type'], /^text\/html/);
+      assert.match(page.text, /<h1>Message sent<\/h1>/);
+      const last = emails(await (await fetch(`${server.base}/go/__debug/state`)).json()).at(-1);
+      assert.equal(last.to, 'owner@dev.test');
+      const wrong = await raw(server.base, '/go/contact', { headers: NAVIGATION, body: 'name=&email=x' });
+      assert.equal(wrong.status, 422);
+      assert.match(wrong.text, /Enter your name\./);
+      // A script that posts the same form reads problem JSON.
+      const script = await raw(server.base, '/go/contact', { headers: { ...NAVIGATION, 'sec-fetch-mode': 'cors', accept: 'text/html, application/problem+json;q=0.9' }, body: 'name=&email=x' });
+      assert.equal(script.status, 422);
+      assert.match(script.headers['content-type'], /^application\/problem\+json/);
+    } finally { server.stop(); }
+
+    const named = await startServer(entry, { ...base, CONTACT_TO: 'owner@dev.test', CONTACT_DONE_URL: '/thanks/' });
+    try {
+      const sent = await raw(named.base, '/go/contact', { headers: NAVIGATION, body: CONTACT_FORM });
+      assert.deepEqual([sent.status, sent.headers.location], [303, '/thanks/']);
+    } finally { named.stop(); }
+  });
+
+  it('[F-Z2] refuses another site on the newsletter and on the notify routes that change something', async () => {
+    const server = await startServer(entry, base);
+    const own = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', accept: 'application/json' };
+    try {
+      for (const [method, path, body] of [
+        ['POST', '/go/newsletter/subscribe', SUBSCRIPTION],
+        ['POST', '/go/newsletter/unsubscribe', SUBSCRIPTION],
+        ['PATCH', '/go/notify/messages/m1', '{"read":true}'],
+        ['POST', '/go/notify/subscribe', '{"url":"https://x.test/","type":"page"}'],
+        ['DELETE', '/go/notify/subscribe/s1', ''],
+      ]) {
+        const refused = await raw(server.base, path, { method, headers: FOREIGN, body });
+        assert.equal(refused.status, 403, `${method} ${path}`);
+        assert.equal(refused.headers['access-control-allow-origin'], undefined, `${method} ${path}`);
+      }
+      const ok = await raw(server.base, '/go/newsletter/subscribe', { headers: own, body: SUBSCRIPTION });
+      assert.equal(ok.status, 201);
+      assert.equal(ok.headers['access-control-allow-origin'], undefined);
+      assert.deepEqual(JSON.parse(ok.text), { status: 'subscribed', lists: ['weekly-digest'] });
+    } finally { server.stop(); }
+  });
+
+  it('takes a newsletter form posted without script, and says what is wrong with one as a problem', async () => {
+    const server = await startServer(entry, base);
+    try {
+      const form = await raw(server.base, '/go/newsletter/subscribe', { headers: NAVIGATION, body: 'email=ada%40example.com&lists=release-notes&lists=weekly-digest' });
+      assert.equal(form.status, 200);
+      assert.match(form.text, /<h1>You are subscribed<\/h1>/);
+      const bad = await raw(server.base, '/go/newsletter/subscribe', {
+        headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', accept: 'application/json' }, body: '{"email":"nope"}' });
+      assert.equal(bad.status, 422);
+      assert.match(bad.headers['content-type'], /^application\/problem\+json/);
+      assert.deepEqual(JSON.parse(bad.text).errors.map((e) => e.pointer), ['#/email', '#/lists']);
+      const read = await raw(server.base, '/go/newsletter/preferences?email=ada@example.com', { method: 'GET', headers: { origin: 'https://evil.test' } });
+      assert.deepEqual(JSON.parse(read.text).subscriptions.sort(), ['release-notes', 'weekly-digest']);
+      assert.equal(read.headers['access-control-allow-origin'], undefined);
+    } finally { server.stop(); }
+  });
+
   it('does not offer its debug state to pages on other origins', async () => {
     const server = await startServer(entry, base);
     try {
@@ -209,6 +354,15 @@ describe('development stub', () => {
       assert.equal(state.sentEmails.at(-1).to, 'dev-inbox@example.test');
     } finally { server.stop(); }
   });
+});
+
+describe('Express reference implementation: the form helper', () => {
+  // Written on the Fetch API, so the kit uses the library's own file.
+  for (const file of ['form.js', 'problem.js']) {
+    it(`${file} is the live module, unchanged`, async () => {
+      assert.equal(await readFile(join(REF, 'express', 'src', file), 'utf8'), await readFile(join(LIVE, file), 'utf8'));
+    });
+  }
 });
 
 // The Express kit has its own dependencies. Where they are not installed

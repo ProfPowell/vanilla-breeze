@@ -54,14 +54,20 @@ const store = createInMemoryStore(seed);
 const app = express();
 app.disable('x-powered-by');
 
-// The two mail endpoints come first: before the JSON parser, because each
-// reads its own body only after its own check, and before the wildcard
-// CORS below, which must never apply to them.
-//   /go/contact  the one a page calls. It checks where the request came
-//                from, then reads its body (32 KB limit).
-//   /go/email    for server code only: bearer secret, no preflight answer.
+// The first-party endpoints come first: before the JSON parser, because
+// each reads its own body only after its own check, and before the
+// wildcard CORS below, which must never apply to them.
+//   /go/contact     the one a page calls. It checks where the request came
+//                   from, then reads its body (32 KB limit).
+//   /go/email       for server code only: bearer secret, no preflight answer.
+//   /go/newsletter  a visitor's subscriptions: this origin and the listed ones.
+//   /go/notify      its two lists are for every origin; the routes that
+//                   change something are first party. The router sets
+//                   each route's own CORS.
 app.use('/go/contact', contactRouter(store));
 app.use('/go/email', emailRouter(store));
+app.use('/go/newsletter', newsletterRouter(store));
+app.use('/go/notify', notifyRouter(store));
 
 // Inspector endpoint (dev convenience, not in the contract). It returns
 // every recorded message, so it exists only when asked for by name, and
@@ -71,14 +77,12 @@ if (DEBUG) app.get('/go/__debug/state', (_req, res) => res.json(store.dump()));
 
 app.use(express.json({ limit: '64kb' }));
 
-// Read and subscription endpoints: any origin. Lock this down before
-// deploying if these should not be public either.
-app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
+// What is left is read-only and for any origin. Lock this down before
+// deploying if it should not be public either.
+app.use(cors({ origin: '*', methods: ['GET', 'OPTIONS'] }));
 
 // Mount the remaining service routers under /go/*
-app.use('/go/notify', notifyRouter(store));
 app.use('/go/feed', feedRouter(store));
-app.use('/go/newsletter', newsletterRouter(store));
 
 // 404 envelope for everything else
 app.use((req, res) => {
