@@ -64,7 +64,7 @@
  *   attributes `data-header`, `data-value-type` and `data-normalize`, which
  *   would change what a page's own form sends if the control landed in it
  * - DOM clobbering: `id` and `name` are prefixed with `user-content-` (as on
- *   GitHub). References inside the same fragment are rewritten to match
+ *   GitHub), and so is `dirname`, which is a second field name. References inside the same fragment are rewritten to match
  *   (`href="#x"`, `for`, `headers`, `list`, `usemap`, `aria-labelledby` and
  *   the other id-reference ARIA attributes, SVG `url(#x)`); id references
  *   that point outside the fragment are dropped. Fragment links to page ids
@@ -300,6 +300,13 @@ function cleanAttributes(el, opts) {
       if (name === 'id') opts.ids.set(attr.value, next);
       else opts.ids.set(`name:${attr.value}`, next);
       el.setAttribute(attr.name, next);
+      continue;
+    }
+    if (name === 'dirname' && !opts.keepIds) {
+      // A second field name: the control submits its text direction under
+      // it. Prefixed like `name`, or untrusted content could add an entry
+      // of any name (`_method`, a token's) to a page's own form.
+      el.setAttribute(attr.name, prefixed(attr.value));
       continue;
     }
     if (NAV_URL_ATTRS.has(name) || name.endsWith(':href')) {

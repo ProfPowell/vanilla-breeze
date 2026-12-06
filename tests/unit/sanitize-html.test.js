@@ -218,6 +218,16 @@ describe('sanitizeHTML', () => {
     assert.equal(sanitizeHTML(control, { keepIds: true }), control);
   });
 
+  it('dirname is a field name too: it is prefixed like name, so untrusted content cannot add an entry it names', { skip: !parse5 }, () => {
+    // <input dirname="_method"> inside a page's own POST form would submit
+    // _method=ltr, and a form that honours _method would refuse to send.
+    assert.equal(
+      sanitizeHTML('<input name="a" dirname="_method"><textarea name="b" dirname="csrf_token"></textarea>'),
+      '<input name="user-content-a" dirname="user-content-_method"><textarea name="user-content-b" dirname="user-content-csrf_token"></textarea>',
+    );
+    assert.equal(sanitizeHTML('<input name="a" dirname="a.dir">', { keepIds: true }), '<input name="a" dirname="a.dir">');
+  });
+
   it('unwraps third-party embed elements to their fallback content', { skip: !parse5 }, () => {
     assert.equal(
       sanitizeHTML('<social-embed url="https://x.com/a/status/1" activate="eager"><a href="https://x.com/a/status/1">View post</a></social-embed>'),
