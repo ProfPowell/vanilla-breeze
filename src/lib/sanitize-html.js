@@ -60,7 +60,9 @@
  *   attributes `form`, `formaction`, `formmethod`, `formtarget`,
  *   `formenctype`, `formnovalidate`, `action`, `method`, the page-reaching
  *   invokers `popovertarget`, `popovertargetaction`, `commandfor`,
- *   `command`, `interestfor`, plus `autofocus` and `ping`
+ *   `command`, `interestfor`, plus `autofocus` and `ping`, and the form
+ *   attributes `data-header`, `data-value-type` and `data-normalize`, which
+ *   would change what a page's own form sends if the control landed in it
  * - DOM clobbering: `id` and `name` are prefixed with `user-content-` (as on
  *   GitHub). References inside the same fragment are rewritten to match
  *   (`href="#x"`, `for`, `headers`, `list`, `usemap`, `aria-labelledby` and
@@ -156,12 +158,17 @@ const ALWAYS_DROP_ATTRS = new Set([
 
 /**
  * Removed in the untrusted profile only: invokers that can reach page
- * elements by id, and focus stealing. The fragment profile (keepIds) keeps
- * them — its ids are verbatim, so a partial's own popovers keep working.
+ * elements by id, focus stealing, and the form attributes that change what
+ * a page's own form sends when a control from untrusted content ends up
+ * inside it (`data-header` would add a request header, `data-value-type`
+ * and `data-normalize` would change a value). The fragment profile
+ * (keepIds) keeps them — its ids are verbatim, so a partial's own popovers
+ * keep working, and its controls are the author's.
  */
 const UNTRUSTED_DROP_ATTRS = new Set([
   'popovertarget', 'popovertargetaction', 'commandfor', 'command',
   'interestfor', 'autofocus',
+  'data-header', 'data-value-type', 'data-normalize',
 ]);
 
 /** Attributes whose value is a space-separated list of id references. */

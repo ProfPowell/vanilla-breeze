@@ -204,6 +204,20 @@ describe('sanitizeHTML', () => {
     assert.equal(sanitizeHTML('<p>a<!-- hidden --></p>'), '<p>a</p>');
   });
 
+  it('untrusted content cannot promote a header, set a value type or rewrite a value in a page form', { skip: !parse5 }, () => {
+    // A control in untrusted content can end up inside a page's own form.
+    // There, data-header would add a request header to that form's
+    // submission, and the other two would change what it sends.
+    const control = '<input data-header="X-CSRF-Token" data-value-type="json" data-normalize="digits" data-note="kept">';
+    assert.equal(sanitizeHTML(control), '<input data-note="kept">');
+    assert.equal(
+      sanitizeHTML('<x-field DATA-HEADER="Authorization" data-value-type="number" value="1"></x-field><textarea data-header="X-A">t</textarea>'),
+      '<x-field value="1"></x-field><textarea>t</textarea>',
+    );
+    // The fragment profile is author content (an include-file partial): kept as written.
+    assert.equal(sanitizeHTML(control, { keepIds: true }), control);
+  });
+
   it('unwraps third-party embed elements to their fallback content', { skip: !parse5 }, () => {
     assert.equal(
       sanitizeHTML('<social-embed url="https://x.com/a/status/1" activate="eager"><a href="https://x.com/a/status/1">View post</a></social-embed>'),
