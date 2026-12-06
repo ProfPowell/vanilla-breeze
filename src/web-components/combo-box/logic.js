@@ -28,6 +28,7 @@ import { registerComponent } from '../../lib/bundle-registry.js';
  */
 
 import { VBElement } from '../../lib/vb-element.js';
+import { adoptFieldName } from '../../lib/adopt-field-name.js';
 // Ensure <pop-over> is registered — combo-box composes it for its listbox surface.
 import '../pop-over/logic.js';
 
@@ -80,11 +81,9 @@ class ComboBox extends VBElement {
     // (the typed text). Upgraded, the host submits the option value via
     // ElementInternals, so move the name to the host (host wins if both are
     // set) and strip it from the input — exactly one value is submitted.
-    const innerName = this.#input.getAttribute('name');
-    if (innerName) {
-      if (!this.hasAttribute('name')) this.setAttribute('name', innerName);
-      this.#input.removeAttribute('name');
-    }
+    // What says how the named field is sent (data-value-type, data-header)
+    // goes with the name.
+    adoptFieldName(this, this.#input);
 
     // Find listbox (may already be wrapped in pop-over from a prior upgrade)
     const listbox = /** @type {HTMLElement | null} */ (this.querySelector('ul, ol'));

@@ -51,6 +51,7 @@ import { VBElement } from '../../lib/vb-element.js';
 import { supportsPopover } from '../../utils/popover-support.js';
 import { parseWareki, parseCJKNumeric } from '../../lib/date-japanese.js';
 import { usableLocale, primarySubtag } from '../../lib/i18n.js';
+import { adoptFieldName } from '../../lib/adopt-field-name.js';
 
 const EN_MONTHS = [
   'january', 'february', 'march', 'april', 'may', 'june',
@@ -359,11 +360,9 @@ class DatePicker extends VBElement {
     // name. Once upgraded the host submits via ElementInternals, so move the
     // name (host wins if both are set) — exactly one value is submitted.
     // Same for an authored `disabled`.
-    const innerName = input.getAttribute('name');
-    if (innerName) {
-      if (!this.hasAttribute('name')) this.setAttribute('name', innerName);
-      input.removeAttribute('name');
-    }
+    // What says how the named field is sent (data-value-type, data-header)
+    // goes with the name.
+    adoptFieldName(this, input);
     if (input.hasAttribute('disabled')) {
       input.removeAttribute('disabled');
       if (!this.hasAttribute('disabled')) this.setAttribute('disabled', '');

@@ -32,6 +32,7 @@ import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { supportsPopover } from '../../utils/popover-support.js';
 import { copyText } from '../../utils/copy-init.js';
+import { adoptFieldName } from '../../lib/adopt-field-name.js';
 import {
   hexToHsl, hslToHex, hslToRgb, hexToRgb, rgbToHex, rgbToHsl, clamp,
   hslToOklch, oklchToHsl, formatColor,
@@ -115,11 +116,9 @@ class ColorPicker extends VBElement {
     // Once upgraded the host submits via ElementInternals, so move the name
     // (host wins if both are set) and strip it from the input — exactly one
     // value is submitted. Same for an authored `disabled`.
-    const innerName = this.#input.getAttribute('name');
-    if (innerName) {
-      if (!this.hasAttribute('name')) this.setAttribute('name', innerName);
-      this.#input.removeAttribute('name');
-    }
+    // What says how the named field is sent (data-value-type, data-header)
+    // goes with the name.
+    adoptFieldName(this, this.#input);
     if (this.#input.hasAttribute('disabled')) {
       this.#input.removeAttribute('disabled');
       if (!this.hasAttribute('disabled')) this.setAttribute('disabled', '');

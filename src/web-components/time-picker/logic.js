@@ -42,6 +42,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { adoptFieldName } from '../../lib/adopt-field-name.js';
 
 const DAY = 86400;
 let timePickerSeq = 0;
@@ -233,11 +234,9 @@ class TimePicker extends VBElement {
 
     // PE submission path: without JS the inner input submits under its own
     // name. Once upgraded the host submits, so move name/disabled/form to it.
-    const innerName = input.getAttribute('name');
-    if (innerName) {
-      if (!this.hasAttribute('name')) this.setAttribute('name', innerName);
-      input.removeAttribute('name');
-    }
+    // What says how the named field is sent (data-value-type, data-header)
+    // goes with the name.
+    adoptFieldName(this, input);
     if (input.hasAttribute('disabled')) {
       input.removeAttribute('disabled');
       if (!this.hasAttribute('disabled')) this.setAttribute('disabled', '');
