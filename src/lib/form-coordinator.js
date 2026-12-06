@@ -976,7 +976,7 @@ function renderOutcome(form, button, outcome, { response, data, timedOut = false
  *  4. the whole body, as text, and as JSON when its type says so;
  *  5. classify();
  *  6. the form is released;
- *  7. vb:response (task 19);
+ *  7. vb:response, which a listener may cancel to render the outcome itself;
  *  8. the outcome is rendered.
  *
  * @param {HTMLFormElement} form
@@ -1096,6 +1096,21 @@ async function fetchSubmit(form, submitter) {
   }
 
   release();
+
+  // vb:response: once for every request that was sent, after the form is
+  // released and before anything is shown. It is the place to take over
+  // rendering: a listener that cancels it has shown the outcome itself, so
+  // nothing more is done here (no state, no message, no wait, no redirect).
+  // The body was read above, a body can be read only once, and so it is
+  // passed on: `text`, and `data` when the answer was JSON.
+  const settled = new CustomEvent('vb:response', {
+    bubbles: true,
+    cancelable: true,
+    detail: { form, submitter, request: detail.request, response, outcome, text: body, data },
+  });
+  form.dispatchEvent(settled);
+  if (settled.defaultPrevented) return;
+
   renderOutcome(form, button, outcome, { response, data, timedOut });
 }
 
