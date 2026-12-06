@@ -6325,7 +6325,21 @@
             {
               "kind": "method",
               "name": "#syncFormValue",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "{ announce = true }",
+                  "default": "{}"
+                },
+                {
+                  "description": "announce: false sets the\nvalue without an `input` event. Setting up is not an edit: an event\nthen would tell a <form-field> that the user had changed the value,\nand take away a message a server rendered for it.",
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "{ announce?: boolean }"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -14242,14 +14256,37 @@
                   "type": {
                     "text": "string"
                   }
+                },
+                {
+                  "name": "{ blocking = true }",
+                  "default": "{}"
+                },
+                {
+                  "description": "blocking: false shows the message without making the control invalid",
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "{ blocking?: boolean }"
+                  }
                 }
               ],
-              "description": "Set a programmatic error (e.g. from server validation). The message is\nalso set as the native control's custom validity, so the form will not\nsubmit; it is cleared on the user's next edit (or by clearError())."
+              "description": "Set a programmatic error (e.g. from server validation). The message is\nalso set as the native control's custom validity, so the form will not\nsubmit; it is cleared on the user's next edit (or by clearError()).\n\nWith `blocking: false` the message is shown and held in the same way,\nand is not made the control's validity. That is for a message about a\nvalue that was already sent, on a form the browser validates: there a\ncustom validity would stop the next submit before any script heard of\nit, and only the server can say whether the new attempt is right."
             },
             {
               "kind": "method",
               "name": "clearError",
               "description": "Clear a programmatic error and reset the field to neutral."
+            },
+            {
+              "kind": "field",
+              "name": "error",
+              "description": "The message this field holds about the last attempt: the one setError()\nset, or the one a server rendered into the field (data-invalid, with\ntext in the error output). It goes at the user's next edit, or with\nclearError().",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
             },
             {
               "kind": "field",

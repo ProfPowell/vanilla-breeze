@@ -94,7 +94,7 @@ Accessible form field: binds its control (native or form-associated custom eleme
 | Method | Description |
 | --- | --- |
 | `validate({ show = true } = {})` | Validate the bound control and show the result immediately (error text, data-invalid/data-valid, aria-invalid, aria-describedby) — no blur needed; the form coordinator calls it on submit. Returns the validity. { show: false } returns validity without touching the UI. |
-| `setError(message)` | Show a programmatic (e.g. server) error. Also set as the native control's custom validity so the form won't submit; cleared on the user's next edit. Never clears a custom error set by other code. |
+| `setError(message, { blocking = true } = {})` | Show a programmatic (e.g. server) error. Also set as the native control's custom validity so the form won't submit; cleared on the user's next edit, and by the form coordinator at the form's next submit, because the message describes the last attempt. { blocking: false } shows and holds the message without making the control invalid: for a message about a value already sent, on a form the browser validates, where a custom validity would stop the next submit before any script ran. Never clears a custom error set by other code. |
 | `clearError()` | Clear the field's own programmatic error and return to the neutral state. |
 
 ## Properties
@@ -103,6 +103,7 @@ Accessible form field: binds its control (native or form-associated custom eleme
 | --- | --- | --- |
 | `fieldName` | `string` | Human-readable field name (label or legend text, else aria-label, name or id) for error summaries. Read-only. |
 | `input` | `HTMLElement \| null` | The bound control: the first form-associated custom element in the field (date-picker, star-rating, combo-box …), else the first native input/textarea/select. Read-only. |
+| `error` | `string` | The message the field holds about the last attempt: the one setError() set, or the one a server rendered into the field (data-invalid, with text in the error output). Empty when it holds none. Read-only. |
 
 ## Accessibility
 
