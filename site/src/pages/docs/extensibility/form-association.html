@@ -55,20 +55,20 @@ currentPath: /docs/extensibility/form-association/
     this.#validate();
   }
 
-  // Called when the browser restores form state (back/forward)
+  // Called when the browser restores form state (back/forward).
+  // `state` is what setFormValue() saved: the value, unless you passed
+  // a second argument.
   formStateRestoreCallback(state) {
-    if (state) {
+    if (typeof state === 'string') {
       this.#syncFormValue(state);
       this.#validate();
     }
   }
 
   #syncFormValue(value) {
-    if (value) {
-      this.#internals.setFormValue(value);
-    } else {
-      this.#internals.setFormValue(null);
-    }
+    // A text-like control always submits one entry: an empty value when
+    // empty, as an <input> does. See "What an empty component submits".
+    this.#internals.setFormValue(value ?? '');
   }
 
   #validate() {
@@ -127,13 +127,42 @@ formStateRestoreCallback(state) { /* handle back/forward */ }</code-block>
   <p>Returns an <code>ElementInternals</code> object. Call this in the <code>constructor()</code>. It provides <code>setFormValue()</code>, <code>setValidity()</code>, and ARIA reflection.</p>
 
   <h3>3. <code>setFormValue(value)</code></h3>
-  <p>Sets the value submitted with the form. Pass <code>null</code> to exclude the element from form data. The optional second argument is a "state" string used by <code>formStateRestoreCallback</code>.</p>
+  <p>Sets the value submitted with the form. Pass a string for one entry, a <code>FormData</code> for several, or <code>null</code> for none. Which of those an empty component passes is the next section. The optional second argument is the state handed back to <code>formStateRestoreCallback</code>; leave it out and the state is the value, which is what you want unless the value alone cannot rebuild the component.</p>
 
   <h3>4. <code>setValidity()</code></h3>
   <p>Sets constraint validation state. Pass an empty object <code>{}</code> to mark as valid.</p>
 
   <h3>5. Lifecycle Callbacks</h3>
   <p><code>formResetCallback()</code> fires when the parent form resets. <code>formStateRestoreCallback(state)</code> fires when the browser restores form state from navigation history.</p>
+</section>
+
+<section>
+  <h2>What an empty component submits</h2>
+  <p>A form-associated component submits what its native counterpart submits. That keeps a server's view of the form the same with and without JavaScript, and it keeps the shape of a JSON body stable: a key does not appear and disappear with its value.</p>
+  <ul>
+    <li><strong>A text-like component always submits one entry.</strong> With nothing entered the value is empty (<code>name=</code>), as it is for an empty <code>&lt;input&gt;</code>. Call <code>setFormValue('')</code>, not <code>setFormValue(null)</code>.</li>
+    <li><strong>A choice-like component submits nothing until something is chosen</strong>, as an unchecked box or a radio group with no choice does. Call <code>setFormValue(null)</code>.</li>
+  </ul>
+  <p>The form-associated components in Vanilla Breeze follow this rule:</p>
+  <table>
+    <thead>
+      <tr><th scope="col">Component</th><th scope="col">Kind</th><th scope="col">With nothing chosen</th><th scope="col">Resets with its form</th><th scope="col">Restored after Back</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row"><code>&lt;chat-input&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;comment-box&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;date-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;time-picker&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;stepper-wc&gt;</code></th><td>text</td><td>its value</td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;color-picker&gt;</code></th><td>text</td><td>its colour</td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;combo-box&gt;</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;combo-box multiple&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;star-rating&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>yes</td></tr>
+      <tr><th scope="row"><code>&lt;slide-accept&gt;</code></th><td>choice</td><td>no entry</td><td>yes</td><td>no: a confirmation is given afresh</td></tr>
+      <tr><th scope="row"><code>&lt;calendar-wc&gt;</code> with <code>data-selection</code></th><td>text</td><td><code>name=</code></td><td>yes</td><td>yes</td></tr>
+    </tbody>
+  </table>
+  <p>A disabled component, by attribute or inside a disabled <code>&lt;fieldset&gt;</code>, submits nothing, as a disabled control does.</p>
 </section>
 
 <section>
@@ -211,7 +240,7 @@ setAriaProperty(this, this.#internals, 'label', 'Pick a color');</code-block>
 
 <section>
   <h2>VB Examples</h2>
-  <p>Two VB components use this pattern:</p>
+  <p>The components in the table above all use this pattern. Two to read first:</p>
   <ul>
     <li><a href="/docs/elements/web-components/rating/"><code>&lt;star-rating&gt;</code></a> &mdash; Star rating input with radio buttons internally, form value via ElementInternals</li>
     <li><a href="/docs/elements/web-components/combobox/"><code>&lt;combo-box&gt;</code></a> &mdash; Autocomplete combobox with full keyboard navigation, filtering, and form association</li>
