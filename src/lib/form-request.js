@@ -123,9 +123,14 @@ function place(holder, path, at, value) {
   }
 
   const next = path[at + 1];
+  const wantsList = typeof next === 'number' || next === '';
   let child = holder[key];
   if (!has) {
     child = container(next);
+  } else if (LISTS.has(child) && wantsList) {
+    // Two values made a list of this place already: it is the list the
+    // name now appends to, whichever came first (F-N5).
+    CONTAINERS.add(child);
   } else if (!CONTAINERS.has(child)) {
     // A container under a plain value: a list starts with that value, an
     // object keeps it under the empty key (F-N5).
@@ -139,6 +144,30 @@ function place(holder, path, at, value) {
 }
 
 /**
+ * Put one entry into a structure. A name that is not a path (parsePath
+ * gave null, or the name is empty) is one key of the root, as it stands
+ * (F-N2, F-N3).
+ *
+ * @param {any} root
+ * @param {string} name
+ * @param {(string | number)[] | null} path - parsePath(name), or null for a literal key
+ * @param {unknown} value
+ */
+function put(root, name, path, value) {
+  if (path === null) root[name] = name in root ? merge(root[name], value) : value;
+  else place(root, path, 0, value);
+}
+
+/**
+ * A name as the path to put its value at, or null when the name is one
+ * literal key.
+ * @param {string} name
+ */
+function pathOf(name) {
+  return name === '' ? null : parsePath(name);
+}
+
+/**
  * Build one structure from entries, by the name path rules (F-N1 to F-N5).
  * Every object in it has no prototype.
  *
@@ -147,7 +176,7 @@ function place(holder, path, at, value) {
  */
 export function toStructure(entries) {
   const root = container('key');
-  for (const [name, value] of entries) place(root, parsePath(name) ?? [name], 0, value);
+  for (const [name, value] of entries) put(root, name, pathOf(name), value);
   return root;
 }
 
@@ -155,99 +184,188 @@ export function toStructure(entries) {
 
 /** A number as code writes it: digits, one full stop, an optional exponent. */
 const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
-/** Marks that set the direction of text and are not part of a number. */
-const DIRECTION_MARKS = /[؜‎‏]/g;
+/** Marks that set the direction of text and are not part of a number: ALM, LRM, RLM. */
+const DIRECTION_MARKS = /[\u{61c}\u{200e}\u{200f}]/gu;
+/** A decimal digit of any script. */
+const ANY_DIGIT = /\p{Nd}/gu;
+/** A sign before a number: plus, hyphen-minus, or the minus sign (U+2212). */
+const SIGN = /^[+\-\u{2212}]/u;
+/**
+ * Marks that only ever group digits: a space of any kind, an apostrophe
+ * (straight or U+2019), the Arabic thousands separator (U+066C). The two
+ * that follow add the full stop or the comma, for a number that groups
+ * with one of them.
+ */
+const GROUP_MARKS = /[\s'\u{2019}\u{66c}]/u;
+const GROUP_MARKS_AND_STOP = /[\s'\u{2019}\u{66c}.]/u;
+const GROUP_MARKS_AND_COMMA = /[\s'\u{2019}\u{66c},]/u;
 const TRUE_WORDS = new Set(['true', '1', 'on', 'yes']);
 const FALSE_WORDS = new Set(['false', '0', 'off', 'no', '']);
 
 /**
- * A number as code writes it, or null when the text is not one.
+ * A number as code writes it, or null when the text is not one. A whole
+ * number must be one a JSON number holds exactly.
  * @param {string} text
  * @returns {number | null}
  */
 function readNumber(text) {
   const trimmed = text.trim();
   const number = PLAIN_NUMBER.test(trimmed) ? Number(trimmed) : NaN;
-  return Number.isFinite(number) ? number : null;
+  if (!Number.isFinite(number)) return null;
+  return /^[+-]?\d+$/.test(trimmed) && !Number.isSafeInteger(number) ? null : number;
 }
 
 /**
- * How a locale writes numbers: its group and decimal separators and its
- * ten digits. `latin` asks for the same locale written with 0 to 9.
- * @type {Map<string, { group: string, decimal: string, digits: string } | null>}
+ * Text with the decimal digits of any script as 0 to 9. Every script's
+ * digits are ten in a row from its zero, so a digit's place in its run is
+ * its value.
+ * @param {string} text
+ */
+function asciiDigits(text) {
+  return text.replace(ANY_DIGIT, (digit) => {
+    const code = /** @type {number} */ (digit.codePointAt(0));
+    if (code <= 0x39) return digit;
+    let start = code;
+    while (/\p{Nd}/u.test(String.fromCodePoint(start - 1))) start -= 1;
+    return String((code - start) % 10);
+  });
+}
+
+/**
+ * How a locale writes numbers: its group and decimal separators, in its
+ * own numbering system and, when that differs, with Latin digits. null
+ * for a locale Intl does not know.
+ * @type {Map<string, { group: string, decimal: string }[] | null>}
  */
 const NUMBER_STYLES = new Map();
 
-/**
- * @param {string} locale
- * @param {boolean} latin
- */
-function numberStyle(locale, latin) {
-  const key = `${latin ? 'latn' : ''}:${locale}`;
-  let style = NUMBER_STYLES.get(key);
-  if (style === undefined) {
+/** @param {string} locale */
+function numberStyles(locale) {
+  let styles = NUMBER_STYLES.get(locale);
+  if (styles === undefined) {
+    styles = [];
     try {
-      const options = latin ? { numberingSystem: 'latn' } : {};
-      const parts = new Intl.NumberFormat(locale, options).formatToParts(1234567.5);
-      const part = (/** @type {string} */ type) => parts.find((p) => p.type === type)?.value;
-      // 9876543210 written out and reversed: the character at index n is the digit n.
-      const digits = [...new Intl.NumberFormat(locale, { ...options, useGrouping: false }).format(9876543210)].reverse().join('');
-      style = { group: part('group') ?? ',', decimal: part('decimal') ?? '.', digits };
+      for (const options of [{}, { numberingSystem: 'latn' }]) {
+        const parts = new Intl.NumberFormat(locale, options).formatToParts(1234567.5);
+        const part = (/** @type {string} */ type) => parts.find((p) => p.type === type)?.value;
+        const style = { group: part('group') ?? ',', decimal: part('decimal') ?? '.' };
+        if (!styles.some((known) => known.group === style.group && known.decimal === style.decimal)) styles.push(style);
+      }
     } catch {
-      style = null; // not a locale Intl knows
+      styles = null;
     }
-    NUMBER_STYLES.set(key, style);
+    NUMBER_STYLES.set(locale, styles);
   }
-  return style;
+  return styles;
 }
 
 /**
- * A number as a person writes it in a locale, or null when the text is not
- * one. Group separators are accepted only where that locale puts them: in
- * the whole part, with three digits after the last one. So "1.5" in a
- * German page and "1,5" in an English one are refused, where reading the
- * mark as a group separator would give 15.
+ * The number that groups of digits and a fraction make, or null when the
+ * groups are not groups: the first has one to three digits and no leading
+ * zero, and every later one has three (or two before the last, as lakh
+ * and crore are written). So "0.500" is never five hundred.
+ *
+ * @param {string[]} groups - The whole part, split at its group marks
+ * @param {string} fraction
+ * @param {boolean} twoDigitGroups
+ * @returns {number | null}
+ */
+function fromGroups(groups, fraction, twoDigitGroups) {
+  const last = groups.length - 1;
+  const valid = last === 0
+    ? /^\d*$/.test(groups[0])
+    : groups.every((part, i) => (
+      i === 0 ? /^[1-9]\d{0,2}$/.test(part)
+        : i === last ? /^\d{3}$/.test(part)
+          : (twoDigitGroups ? /^\d{2,3}$/ : /^\d{3}$/).test(part)
+    ));
+  const whole = groups.join('');
+  if (!valid || (whole === '' && fraction === '')) return null;
+  const number = Number(`${whole || '0'}.${fraction || '0'}`);
+  // A whole number must be one a JSON number holds exactly.
+  return Number.isFinite(number) && (fraction !== '' || Number.isSafeInteger(number)) ? number : null;
+}
+
+/**
+ * A number in one locale's own format, or null.
+ * @param {string} text - Digits as 0 to 9, no sign
+ * @param {string} group
+ * @param {string} decimal
+ */
+function readAs(text, group, decimal) {
+  const [whole, fraction = '', ...more] = text.split(decimal);
+  if (more.length > 0 || !/^\d*$/.test(fraction)) return null;
+  // A space of any kind stands for a space, and either apostrophe for the other.
+  const separator = /\s/.test(group) ? /\s/ : /['\u{2019}]/u.test(group) ? /['\u{2019}]/u : group;
+  return fromGroups(whole.split(separator), fraction, true);
+}
+
+/**
+ * A number written another common way, when it can mean only one thing:
+ * with either a full stop or a comma for the decimal ("3.5" in a German
+ * page, "3,5" in an English one: a phone's decimal key follows the device,
+ * not the page), with both marks, where the last is the decimal
+ * ("1.234,56"), or with one mark more than once, which can only be
+ * grouping ("1.234.567"). One mark alone with three digits after it could
+ * be a decimal or a group of thousands, and is refused unless only a zero
+ * stands before it.
+ *
+ * @param {string} rest - Digits as 0 to 9, no sign
+ * @returns {number | null}
+ */
+function readOtherWay(rest) {
+  // The full-width full stop and the Arabic decimal mark; the full-width comma.
+  const text = rest.replace(/[\u{ff0e}\u{66b}]/gu, '.').replace(/\u{ff0c}/gu, ',');
+  const stops = text.split('.').length - 1;
+  const commas = text.split(',').length - 1;
+  /** @type {string | null} */
+  let decimal = null;
+  let grouping = GROUP_MARKS;
+  if (stops > 0 && commas > 0) {
+    decimal = text.lastIndexOf('.') > text.lastIndexOf(',') ? '.' : ',';
+    if ((decimal === '.' ? stops : commas) !== 1) return null;
+    grouping = decimal === '.' ? GROUP_MARKS_AND_COMMA : GROUP_MARKS_AND_STOP;
+  } else if (stops + commas === 1) {
+    decimal = stops ? '.' : ',';
+  } else if (stops + commas > 1) {
+    grouping = stops ? GROUP_MARKS_AND_STOP : GROUP_MARKS_AND_COMMA;
+  }
+
+  const [wholeText, fraction = ''] = decimal === null ? [text] : text.split(decimal);
+  if (!/^\d*$/.test(fraction)) return null;
+  const groups = wholeText.split(grouping);
+  if (decimal !== null && groups.length === 1 && fraction.length === 3 && !/^0*$/.test(groups[0])) return null;
+  return fromGroups(groups, fraction, false);
+}
+
+/**
+ * A number as a person writes it, or null when the text is not one or
+ * could mean two things. It is read first as the locale writes numbers:
+ * "1.234" is 1234 in German and "1,234" is 1234 in English. A group
+ * separator counts only where that locale puts one. Failing that, it is
+ * read as readOtherWay() describes.
  *
  * @param {string} text
  * @param {string} locale
  * @returns {number | null}
  */
 function readLocalNumber(text, locale) {
-  let rest = text.replace(DIRECTION_MARKS, '').trim();
-  let style = numberStyle(locale, false);
-  if (style === null) return readNumber(text);
-  // Digits typed as 0 to 9 in a locale with digits of its own come with that
-  // locale's Latin separators.
-  if (style.digits !== '0123456789' && /\d/.test(rest)) style = numberStyle(locale, true) ?? style;
-  const { group, decimal, digits } = style;
-
-  let sign = '';
-  if (/^[+\-−]/.test(rest)) {
-    sign = rest[0] === '+' ? '' : '-';
+  let rest = asciiDigits(text.replace(DIRECTION_MARKS, '').trim());
+  let negative = false;
+  if (SIGN.test(rest)) {
+    negative = rest[0] !== '+';
     rest = rest.slice(1);
   }
-  if (digits !== '0123456789') {
-    rest = [...rest].map((c) => (digits.includes(c) ? String(digits.indexOf(c)) : c)).join('');
+
+  /** @type {number | null} */
+  let number = null;
+  for (const style of numberStyles(locale) ?? []) {
+    number = readAs(rest, style.group, style.decimal);
+    if (number !== null) break;
   }
-
-  const [whole, fraction = '', ...more] = rest.split(decimal);
-  if (more.length > 0 || !/^\d*$/.test(fraction)) return null;
-
-  // A space of any kind stands for a space, and either apostrophe for the other.
-  const separator = /\s/.test(group) ? /\s/ : /['’]/.test(group) ? /['’]/ : group;
-  const groups = whole.split(separator);
-  const last = groups.length - 1;
-  const grouped = groups.every((part, i) => (
-    last === 0 ? /^\d*$/.test(part)
-      : i === 0 ? /^\d+$/.test(part)
-        : i === last ? /^\d{3}$/.test(part)
-          : /^\d{2,3}$/.test(part) // two digits, as lakh and crore are written
-  ));
-  const joined = groups.join('');
-  if (!grouped || (joined === '' && fraction === '')) return null;
-
-  const number = Number(`${sign}${joined || '0'}.${fraction || '0'}`);
-  return Number.isFinite(number) ? number : null;
+  number ??= readOtherWay(rest);
+  if (number === null) return null;
+  return negative ? -number : number;
 }
 
 /**
@@ -372,11 +490,14 @@ function kindOf(el) {
  * @returns {{ type: Parameters<typeof coerceValue>[1], locale: string | undefined } | null}
  */
 function readingOf(el) {
-  const type = el.getAttribute('data-value-type') ?? '';
+  const type = authored(el, 'data-value-type');
   if (!VALUE_TYPES.has(type)) return null;
+  // Text a person typed follows the locale. A field nobody can type in
+  // holds what code wrote, like a hidden one.
+  const typedByAPerson = kindOf(el) === 'text' && !(/** @type {HTMLInputElement} */ (el).readOnly);
   return {
     type: /** @type {Parameters<typeof coerceValue>[1]} */ (type),
-    locale: kindOf(el) === 'text' ? localeOf(el) : undefined,
+    locale: typedByAPerson ? localeOf(el) : undefined,
   };
 }
 
@@ -384,14 +505,15 @@ function readingOf(el) {
  * Does a control's value fit its `data-value-type` (F-J9)? It is read as
  * formToJSON() reads it, so a caller that checks before sending and the
  * JSON that is sent agree. A control that states no type fits, and so
- * does one that would send nothing: a box that is not checked.
+ * does one that would send nothing: a control with no name, a box that is
+ * not checked.
  *
  * @param {Element} control
  * @returns {boolean}
  */
 export function valueFits(control) {
   const reading = readingOf(control);
-  if (reading === null) return true;
+  if (reading === null || controlName(control) === '') return true;
   const kind = kindOf(control);
   if ((kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (control).checked)) return true;
 
@@ -411,8 +533,11 @@ const NO_VALUE = Symbol('no value');
  * form data set, so the shape never depends on how many happen to be set
  * where the controls say what it is.
  *
+ * The controls are all of the name's, disabled ones too: a group keeps
+ * its shape when one of its members is switched off.
+ *
  * @param {(string | number)[] | null} path - The name as a path
- * @param {Element[]} controls - The controls of that name that can submit
+ * @param {Element[]} controls - The controls of that name
  * @param {string[]} texts - The name's text entries
  * @returns {typeof NO_VALUE | { one: string | boolean | null } | { list: string[] }}
  */
@@ -434,11 +559,18 @@ function shapeOf(path, controls, texts) {
   if (controls.length === 1) {
     if (kinds[0] === 'select-multiple') return { list: texts }; // F-J7
     if (kinds[0] === 'select') return { one: texts[0] ?? null }; // F-J7
+    // A custom element that says it takes several values, as a select does (F-J8).
+    if (kinds[0] === 'custom' && controls[0].hasAttribute('multiple')) return { list: texts };
     return byCount(); // F-J1, F-J2, F-J8
   }
-  if (controls.length === 2 && kinds.includes('hidden') && kinds.includes('checkbox')) { // F-J11
+  // A hidden input beside one checkbox or a radio group: the value sent
+  // when nothing is checked. The checked value wins (F-J11).
+  const others = kinds.filter((kind) => kind !== 'hidden');
+  const fallback = others.length === kinds.length - 1
+    && ((others.length === 1 && others[0] === 'checkbox') || others.every((kind) => kind === 'radio'));
+  if (fallback) {
     if (texts.length === 0) return NO_VALUE;
-    return { one: texts.length > 1 ? texts[kinds.indexOf('checkbox')] : texts[0] };
+    return { one: texts.length > 1 ? texts[kinds.indexOf('hidden') === 0 ? 1 : 0] : texts[0] };
   }
   return { list: texts }; // F-J10
 }
@@ -480,15 +612,19 @@ function hasPlace(root, path) {
  * @returns {{ value: Record<string, unknown>, failed: { control: Element, type: string }[] }}
  */
 export function formToJSON(form, submitter = null, data = new FormData(form, submitter), without = []) {
-  /** @type {Map<string, Element[]>} */
+  // Every control of a name decides its shape, so a group stays a group
+  // when a member is disabled. A name whose controls are all disabled
+  // takes no part, as in a form post.
+  /** @type {Map<string, { controls: Element[], live: boolean }>} */
   const groups = new Map();
   for (const el of listedElements(form)) {
     const kind = kindOf(el);
     const name = controlName(el);
-    if (name === '' || kind === 'button' || kind === 'none' || el.matches(':disabled') || without.includes(el)) continue;
-    const group = groups.get(name);
-    if (group) group.push(el);
-    else groups.set(name, [el]);
+    if (name === '' || kind === 'button' || kind === 'none' || without.includes(el)) continue;
+    const group = groups.get(name) ?? { controls: [], live: false };
+    group.controls.push(el);
+    group.live ||= !el.matches(':disabled');
+    groups.set(name, group);
   }
 
   const root = container('key');
@@ -497,9 +633,11 @@ export function formToJSON(form, submitter = null, data = new FormData(form, sub
 
   // The controls' names in tree order, then the names only the data set has.
   for (const name of new Set([...groups.keys(), ...data.keys()])) {
-    const controls = groups.get(name) ?? [];
+    const group = groups.get(name);
+    const controls = group?.controls ?? [];
     const texts = /** @type {string[]} */ (data.getAll(name).filter((entry) => typeof entry === 'string'));
-    const path = parsePath(name);
+    if (group && !group.live && texts.length === 0) continue;
+    const path = pathOf(name);
     const shape = shapeOf(path, controls, texts);
     if (shape === NO_VALUE) continue;
 
@@ -519,13 +657,13 @@ export function formToJSON(form, submitter = null, data = new FormData(form, sub
     };
 
     if ('one' in shape) {
-      place(root, path ?? [name], 0, typedValue(shape.one));
+      put(root, name, path, typedValue(shape.one));
     } else {
       const values = shape.list.map(typedValue);
       const appends = path !== null && path[path.length - 1] === '';
       if (!appends) {
         LISTS.add(values);
-        place(root, path ?? [name], 0, values);
+        put(root, name, path, values);
       } else if (values.length > 0) {
         for (const value of values) place(root, path, 0, value);
       } else if (!hasPlace(root, path.slice(0, -1))) {
@@ -576,10 +714,8 @@ const REFUSED_HEADERS = new Set([
 ]);
 
 /**
- * An attribute as its author wrote it, trimmed and in lower case. The
- * properties are not used: a control named "method" or "action" takes the
- * place of the form property of that name, and a property maps a value it
- * does not know to a default (F-M7).
+ * One of this library's own attributes (data-response, data-value-type)
+ * as its author wrote it, trimmed and in lower case.
  *
  * @param {Element | null} el
  * @param {string} name
@@ -588,11 +724,52 @@ function authored(el, name) {
   return el?.getAttribute(name)?.trim().toLowerCase() ?? '';
 }
 
+/**
+ * The method a submission names, as the browser reads it: the pressed
+ * button's `formmethod` when it has that attribute, else the form's
+ * `method`, else "get". It is compared without regard to case and, as in
+ * the browser, with nothing trimmed, so " post " is not a method. An
+ * empty attribute is the default. The value is not judged here.
+ *
+ * The attributes are read, not the properties: a control named "method"
+ * takes the place of the form property of that name, and a property maps
+ * a value it does not know to a default (F-M7).
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @returns {string} In lower case: "get", "post", "dialog", or whatever was written
+ */
+export function submitMethod(form, submitter = null) {
+  const written = submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? '';
+  return written === '' ? 'get' : written.toLowerCase();
+}
+
+/**
+ * The encoding a submission names, read the same way: `formenctype` on
+ * the pressed button, else `enctype`, else urlencoded.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} submitter
+ */
+function submitEnctype(form, submitter) {
+  const written = submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype') ?? '';
+  return written === '' ? URLENCODED : written.toLowerCase();
+}
+
 /** @param {Element} el */
 function isRefusedHeader(el) {
   const name = (el.getAttribute('data-header') ?? '').trim();
   const lower = name.toLowerCase();
   return !HEADER_NAME.test(name) || REFUSED_HEADERS.has(lower) || lower.startsWith('proxy-') || lower.startsWith('sec-');
+}
+
+/**
+ * A line break as a form post carries it: CR LF, whatever the control
+ * holds (F-E4). The browser does the same when it sends a form.
+ * @param {string} text
+ */
+function crlf(text) {
+  return text.replace(/\r\n|\r|\n/g, '\r\n');
 }
 
 /**
@@ -620,17 +797,18 @@ function liveControls(form) {
  * @returns {{ error: string, on: Element } | null} The mistake and the element that carries it
  */
 export function checkForm(form, submitter = null) {
-  const buttonMethod = authored(submitter, 'formmethod');
-  const method = buttonMethod || authored(form, 'method') || 'get';
+  const method = submitMethod(form, submitter);
+  // method="dialog" is the browser's: it closes the dialog and sends
+  // nothing, so there is nothing here to get wrong.
+  if (method === 'dialog') return null;
   if (!METHODS.has(method)) {
-    return { error: `method="${method}" is not a method a form can send (get, post, put, patch, delete)`, on: buttonMethod && submitter ? submitter : form };
+    return { error: `method="${method}" is not a method a form can send (get, post, put, patch, delete)`, on: submitter?.hasAttribute('formmethod') ? submitter : form };
   }
 
   if (method !== 'get') {
-    const buttonType = authored(submitter, 'formenctype');
-    const type = buttonType || authored(form, 'enctype') || URLENCODED;
+    const type = submitEnctype(form, submitter);
     if (!ENCODINGS.has(type)) {
-      return { error: `enctype="${type}" is not an encoding a form can send (${[...ENCODINGS].join(', ')})`, on: buttonType && submitter ? submitter : form };
+      return { error: `enctype="${type}" is not an encoding a form can send (${[...ENCODINGS].join(', ')})`, on: submitter?.hasAttribute('formenctype') ? submitter : form };
     }
   }
 
@@ -640,13 +818,13 @@ export function checkForm(form, submitter = null) {
   }
 
   const controls = liveControls(form);
-  for (const el of controls) {
+  // The pressed button can carry a header too.
+  for (const el of submitter?.hasAttribute('data-header') ? [...controls, submitter] : controls) {
     if (el.hasAttribute('data-header') && isRefusedHeader(el)) {
       return { error: `data-header="${el.getAttribute('data-header')}" is not a header a form can set`, on: el };
     }
-    const type = el.getAttribute('data-value-type');
-    if (type !== null && !VALUE_TYPES.has(type)) {
-      return { error: `data-value-type="${type}" is not one of ${[...VALUE_TYPES].join(', ')}`, on: el };
+    if (el.hasAttribute('data-value-type') && !VALUE_TYPES.has(authored(el, 'data-value-type'))) {
+      return { error: `data-value-type="${el.getAttribute('data-value-type')}" is not one of ${[...VALUE_TYPES].join(', ')}`, on: el };
     }
   }
 
@@ -686,6 +864,11 @@ export function planRequest(form, submitter = null) {
   const mistake = checkForm(form, submitter);
   if (mistake) return mistake;
 
+  let method = submitMethod(form, submitter);
+  if (method === 'dialog') {
+    return { error: 'method="dialog" closes a dialog and sends nothing, so there is no request to plan', on: submitter?.hasAttribute('formmethod') ? submitter : form };
+  }
+
   /** @type {string[]} */
   const warnings = [];
   /** @type {FormData} */
@@ -695,9 +878,18 @@ export function planRequest(form, submitter = null) {
   } catch {
     data = new FormData(form); // the element given is not one of the form's submit buttons
   }
+  // A browser that cannot take the pressed button as FormData's second
+  // argument leaves its entry out. Put it in, so the button's name and
+  // value reach the server there too.
+  const pressed = /** @type {HTMLButtonElement | null} */ (submitter);
+  if (pressed && pressed.type === 'submit' && pressed.form === form && controlName(pressed) !== '' && !data.has(controlName(pressed))) {
+    data.append(controlName(pressed), pressed.value);
+  }
+  /** Controls whose entries have been taken from the data set: they are no part of a JSON body either. */
+  /** @type {Element[]} */
+  const taken = [];
 
   // ── Method (F-M1 to F-M5) ──
-  let method = authored(submitter, 'formmethod') || authored(form, 'method') || 'get';
   if (method === 'post' && data.has('_method')) {
     // The pressed button's value when it names _method, else the last entry,
     // which is the one a server reading the native post would take.
@@ -713,6 +905,7 @@ export function planRequest(form, submitter = null) {
     }
     method = override;
     data.delete('_method');
+    taken.push(...listedElements(form).filter((el) => controlName(el) === '_method'));
   }
 
   // ── Address (F-M7) ──
@@ -729,54 +922,73 @@ export function planRequest(form, submitter = null) {
 
   // ── Headers (F-H1 to F-H4, F-A1, F-A2) ──
   const response = /** @type {'html' | 'json' | 'none'} */ (authored(form, 'data-response') || 'html');
+  // No prototype: a header may be named like an object property.
   /** @type {Record<string, string>} */
-  const headers = { accept: ACCEPT[response] };
+  const headers = Object.create(null);
+  headers.accept = ACCEPT[response];
   if (response === 'none' && sameOrigin) headers.prefer = 'return=minimal';
 
   // To another origin a promoted value stays where it was, in the body (F-H2).
-  /** @type {Element[]} */
-  const promoted = [];
   if (sameOrigin) {
     const controls = liveControls(form);
-    for (const el of controls) {
+    /** The key each promoted header has in `headers`, by its name in lower case. */
+    const written = new Map();
+    for (const el of submitter?.hasAttribute('data-header') ? [...controls, submitter] : controls) {
       if (!el.hasAttribute('data-header')) continue;
       const name = controlName(el);
+      const kind = kindOf(el);
+      const own = String(/** @type {any} */ (el).value ?? '');
+      const unchecked = (kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (el).checked);
       /** @type {FormDataEntryValue | null} */
       let value = null;
-      if (name === '') {
-        // A header and nothing else (F-H4). A box that is not checked says nothing.
-        const kind = kindOf(el);
-        const unchecked = (kind === 'checkbox' || kind === 'radio') && !(/** @type {HTMLInputElement} */ (el).checked);
-        if (!unchecked) value = String(/** @type {any} */ (el).value ?? '');
+      if (unchecked) {
+        // A box that is not checked says nothing, as a header or otherwise.
+      } else if (name === '') {
+        value = own; // a header and nothing else (F-H4)
       } else {
         // Its entry leaves the data set and becomes the header's value, so
-        // what a formdata listener set is what is sent. When another
-        // control shares the name, the entry is told apart by its value.
+        // what a formdata listener set is what is sent. Where the name is
+        // shared (another control, the pressed button), the entry is told
+        // apart by its value.
         const entries = data.getAll(name);
-        const alone = controls.filter((other) => controlName(other) === name).length === 1;
-        const own = String(/** @type {any} */ (el).value ?? '');
+        const sharers = controls.filter((other) => controlName(other) === name).length
+          + (submitter && submitter !== el && controlName(submitter) === name ? 1 : 0);
+        const alone = sharers === 1 && el !== submitter && kind !== 'checkbox' && kind !== 'radio';
         const at = alone ? (entries.length > 0 ? 0 : -1) : entries.indexOf(own);
         if (at !== -1) {
           [value] = entries.splice(at, 1);
           data.delete(name);
           for (const entry of entries) data.append(name, entry);
-          promoted.push(el);
+          taken.push(el);
         }
       }
       if (value === null) continue;
       if (typeof value !== 'string') value = value.name;
-      if (!HEADER_VALUE.test(value)) {
-        return { error: `The value of data-header="${el.getAttribute('data-header')}" cannot be sent as a header`, on: el };
+
+      const header = /** @type {string} */ (el.getAttribute('data-header')).trim();
+      // The browser drops some headers without saying so (more than the
+      // names checkForm knows, and some only for some values). Ask it.
+      let sendable = HEADER_VALUE.test(value);
+      try {
+        sendable &&= new Request(url.href, { method: 'POST', headers: [[header, value]] }).headers.has(header);
+      } catch {
+        sendable = false;
       }
-      headers[/** @type {string} */ (el.getAttribute('data-header')).trim()] = value;
+      if (!sendable) {
+        return { error: `data-header="${header}" with this value is not a header the browser will send`, on: el };
+      }
+      // Two controls for one header: both values, as HTTP joins them.
+      const key = written.get(header.toLowerCase()) ?? header;
+      headers[key] = key in headers ? `${headers[key]}, ${value}` : value;
+      written.set(header.toLowerCase(), key);
     }
   }
 
   // ── Body (F-M6, F-E1 to F-E4) ──
   const isFile = (/** @type {FormDataEntryValue} */ entry) => typeof entry !== 'string' && (entry.name !== '' || entry.size > 0);
   const hasFiles = [...data.values()].some(isFile);
-  /** Entries as text: a file gives its name, as the browser sends it (F-E4). */
-  const pairs = () => [...data].map(([name, entry]) => [name, typeof entry === 'string' ? entry : entry.name]);
+  /** Entries as text: a file gives its name and a line break is CR LF, as the browser sends them (F-E4). */
+  const pairs = () => [...data].map(([name, entry]) => [crlf(name), crlf(typeof entry === 'string' ? entry : entry.name)]);
   const namesOnly = 'A file is selected, but only its name is sent: the form needs enctype="multipart/form-data" to send the file.';
 
   /** @type {FormData | URLSearchParams | string | null} */
@@ -787,19 +999,25 @@ export function planRequest(form, submitter = null) {
     url.search = new URLSearchParams(pairs()).toString();
     if (hasFiles) warnings.push(namesOnly);
   } else {
-    enctype = authored(submitter, 'formenctype') || authored(form, 'enctype') || URLENCODED;
+    enctype = submitEnctype(form, submitter);
     // JSON cannot carry a file, so a JSON form with one goes as multipart (F-E3).
     if (enctype === JSON_TYPE && hasFiles) enctype = MULTIPART;
     if (enctype === MULTIPART) {
-      body = data;
+      body = data; // fetch writes the content type, with its boundary
     } else if (enctype === JSON_TYPE) {
-      body = JSON.stringify(formToJSON(form, submitter, data, promoted).value);
+      const { value, failed } = formToJSON(form, submitter, data, taken);
+      if (failed.length > 0) {
+        warnings.push(`A value does not fit its data-value-type and is sent as text: ${failed.map((found) => controlName(found.control)).join(', ')}.`);
+      }
+      body = JSON.stringify(value);
       headers['content-type'] = JSON_TYPE;
     } else {
       if (hasFiles) warnings.push(namesOnly);
       body = enctype === TEXT
         ? pairs().map(([name, value]) => `${name}=${value}\r\n`).join('')
         : new URLSearchParams(pairs());
+      // The bare type, as the browser sends it: fetch would add a charset.
+      headers['content-type'] = enctype;
     }
   }
 

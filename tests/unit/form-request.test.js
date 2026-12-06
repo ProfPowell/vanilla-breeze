@@ -48,8 +48,8 @@ describe('the package export vanilla-breeze/form-request', () => {
 describe('coerceValue', () => {
   const ok = (value) => ({ ok: true, value });
   const FAIL = { ok: false };
-  const NBSP = ' ';
-  const NARROW = ' ';
+  const NBSP = '\u{a0}';
+  const NARROW = '\u{202f}';
 
   it('[F-J9] string keeps the text, empty included', () => {
     assert.deepEqual(coerceValue(' a ', 'string'), ok(' a '));
@@ -119,12 +119,65 @@ describe('coerceValue', () => {
     }
   });
 
-  it('[F-J13] a number that could be read two ways is refused, not guessed', () => {
-    // A full stop in a German page, a comma in an English one: the writer
-    // most likely meant a decimal, and the locale would read thousands.
-    for (const [text, locale] of [['1234.56', 'de'], ['1.5', 'de'], ['1,5', 'en'], ['1.234,56', 'en'], ['1,234.56', 'de'], ['1,23', 'en'], ['1e3', 'en'], ['12abc', 'en'], [',5,', 'en']]) {
+  it('[F-J13] a group separator counts only where that language puts one, so no value is read a thousand times too large', () => {
+    // "0.500" in a German page is half, not five hundred: German never
+    // writes a group of thousands after a lone zero.
+    /** @type {[string, string, number][]} */
+    const read = [
+      ['0.500', 'de', 0.5], ['0.125', 'de', 0.125], ['0,500', 'en', 0.5], ['0.125', 'es', 0.125],
+      ['0.250', 'it', 0.25], ['0.375', 'pt-BR', 0.375], ['00.500', 'de', 0.5],
+      // What the language does write stays what it means there.
+      ['1.234', 'de', 1234], ['12.345', 'de', 12345], ['1,234', 'en', 1234], ['1,234', 'de', 1.234],
+    ];
+    for (const [text, locale, value] of read) {
+      assert.deepEqual(coerceValue(text, 'number', locale), ok(value), `${JSON.stringify(text)} in ${locale}`);
+    }
+  });
+
+  it('[F-J13] a number written another common way is read when it can mean only one thing', () => {
+    /** @type {[string, string, number][]} */
+    const read = [
+      // A full stop for the decimal in a language that writes a comma, and the other way round:
+      // a phone's decimal key follows the device, not the page.
+      ['3.5', 'de', 3.5], ['1234.56', 'de', 1234.56], ['1.5', 'de', 1.5], ['3,5', 'en', 3.5], ['1234,56', 'en', 1234.56],
+      ...['fr', 'nl', 'ru', 'pl', 'tr', 'pt-BR', 'da', 'id', 'vi'].map((locale) => /** @type {[string, string, number]} */ (['1234.56', locale, 1234.56])),
+      ['1234.56', 'en-ZA', 1234.56], ['-0,5', 'en', -0.5], [',5', 'en', 0.5], ['5,', 'en', 5], ['1,23', 'de-CH', 1.23],
+      // Both marks: the last one is the decimal.
+      ['1.234,56', 'en', 1234.56], ['1,234.56', 'de', 1234.56], ['1.234.567,8', 'en', 1234567.8],
+      // One mark more than once can only be grouping.
+      ['1.234.567', 'en', 1234567], ['1,234,567', 'de', 1234567],
+      // Spaces and apostrophes only ever group.
+      ['1 234,56', 'en', 1234.56], ['1 234', 'en', 1234], ["1'234.5", 'en', 1234.5], ['1 234.567', 'en', 1234.567],
+      // Digits of any script, and the marks that go with them.
+      ['１２３４', 'ja', 1234], ['１２．５', 'ja', 12.5], ['١٢٣٤٫٥', 'ar', 1234.5], ['١٢٣', 'ar', 123],
+      ['१२३४.५', 'hi', 1234.5], ['۱۲۳', 'fa', 123], ['1,234.5', 'ar-EG', 1234.5],
+    ];
+    for (const [text, locale, value] of read) {
+      assert.deepEqual(coerceValue(text, 'number', locale), ok(value), `${JSON.stringify(text)} in ${locale}`);
+    }
+  });
+
+  it('[F-J13] a number that could mean two things, or is no number, is refused and not guessed', () => {
+    for (const [text, locale] of [
+      // One mark with three digits after it and more than a zero before it: a decimal or thousands.
+      ['1000,000', 'en'], ['1000.000', 'de'], ['12345.678', 'de'], ['1.234', 'fr'], ['01.234', 'de'],
+      // Groups that are not groups.
+      ['1.2.3', 'en'], ['1,23,4', 'de'], ['1.,5', 'en'], ['1,,5', 'en'], ['1.234.56', 'en'], ['1 23', 'en'],
+      // Not a number at all.
+      ['1e3', 'en'], ['12abc', 'en'], [',5,', 'en'], ['--1', 'en'], ['.', 'en'], [',', 'de'], ['5%', 'en'], ['€5', 'de'],
+    ]) {
       assert.deepEqual(coerceValue(text, 'number', locale), FAIL, `${JSON.stringify(text)} in ${locale}`);
     }
+  });
+
+  it('[F-J9] a whole number too large for a JSON number to hold exactly is refused under number too', () => {
+    for (const locale of [undefined, 'en']) {
+      assert.deepEqual(coerceValue('12345678901234567890', 'number', locale), FAIL);
+      assert.deepEqual(coerceValue('9007199254740993', 'number', locale), FAIL);
+      assert.deepEqual(coerceValue('9007199254740991', 'number', locale), ok(9007199254740991));
+      assert.deepEqual(coerceValue('1234567890123456.5', 'number', locale), ok(1234567890123456.5));
+    }
+    assert.deepEqual(coerceValue('1e30', 'number'), ok(1e30));
   });
 
   it('[F-J13] integer follows the locale too, and a locale it cannot use is read as code', () => {

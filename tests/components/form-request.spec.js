@@ -53,6 +53,21 @@ const CASES = [
   ['[F-J8 F-J5] a custom element whose name ends [] is always an array',
     `${X_ENTRIES}<x-entries name="tags[]"></x-entries><x-entries name="langs[]" entries="js"></x-entries><x-entries name="order[items][]"></x-entries>`,
     { tags: [], langs: ['js'], order: { items: [] } }],
+  ['[F-J8] a custom element with multiple is always an array, as select multiple is',
+    `${X_ENTRIES}<x-entries name="none" multiple></x-entries><x-entries name="one" multiple entries="js"></x-entries><x-entries name="two" multiple entries="js,css"></x-entries>`,
+    { none: [], one: ['js'], two: ['js', 'css'] }],
+  ['[F-J5 F-J10] a disabled member does not change the shape of its group',
+    '<input type="checkbox" name="size" value="s" disabled><input type="checkbox" name="size" value="m" checked><input type="checkbox" name="color" value="r" disabled><input type="checkbox" name="color" value="g"><input name="phone" value="1"><input name="phone" value="2" disabled>',
+    { size: ['m'], color: [], phone: ['1'] }],
+  ['[F-J3 F-J6] a name whose controls are all disabled gives no key',
+    '<input type="checkbox" name="gift" disabled><input type="radio" name="plan" value="a" disabled><fieldset disabled><input type="checkbox" name="x" value="1"><input type="checkbox" name="x" value="2"></fieldset><select name="s" disabled><option>a</select><input name="t" value="T">',
+    { t: 'T' }],
+  ['[F-J11] a hidden input paired with a radio group: the checked value, else the hidden one',
+    '<input type="hidden" name="plan" value=""><input type="radio" name="plan" value="a"><input type="radio" name="plan" value="b"><input type="hidden" name="size" value="none"><input type="radio" name="size" value="m" checked><input type="radio" name="size" value="l">',
+    { plan: '', size: 'm' }],
+  ['[F-J9] data-value-type is read without regard to case, or to spaces around it',
+    '<input name="n" data-value-type=" Number " value="3.5"><input name="b" data-value-type="BOOLEAN" value="yes">',
+    { n: 3.5, b: true }],
   ['[F-J9] data-value-type coerces',
     `<input name="n1" data-value-type="number" value="3.5"><input name="i" data-value-type="integer" value="7"><input name="b1" data-value-type="boolean" value="true"><input name="b2" data-value-type="boolean" value="no"><input name="j" data-value-type="json" value='{"a":1}'><input name="n0" data-value-type="number">`,
     { n1: 3.5, i: 7, b1: true, b2: false, j: { a: 1 }, n0: null }],
@@ -113,8 +128,19 @@ test('[F-J13] a value no person typed is read as it is written, whatever the pag
     <input type="number" name="qty" value="1.5" step="0.5" data-value-type="number">
     <select name="rate" data-value-type="number"><option selected>0.075</select>
     <x-entries name="stars" entries="4.5" data-value-type="number"></x-entries>
-    <input name="typed" value="1.234,5" data-value-type="number"></form>`, '#f');
-  expect((await toJSON(page)).value).toEqual({ total: 1234.56, qty: 1.5, rate: 0.075, stars: 4.5, typed: 1234.5 });
+    <input name="shown" value="1.250" readonly data-value-type="number">
+    <input name="typed" value="1.250" data-value-type="number"></form>`, '#f');
+  // The same text twice: a field nobody can type in holds what code wrote,
+  // and one a person types in is read as German writes it.
+  expect((await toJSON(page)).value).toEqual({ total: 1234.56, qty: 1.5, rate: 0.075, stars: 4.5, shown: 1.25, typed: 1250 });
+});
+
+test('[F-J9] valueFits does not judge a control that sends nothing: one with no name', async ({ page }) => {
+  await loadForm(page, '<form id="f"><input id="bare" data-value-type="integer" value="Large"><input id="named" name="n" data-value-type="integer" value="Large"></form>', '#f');
+  expect(await page.evaluate(async () => {
+    const { valueFits } = await import('/src/lib/form-request.js');
+    return ['bare', 'named'].map((id) => valueFits(document.getElementById(id)));
+  })).toEqual([true, false]);
 });
 
 test('[F-J8 F-J9] the components take the same two statements: a list for combo-box multiple, a number for star-rating and stepper-wc', async ({ page }) => {
@@ -234,7 +260,22 @@ const PLANS = [
     { body: 'k=b&k=c', headers: expect.objectContaining({ 'X-K': 'a' }) }],
   ['[F-H1] a control that submits nothing sends no header: an unchecked box, a disabled field',
     '<form id="f" action="/x" method="post"><input type="checkbox" name="beta" value="1" data-header="X-Beta"><input type="checkbox" value="1" data-header="X-Gamma"><input type="hidden" name="off" value="1" data-header="X-Off" disabled><input type="checkbox" value="yes" data-header="X-Delta" checked></form>', null,
-    { body: '', headerNames: 'accept,x-delta', headers: expect.objectContaining({ 'X-Delta': 'yes' }) }],
+    { body: '', headerNames: 'accept,content-type,x-delta', headers: expect.objectContaining({ 'X-Delta': 'yes' }) }],
+  ['[F-H1] two controls for one header: both values, joined as HTTP joins them',
+    '<form id="f" action="/x" method="post"><input type="hidden" name="a" value="1" data-header="X-Tag"><input type="hidden" name="b" value="2" data-header="x-tag"><input name="t" value="T"></form>', null,
+    { body: 't=T', headerNames: 'accept,content-type,x-tag', headers: expect.objectContaining({ 'X-Tag': '1, 2' }) }],
+  ['[F-H1] a header named like an object property is still only a header',
+    '<form id="f" action="/x" method="post"><input type="hidden" name="p" value="v" data-header="__proto__"><input type="hidden" name="c" value="w" data-header="constructor"><input name="t" value="T"></form>', null,
+    { body: 't=T', headerNames: '__proto__,accept,constructor,content-type' }],
+  ['[F-H1] the pressed button can carry a header',
+    '<form id="f" action="/x" method="post"><input name="t" value="T"><button id="a" name="intent" value="draft" data-header="X-Intent">Save draft</button><button id="b" name="intent" value="publish" data-header="X-Intent">Publish</button></form>', '#b',
+    { body: 't=T', headerNames: 'accept,content-type,x-intent', headers: expect.objectContaining({ 'X-Intent': 'publish' }) }],
+  ['[F-H1] a button that was not pressed carries nothing',
+    '<form id="f" action="/x" method="post"><input name="t" value="T"><button id="a">Save</button><button id="b" name="intent" value="publish" data-header="X-Intent">Publish</button></form>', '#a',
+    { body: 't=T', headerNames: 'accept,content-type' }],
+  ['[F-H1] an unchecked box does not take the entry of a button with its name',
+    '<form id="f" action="/x" method="post"><input type="checkbox" name="go" value="box" data-header="X-Go"><button id="b" name="go" value="button">Go</button></form>', '#b',
+    { body: 'go=button', headerNames: 'accept,content-type' }],
   ['[F-H1] a JSON form: the promoted value is not in the JSON either',
     '<form id="f" action="/x" method="post" enctype="application/json"><input type="hidden" name="version" value="&quot;33a64df5&quot;" data-header="If-Match"><input name="t" value="T"></form>', null,
     { body: '{"t":"T"}', headers: expect.objectContaining({ 'If-Match': '"33a64df5"' }) }],
@@ -243,19 +284,52 @@ const PLANS = [
     { body: '{"t":"T"}', headers: expect.objectContaining({ 'X-Beta': 'on' }) }],
   ['[F-H2 F-A1] to another origin: no promoted header, no Prefer, the value stays in the body',
     '<form id="f" action="https://other.example/x" method="post" data-response="none"><input type="hidden" name="csrf_token" value="tok" data-header="X-CSRF-Token"></form>', null,
-    { sameOrigin: false, body: 'csrf_token=tok', headerNames: 'accept', headers: { accept: 'application/json, application/problem+json' } }],
+    { sameOrigin: false, body: 'csrf_token=tok', headerNames: 'accept,content-type', headers: { accept: 'application/json, application/problem+json' } }],
   ['[F-H4] a data-header control with no name is a header only',
     '<form id="f" action="/x" method="post"><input type="hidden" data-header="X-Requested-With" value="XMLHttpRequest"><input name="t" value="T"></form>', null,
     { body: 't=T', headers: expect.objectContaining({ 'X-Requested-With': 'XMLHttpRequest' }) }],
   ['[F-A1 F-A2] the default Accept, and nothing that names the library',
     '<form id="f" action="/x" method="post"><input name="t" value="T"></form>', null,
-    { response: 'html', sameOrigin: true, headerNames: 'accept', headers: { accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8' } }],
+    { response: 'html', sameOrigin: true, headerNames: 'accept,content-type', headers: { accept: 'text/html, application/problem+json;q=0.9, application/json;q=0.8' } }],
   ['[F-A1] data-response="json" asks for JSON',
     '<form id="f" action="/x" method="post" data-response="JSON"><input name="t" value="T"></form>', null,
-    { response: 'json', headerNames: 'accept', headers: { accept: 'application/json, application/problem+json' } }],
+    { response: 'json', headerNames: 'accept,content-type', headers: { accept: 'application/json, application/problem+json' } }],
   ['[F-A1] data-response="none" asks for a minimal answer',
     '<form id="f" action="/x" method="post" data-response="none"><input name="t" value="T"></form>', null,
-    { response: 'none', headerNames: 'accept,prefer', headers: { accept: 'application/json, application/problem+json', prefer: 'return=minimal' } }],
+    { response: 'none', headerNames: 'accept,content-type,prefer', headers: { accept: 'application/json, application/problem+json', prefer: 'return=minimal' } }],
+  ['[F-E1] the content type is the bare type, as the browser sends it',
+    '<form id="f" action="/x" method="post"><input name="a" value="1"><button id="b" formenctype="text/plain">Go</button></form>', null,
+    { headers: expect.objectContaining({ 'content-type': 'application/x-www-form-urlencoded' }) }],
+  ['[F-E1] text/plain too',
+    '<form id="f" action="/x" method="post"><input name="a" value="1"><button id="b" formenctype="text/plain">Go</button></form>', '#b',
+    { headers: expect.objectContaining({ 'content-type': 'text/plain' }) }],
+  ['[F-E4] a line break is CR LF in a form post, as the browser sends it',
+    '<form id="f" action="/x" method="post"><textarea name="msg">one\ntwo</textarea><button id="b" formenctype="text/plain">Go</button><button id="g" formmethod="get">Get</button></form>', null,
+    { body: 'msg=one%0D%0Atwo' }],
+  ['[F-E4] in text/plain',
+    '<form id="f" action="/x" method="post"><textarea name="msg">one\ntwo</textarea><button id="b" formenctype="text/plain">Go</button></form>', '#b',
+    { body: 'msg=one\r\ntwo\r\n' }],
+  ['[F-E4] and in a query',
+    '<form id="f" action="/x" method="post"><textarea name="msg">one\ntwo</textarea><button id="g" formmethod="get">Get</button></form>', '#g',
+    { url: '/x?msg=one%0D%0Atwo' }],
+  ['[F-J1] in JSON a line break is the one the field holds',
+    '<form id="f" action="/x" method="post" enctype="application/json"><textarea name="msg">one\ntwo</textarea></form>', null,
+    { body: '{"msg":"one\\ntwo"}' }],
+  ['[F-M1] an empty formmethod is GET, as in the browser',
+    '<form id="f" action="/x" method="post"><input name="q" value="1"><button id="b" formmethod="">Go</button></form>', '#b',
+    { method: 'GET', url: '/x?q=1' }],
+  ['[F-E1] an empty formenctype is urlencoded, as in the browser',
+    '<form id="f" action="/x" method="post" enctype="multipart/form-data"><input name="a" value="1"><button id="b" formenctype="">Go</button></form>', '#b',
+    { enctype: 'application/x-www-form-urlencoded', body: 'a=1' }],
+  ['[F-M1 F-E1] method and enctype are read without regard to case',
+    '<form id="f" action="/x" method="POST" enctype="Application/JSON"><input name="a" value="1"></form>', null,
+    { method: 'POST', enctype: 'application/json', body: '{"a":"1"}' }],
+  ['[F-M5] a radio group that chooses the method leaves no key in a JSON body',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input type="radio" name="_method" value="put" checked><input type="radio" name="_method" value="patch"><input name="t" value="T"></form>', null,
+    { method: 'PUT', body: '{"t":"T"}' }],
+  ['[F-J9] a value that cannot be invalid and does not fit is sent as text, and the console is told',
+    '<form id="f" action="/x" method="post" enctype="application/json"><input type="hidden" name="h" value="maybe" data-value-type="boolean"><input name="t" value="T"></form>', null,
+    { body: '{"h":"maybe","t":"T"}', warnings: [expect.stringContaining('data-value-type')] }],
 ];
 
 for (const [title, markup, submitter, expected] of PLANS) {
@@ -268,7 +342,10 @@ for (const [title, markup, submitter, expected] of PLANS) {
 const REFUSED = [
   ['[F-M3] an unknown _method', '<form id="f" action="/x" method="post"><input type="hidden" name="_method" value="trace"></form>', '_method'],
   ['[F-M3] an unknown method', '<form id="f" action="/x" method="query"></form>', 'f'],
-  ['[F-M3] method="dialog": a fetch-mode form sends a request', '<form id="f" action="/x" method="dialog"></form>', 'f'],
+  ['method="dialog" closes a dialog: there is no request to plan', '<form id="f" action="/x" method="dialog"></form>', 'f'],
+  ['[F-M3] method=" POST ": with spaces around it, it is not a method the browser knows', '<form id="f" action="/x" method=" POST "></form>', 'f'],
+  ['[F-H3] a header the browser would drop without saying so', '<form id="f" action="/x" method="post"><input type="hidden" name="h" value="1" data-header="Access-Control-Request-Private-Network"></form>', 'h'],
+  ['[F-H3] a method override header that asks for TRACE', '<form id="f" action="/x" method="post"><input type="hidden" name="h" value="TRACE" data-header="X-HTTP-Method-Override"></form>', 'h'],
   ['[F-E2] an unknown enctype', '<form id="f" action="/x" method="post" enctype="text/xml"></form>', 'f'],
   ['[F-A1] an unknown data-response', '<form id="f" action="/x" method="post" data-response="xml"></form>', 'f'],
   ['[F-J9] an unknown data-value-type', '<form id="f" action="/x" method="post"><input name="d" data-value-type="date"></form>', 'd'],
@@ -287,6 +364,38 @@ for (const [title, markup, on] of REFUSED) {
     expect(made.on).toBe(on);
   });
 }
+
+test('checkForm finds nothing wrong with method="dialog": the coordinator hands such a form to the browser', async ({ page }) => {
+  await loadForm(page, '<dialog open><form id="f" method="dialog"><button id="ok">OK</button></form></dialog><form id="g" action="/x" method="post"><button id="c" formmethod="dialog">Cancel</button></form>', '#f');
+  expect(await page.evaluate(async () => {
+    const { checkForm, submitMethod } = await import('/src/lib/form-request.js');
+    const f = /** @type {HTMLFormElement} */ (document.getElementById('f'));
+    const g = /** @type {HTMLFormElement} */ (document.getElementById('g'));
+    const c = document.getElementById('c');
+    return [checkForm(f), submitMethod(f), checkForm(g, c), submitMethod(g, c), submitMethod(g)];
+  })).toEqual([null, 'dialog', null, 'dialog', 'post']);
+});
+
+test('[F-H3] a method override header with a method a form may ask for is sent', async ({ page }) => {
+  await loadForm(page, '<form id="f" action="/x" method="post"><input type="hidden" name="h" value="PUT" data-header="X-HTTP-Method-Override"><input name="t" value="T"></form>', '#f');
+  expect(await plan(page)).toMatchObject({ body: 't=T', headers: expect.objectContaining({ 'X-HTTP-Method-Override': 'PUT' }) });
+});
+
+test('[F-M2] the pressed button is in the request where the browser cannot put it there itself', async ({ page }) => {
+  // Before FormData took the pressed button as a second argument (Safari
+  // before 16.4), the button's entry was missing, and a "Delete" button
+  // named _method would have gone out as a plain POST.
+  await page.addInitScript(() => {
+    const Native = window.FormData;
+    window.FormData = /** @type {any} */ (class extends Native {
+      /** @param {HTMLFormElement} [form] */
+      constructor(form) { super(form); }
+    });
+  });
+  await loadForm(page, '<form id="f" action="/x" method="post"><input name="id" value="7"><button id="save" name="intent" value="save">Save</button><button id="del" name="_method" value="delete">Delete</button></form>', '#f');
+  expect(await plan(page, '#del')).toMatchObject({ method: 'DELETE', url: '/x?id=7', body: null });
+  expect(await plan(page, '#save')).toMatchObject({ method: 'POST', body: 'id=7&intent=save' });
+});
 
 test('[F-M3] a clicked button with an unknown _method is refused, and so is an unknown formmethod or formenctype', async ({ page }) => {
   await loadForm(page, `<form id="f" action="/x" method="post"><input name="t" value="T">
@@ -407,18 +516,23 @@ test('data-value-type is checked in a urlencoded form too', async ({ page }) => 
 
 test('[F-J9 F-J13] the gate reads a number as the JSON will: by the locale for typed text, as code writes it elsewhere', async ({ page }) => {
   await loadForm(page, `<form id="f" lang="de" action="/__form/ok" method="post" enctype="application/json" data-validate data-submit="fetch" data-message-value-type="Bitte eine Zahl eingeben.">
-    <input id="typed" name="typed" aria-label="Betrag" data-value-type="number" value="1.5">
+    <input id="typed" name="typed" aria-label="Betrag" data-value-type="number" value="1000.000">
     <input type="hidden" name="total" value="1234.56" data-value-type="number">
     <button id="go">Senden</button></form>`);
   const sent = recordRequests(page);
   await page.click('#go');
-  // "1.5" in a German page could be 15: refused, with the form's own message.
+  // "1000.000" could be a thousand or a million: refused, with the form's own message.
   expect(await page.locator('#typed').evaluate((el) => /** @type {HTMLInputElement} */ (el).validationMessage)).toBe('Bitte eine Zahl eingeben.');
   expect(sent).toHaveLength(0);
-  await page.fill('#typed', '1,5');
+  // As German writes it, and then as a phone's keypad may write it.
+  await page.fill('#typed', '1.250,5');
   await page.click('#go');
   await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0].body).toBe('{"typed":1.5,"total":1234.56}');
+  expect(sent[0].body).toBe('{"typed":1250.5,"total":1234.56}');
+  await page.fill('#typed', '0.500');
+  await page.click('#go');
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].body).toBe('{"typed":0.5,"total":1234.56}');
 });
 
 test('[F-J9] the type check sets and takes back only its own message', async ({ page }) => {
