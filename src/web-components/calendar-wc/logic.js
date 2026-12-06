@@ -60,6 +60,18 @@ function fromISO(str) {
   return new Date(y, m - 1, d);
 }
 
+/**
+ * A date from `YYYY-MM-DD`, or null when the text is not a real date in
+ * that form. Stricter than fromISO(), for values that come from outside.
+ * @param {string} text
+ * @returns {Date | null}
+ */
+function parseISO(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = fromISO(text);
+  return date && toISO(date) === text ? date : null;
+}
+
 function daysInMonth(year, month) {
   return new Date(year, month + 1, 0).getDate();
 }
@@ -195,6 +207,9 @@ class CalendarWc extends VBElement {
   #rangeEnd = null;
   /** @type {Date | null} */
   #hoverDate = null;
+  /** The value after the first set-up: what a form reset returns to.
+   *  @type {string | undefined} */
+  #initialValue;
   #selectionMode = 'none';
   #size = 'default';
   #monthCount = 1;
@@ -371,6 +386,7 @@ class CalendarWc extends VBElement {
     this.#built = true;
     // The form value exists from the start, not only after a first selection.
     this.#syncFormValue();
+    if (this.#initialValue === undefined) this.#initialValue = this.value ?? '';
   }
 
   /** Force a re-render of the current view. Useful after setting JS-only properties. */
@@ -611,6 +627,67 @@ class CalendarWc extends VBElement {
       default:
         return null;
     }
+  }
+
+  /**
+   * Set the selection: an ISO date in "single" mode, `start/end` (or a
+   * start alone) in "range" mode, dates separated by spaces in "multi"
+   * mode. '' or null clears. A value that does not parse is ignored. The
+   * view moves to the first selected date. No calendar:select fires: this
+   * is the page's change, not the user's.
+   * @param {string | null} v
+   */
+  set value(v) {
+    const mode = this.getAttribute('data-selection') || 'none';
+    if (mode === 'none') return;
+    const text = v == null ? '' : String(v).trim();
+    /** @type {Date | null} */
+    let first = null;
+
+    if (mode === 'single') {
+      const date = text ? parseISO(text) : null;
+      if (text && !date) return;
+      this.#selectedDate = date;
+      first = date;
+    } else if (mode === 'range') {
+      const parts = text ? text.split('/') : [];
+      const dates = parts.map(parseISO);
+      if (parts.length > 2 || dates.some(d => !d)) return;
+      let [start = null, end = null] = dates;
+      if (start && end && start > end) [start, end] = [end, start];
+      this.#rangeStart = start;
+      this.#rangeEnd = end;
+      this.#hoverDate = null;
+      if (start && !end) this.setAttribute('data-tentative', toISO(start));
+      else this.removeAttribute('data-tentative');
+      first = start;
+    } else {
+      const parts = text ? text.split(/\s+/) : [];
+      const dates = parts.map(parseISO);
+      if (dates.some(d => !d)) return;
+      this.#selectedDates = new Set(parts);
+      first = dates.length ? /** @type {Date} */ (dates.reduce((a, b) => (/** @type {Date} */ (a) < /** @type {Date} */ (b) ? a : b))) : null;
+    }
+
+    if (!this.#built) return; // set before connect: setup() draws and syncs it
+    if (first && (first.getFullYear() !== this.#viewYear || first.getMonth() !== this.#viewMonth)) {
+      this.#viewYear = first.getFullYear();
+      this.#viewMonth = first.getMonth();
+      this.#renderMonth();
+    } else {
+      this.#updateSelectionUI();
+    }
+    this.#syncFormValue();
+  }
+
+  /** A form reset returns to the selection the calendar started with. */
+  formResetCallback() {
+    this.value = this.#initialValue ?? '';
+  }
+
+  /** @param {string | File | FormData | null} state - The value setFormValue saved */
+  formStateRestoreCallback(state) {
+    if (typeof state === 'string') this.value = state;
   }
 
   /** Update selection/range attributes in-place without rebuilding DOM */

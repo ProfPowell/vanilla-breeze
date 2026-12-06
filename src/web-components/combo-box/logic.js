@@ -231,7 +231,13 @@ class ComboBox extends VBElement {
 
   // --- Multi mode: Tag management ---
 
-  #addTag(value, label) {
+  /**
+   * @param {string} value
+   * @param {string} label
+   * @param {{ silent?: boolean }} [options] - silent: no announcement and no
+   *   combo-box:change (a restore is not the user's doing)
+   */
+  #addTag(value, label, { silent = false } = {}) {
     if (this.#selectedTags.some(t => t.value === value)) return;
 
     const max = this.#getMax();
@@ -260,13 +266,13 @@ class ComboBox extends VBElement {
     const option = this.#options.find(o => o.getAttribute('data-value') === value);
     if (option) option.setAttribute('aria-selected', 'true');
 
-    this.#announce(`${label} added`);
+    if (!silent) this.#announce(`${label} added`);
 
     this.#input.value = '';
     this.#filterOptions('');
     this.#syncFormValue();
     this.#validate();
-    this.#fireChange();
+    if (!silent) this.#fireChange();
 
     if (max && this.#selectedTags.length >= max) {
       this.#input.disabled = true;
@@ -352,7 +358,7 @@ class ComboBox extends VBElement {
         if (this.#isOpen && this.#activeIndex >= 0 && this.#filteredOptions[this.#activeIndex]) {
           e.preventDefault();
           const option = this.#filteredOptions[this.#activeIndex];
-          if (this.#isMultiple) this.#addTag(option.getAttribute('data-value'), option.textContent.trim());
+          if (this.#isMultiple) this.#addTag(option.getAttribute('data-value') ?? '', option.textContent.trim());
           else this.#selectOption(option);
         } else if (this.#isMultiple && this.hasAttribute('custom') && this.#input.value.trim()) {
           e.preventDefault();
@@ -586,8 +592,9 @@ class ComboBox extends VBElement {
     } else {
       // Single mode always submits one entry, an empty value when nothing
       // is selected, as the plain <input> it enhances submits.
-      if (this.#selectedValue) this.#internals.setFormValue(this.#selectedValue, this.#selectedLabel);
-      else this.#internals.setFormValue('');
+      // The saved state is the value too (the default), so a restore finds
+      // its option again. Saving the label here restored nothing.
+      this.#internals.setFormValue(this.#selectedValue || '');
     }
   }
 
@@ -654,9 +661,24 @@ class ComboBox extends VBElement {
     this.#validate();
   }
 
+  /**
+   * The browser hands back what setFormValue saved: the value in single
+   * mode, the submitted FormData (one entry per tag) in multiple mode.
+   * @param {string | File | FormData | null} state
+   */
   formStateRestoreCallback(state) {
     if (!state) return;
-    if (this.#isMultiple) return;
+    if (this.#isMultiple) {
+      if (!(state instanceof FormData)) return;
+      for (const [, value] of state) {
+        if (typeof value !== 'string') continue;
+        const option = this.#options.find(o => o.getAttribute('data-value') === value);
+        // A typed entry (the `custom` attribute) has no option: its value is its label.
+        this.#addTag(value, option ? (option.textContent ?? '').trim() : value, { silent: true });
+      }
+      return;
+    }
+    if (typeof state !== 'string') return;
     this.#selectByValue(state, false);
     this.#syncFormValue();
     this.#validate();
