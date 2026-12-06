@@ -555,9 +555,9 @@ form-field:has(:user-invalid) {
           <td>Validate the field and show the result immediately (no blur needed) &mdash; error text, <code>data-invalid</code>, <code>aria-invalid</code>, describedby. The form coordinator calls it on submit. <code>{ show: false }</code> only returns validity.</td>
         </tr>
         <tr>
-          <td><code>setError(message)</code></td>
+          <td><code>setError(message, { blocking = true } = {})</code></td>
           <td>-</td>
-          <td>Show a programmatic error (e.g. from server validation). Also sets it as the native control's custom validity so the form won't submit. Cleared on the user's next edit, and by the form coordinator at the form's next submit, because the message describes the last attempt; a custom error set by other code (e.g. <code>data-match</code>) is never cleared by the field.</td>
+          <td>Show a programmatic error (e.g. from server validation). Also sets it as the native control's custom validity so the form won't submit. Cleared on the user's next edit, and by the form coordinator at the form's next submit, because the message describes the last attempt; a custom error set by other code (e.g. <code>data-match</code>) is never cleared by the field. With <code>{ blocking: false }</code> the message is shown and held and the control stays valid: for a message about a value that was already sent, on a form the browser validates, where a custom validity would stop the next submit before any script ran. The form coordinator shows a server&rsquo;s messages that way on such a form.</td>
         </tr>
         <tr>
           <td><code>error</code></td>

@@ -335,6 +335,7 @@ crumbLabel: Native Elements
       <li>When a hidden field and the pressed button both name <code>_method</code>, the button&rsquo;s value is used and the console says so. Declare the method one way.</li>
       <li>The <code>_method</code> field itself is not sent.</li>
       <li>PUT and PATCH carry the body a POST would. GET and DELETE carry none: their fields are the query string.</li>
+      <li>A server answers a PUT, PATCH or DELETE that worked with 303, or with 204 and <code>Location</code>, never with 301 or 302: <code>fetch()</code> sends the same method again to the address those name.</li>
     </ul>
     <p><code>method="put"</code> written on the form is sent as PUT when script runs. Prefer the hidden field all the same: a browser on its own sends a method it does not know as a GET.</p>
     <p><strong>Without JavaScript</strong> the browser sends a POST that carries <code>_method</code>, and the server treats it as that method. A server must honour <code>_method</code> on a POST only, never on a GET, or a link could delete something.</p>
@@ -537,7 +538,8 @@ crumbLabel: Native Elements
     <ul>
       <li><code>vb:beforesubmit</code> &mdash; cancelable, bubbling, fires after validation passes and before any mode runs; <code>detail</code> is <code>{ form, submitter }</code>. Cancel it to stop the submission (bot protection, confirmation). In fetch mode it does not fire for markup that cannot be sent (an unknown method or encoding, a refused header name), so a loading button never starts for a submission that will not happen. A field a listener adds here is part of what is sent.</li>
       <li><code>vb:request</code> &mdash; <code>data-submit="fetch"</code> only; cancelable, bubbling, fires after <code>vb:beforesubmit</code> with the <code>Request</code> that is about to be sent; <code>detail</code> is <code>{ form, submitter, request }</code>. See <a href="#changing-the-request">Changing the request</a>.</li>
-      <li><code>vb:response</code> &mdash; <code>data-submit="fetch"</code> only; cancelable, bubbling, fires once for every request that was sent, with what came of it; <code>detail</code> is <code>{ form, submitter, request, response, outcome, text, data }</code>. See <a href="#taking-over-rendering">Taking over rendering</a>.</li>
+      <li><code>vb:response</code> &mdash; <code>data-submit="fetch"</code> only; cancelable, bubbling, fires once for every request that was sent, with what came of it; <code>detail</code> is <code>{ form, submitter, request, response, outcome, text, data, timedOut }</code>. See <a href="#taking-over-rendering">Taking over rendering</a>.</li>
+      <li><code>vb:rerender</code> &mdash; <code>data-submit="fetch"</code> only; bubbling, not cancelable, fires after an HTML answer has taken the form&rsquo;s place, on what arrived; <code>detail</code> is <code>{ form, replacement, response }</code>. See <a href="#after-the-re-render">After the re-render</a>.</li>
       <li><code>vb:submit</code> &mdash; <code>data-submit="event"</code> only; <code>detail</code> is the <code>FormData</code>.</li>
     </ul>
 
@@ -554,7 +556,7 @@ crumbLabel: Native Elements
       <tbody>
         <tr>
           <td><code>redirect</code></td>
-          <td>A redirect that ends on a 2xx HTML page. Or a 2xx with a <code>Location</code> header, when <code>data-response</code> is <code>html</code>.</td>
+          <td>A redirect that ends on a 2xx HTML page. Or a 2xx with a <code>Location</code> header and no JSON body, when <code>data-response</code> is <code>html</code>.</td>
           <td>The page goes to that address.</td>
         </tr>
         <tr>
@@ -575,12 +577,12 @@ crumbLabel: Native Elements
         <tr>
           <td><code>denied</code></td>
           <td>401 or 403.</td>
-          <td><code>data-error="denied"</code>, and a message that says to sign in again.</td>
+          <td><code>data-error="denied"</code>, and a message that says so: the server&rsquo;s own words, or that the user may need to sign in again.</td>
         </tr>
         <tr>
           <td><code>busy</code></td>
           <td>429, or 503 with <code>Retry-After</code>.</td>
-          <td><code>data-error="busy"</code>. The form cannot be sent again until the delay the server names is over.</td>
+          <td><code>data-error="busy"</code>. The form cannot be sent again until the delay the server names is over; then it says that it can.</td>
         </tr>
         <tr>
           <td><code>failure</code></td>
@@ -590,7 +592,7 @@ crumbLabel: Native Elements
       </tbody>
     </table>
     <p>The states are on the form, for your CSS and your scripts. While a request is pending the form has <code>data-submitting</code> and <code>aria-busy="true"</code>, and the submit control has <code>aria-disabled="true"</code>. Afterwards it has <code>data-success</code>, or <code>data-error</code> with the outcome&rsquo;s name: <code>invalid</code>, <code>denied</code>, <code>busy</code> or <code>failure</code>. A request that takes more than a second is announced to screen-reader users (&ldquo;Sending&hellip;&rdquo;).</p>
-    <p>HTML from another origin is never rendered, and HTML is rendered only when <code>data-response</code> is <code>html</code>. With <code>json</code> or <code>none</code> a 2xx is a success whatever its body.</p>
+    <p>HTML from another origin is never rendered, and HTML is rendered only when <code>data-response</code> is <code>html</code>. With <code>json</code> or <code>none</code> a 2xx that no redirect led to is a success whatever its body. A redirect that ends on an HTML page is followed in every mode. An answer is read in the encoding it names, and XHTML is read as XML.</p>
     <p><strong>Without JavaScript</strong> the browser shows whatever the server sends: the page a redirect leads to, the form again with its errors, or an error page. A server that answers a browser&rsquo;s own post with those, and a script&rsquo;s with the statuses above, serves both from one endpoint. The <a href="https://github.com/ProfPowell/vanilla-breeze/blob/main/admin/specs/form-submission-v1.md">contract</a> has the server&rsquo;s side in its last section.</p>
     <ul>
       <li><strong>Success:</strong> <code>data-success</code> is set on the form and <code>[data-form-success]</code> is shown and focused (it gets <code>tabindex="-1"</code> and <code>role="status"</code> if you did not set them). When that element is a child of the form, it replaces the form&rsquo;s content. With no <code>[data-form-success]</code> authored, a <code>&lt;p data-form-success role="status"&gt;</code> is added at the end of the form with a short message, the form stays as it was and focus stays on the submit button.</li>
@@ -601,13 +603,14 @@ crumbLabel: Native Elements
           <li>a control that cannot carry a message (a disabled control, a custom element with no <code>setCustomValidity()</code>): in <code>[data-form-error]</code>, with its label;</li>
           <li>a hidden control, a button, or a name no control has, such as <code>_form</code>: in <code>[data-form-error]</code>, as sent.</li>
         </ul>
-        Messages are always set as text, never HTML. When <code>[data-form-error]</code> carries messages and no summary took focus, it takes focus itself (it gets <code>tabindex="-1"</code>), so focus and the messages are in one place. A server message describes one attempt: editing a field clears its message, and the next submit or a reset clears them all, so the server judges the new attempt and an old message never blocks it. That holds where the browser validates the form too (<code>data-submit</code> without <code>data-validate</code>): the messages are taken back at the click that starts the next attempt. An authored <code>[data-form-error]</code> gets its own content back for a later failure that carries no message. An answer with one of those statuses and nothing readable in it still says that the data was not accepted.</li>
-      <li><strong>Denied, busy, failure:</strong> the <code>[data-form-error]</code> element is shown with the message for that outcome. Author one (with <code>role="alert"</code>) to control the copy and placement; otherwise a <code>&lt;p data-form-error role="alert"&gt;</code> is created at the top of the form. Its text is the first of these that exists: the server&rsquo;s own words (a problem&rsquo;s <code>detail</code>), the outcome&rsquo;s <code>data-message-*</code> attribute on the form, what you wrote in the element, the built-in default. A 413 that names its limit shows that sentence, and one that does not says that the form is too large to send.</li>
-      <li><strong>Redirect:</strong> when the server answers with a redirect that leads to a page that loads, or with a 2xx that names the page in a <code>Location</code> header, the page goes to that address, as it would for a native form. A <code>Location</code> that is not an <code>http</code> or <code>https</code> address is not followed. The form is marked <code>data-success</code> and stays in its sending state until the page is left; if the browser has not left after ten seconds, the form is given back and the success is shown in place. A redirect that leads to an error, or to an answer that is not an HTML page, is handled like any other response: the redirect on its own says nothing about success. Three limits follow from sending with <code>fetch()</code>:
+        Messages are always set as text, never HTML. When <code>[data-form-error]</code> carries messages and no summary took focus, it takes focus itself (it gets <code>tabindex="-1"</code>), so focus and the messages are in one place. A server message describes one attempt: editing a field clears its message, and the next submit or a reset clears them all, so the server judges the new attempt and an old message never blocks it. That holds where the browser validates the form too (<code>data-submit</code> without <code>data-validate</code>): there a message is shown at its field, or in <code>[data-form-error]</code> with the control marked <code>aria-invalid</code>, and is never made the control&rsquo;s validity, so the browser has nothing to stop the next attempt with, however that attempt starts. An authored <code>[data-form-error]</code> gets its own content back for a later failure that carries no message. An answer with one of those statuses and nothing readable in it still says that the data was not accepted.</li>
+      <li><strong>Denied, busy, failure:</strong> the <code>[data-form-error]</code> element is shown with the message for that outcome. Author one (with <code>role="alert"</code>) to control the copy and placement; otherwise a <code>&lt;p data-form-error role="alert"&gt;</code> is created at the top of the form. Its text is the first of these that exists: the server&rsquo;s own words when it answered with a 4xx (a problem&rsquo;s <code>detail</code>), the outcome&rsquo;s <code>data-message-*</code> attribute on the form, what you wrote in the element, the built-in default. A 413 that names its limit shows that sentence, and one that does not says that the form is too large to send. A 5xx always shows the form&rsquo;s own text: what a server says about its own trouble is for its operator, and a listener can still read it in <code>vb:response</code>.</li>
+      <li><strong>Redirect:</strong> when the server answers with a redirect that leads to a page that loads, or with a 2xx that names the page in a <code>Location</code> header, the page goes to that address, as it would for a native form. A <code>Location</code> that is not an <code>http</code> or <code>https</code> address is not followed, and neither is one that comes with a JSON body: a REST 201 names the resource it made, which is not a page for a person, so that answer is a success with its data. A <code>Location</code> that names this very page with a fragment loads the page again. The form is marked <code>data-success</code> and stays in its sending state until the page is left; if the browser has not left after ten seconds, the form is given back and the success is shown in place. A redirect that leads to an error, or to an answer that is not an HTML page, is handled like any other response: the redirect on its own says nothing about success. Three limits follow from sending with <code>fetch()</code>:
         <ul>
           <li>the destination is requested twice, once by <code>fetch()</code> and once when the page goes there, so it must be safe to request again (a one-time message shown on that page may already be used up);</li>
           <li>a redirect to another site is followed only if that site allows the request (CORS). If it does not, the form reports a failure even though your server accepted the post. For a flow that ends on another site, such as a payment page, submit natively: leave out <code>data-submit</code>;</li>
-          <li>a redirect back to the form&rsquo;s own page is not taken as acceptance: the form is not marked <code>data-success</code>, so a draft saved by <code>data-autosave</code> survives. A form with an <code>id</code> is re-rendered in place from that page, with one request; a form without one cannot be found in it, and the page loads again.</li>
+          <li>a redirect back to the form&rsquo;s own page is not taken as acceptance: the form is not marked <code>data-success</code>, so a draft saved by <code>data-autosave</code> survives. A form with an <code>id</code> is re-rendered in place from that page, with one request; a form without one cannot be found in it, and the page loads again;</li>
+          <li>a redirect that ends on a page asking for a password (a session that has ended) is followed, and is not taken as acceptance either: the draft is there when the user comes back.</li>
         </ul>
       </li>
       <li>The next submit clears <code>data-success</code>/<code>data-error</code> and re-hides those elements. A reset clears <code>data-error</code>, the error region and the server&rsquo;s messages. It leaves a success message in place, so a page can reset the form after a success to take another entry.</li>
@@ -640,7 +643,8 @@ crumbLabel: Native Elements
     <ul>
       <li>A key finds its field by path, without regard to case: <code>#/customer/email</code>, <code>customer.email</code>, <code>Customer.Email</code> and <code>customer[email]</code> all name the control whose <code>name</code> is <code>customer[email]</code>.</li>
       <li>When no control has the path and it ends in numbers, the numbers are dropped and it is tried once more, so <code>#/lists/0</code> finds the <code>lists[]</code> checkbox group. A group&rsquo;s message is shown with its fieldset&rsquo;s legend.</li>
-      <li>A message with no field to go to is shown for the form as a whole, in <code>[data-form-error]</code>. So is the problem&rsquo;s own <code>detail</code>, which leads. A <code>title</code> is shown only when the problem has a <code>type</code> of its own: for <code>about:blank</code> it is only the status phrase.</li>
+      <li>A message with no field to go to is shown for the form as a whole, in <code>[data-form-error]</code>. So is the problem&rsquo;s own <code>detail</code>, which leads, and each entry of an <code>errors</code> list that is plain text (Rails&rsquo; <code>errors.full_messages</code>). A <code>title</code> is shown only when the problem has a <code>type</code> of its own: for <code>about:blank</code> it is only the status phrase.</li>
+      <li>Another shape (a framework&rsquo;s own) gives the form-level text for the outcome and nothing at the fields. Send one of the two shapes above, or show the messages yourself from <code>vb:response</code>.</li>
       <li>A list of messages for one field is joined with a space. No message is dropped.</li>
     </ul>
     <p><strong>Without JavaScript</strong> the server cannot answer with JSON: it renders the page again with the messages in it, which is the next section. An endpoint that does both looks at the <code>Accept</code> header.</p>
@@ -652,7 +656,7 @@ crumbLabel: Native Elements
       <li>The answer is a 2xx without the form: what is in its <code>&lt;main&gt;</code> replaces the form, or what is in its <code>&lt;body&gt;</code> when it has no <code>&lt;main&gt;</code>. For a fragment that is all of it. This suits a confirmation.</li>
       <li>The answer is not a 2xx and does not hold the form (a proxy&rsquo;s error page, a login page): nothing is rendered. The status decides the outcome, and the form keeps what the user entered.</li>
     </ol>
-    <p><strong>Give the form an <code>id</code></strong>, and keep it in the page the server renders. A form without one cannot find itself in the answer: a refusal is then shown as a failure, and a 2xx page has the whole of its <code>&lt;main&gt;</code> put where the form was. The console says so once when it happens.</p>
+    <p><strong>Give the form an <code>id</code></strong> that nothing else in your pages uses, and keep it in the page the server renders. A form without one cannot find itself in the answer: a refusal is then shown as a failure, and a 2xx page has the whole of its <code>&lt;main&gt;</code> put where the form was. The same happens when the answer holds the form and not its <code>id</code>. The console says so once when it happens.</p>
     <p>For an error the server renders the markup the form produces itself. A <code>&lt;form-field&gt;</code> that arrives with <code>data-invalid</code> and text in its error output shows that text as the server&rsquo;s message for the value that was sent: it stays until the user edits the field or submits again, and it is not the field&rsquo;s standing message for other errors. A summary that is not <code>hidden</code> and lists errors is shown as it is, with or without script, until the next submit.</p>
     <code-block language="html" show-lines label="A form the server sends back with an error" data-escape><form id="profile" action="/profile" method="post" data-validate data-submit="fetch">
   <section data-form-summary role="alert" tabindex="-1">
@@ -669,35 +673,75 @@ crumbLabel: Native Elements
   </form-field>
   <button type="submit">Save</button>
 </form></code-block>
+    <p><strong>Taken, or refused.</strong> The status is not all an answer says, because many frameworks render an invalid form again with a 200.</p>
+    <ul>
+      <li>An answer that shows an error was refused, whatever its status: a control or a field marked invalid (<code>aria-invalid="true"</code>, <code>data-invalid</code>), a summary that lists errors, or a <code>[data-form-error]</code> that is not <code>hidden</code>.</li>
+      <li>The server took the data when the answer is a 2xx that no redirect led to, shows no error, and is not a page asking for a password put where the form was. Only then is a draft saved by <code>data-autosave</code> cleared.</li>
+      <li>A refusal that brings the form back and says nothing (its message was beside the form, or the page had none) does not end in silence. The form shows its <code>[data-form-error]</code> with the text for what the status means, <code>data-error</code> names it, and focus goes there. Put every message inside the <code>&lt;form&gt;</code>: only the form is taken from the answer.</li>
+    </ul>
     <p>After the replacement:</p>
     <ul>
-      <li><strong>Focus</strong> goes to the visible error summary; failing that to the first control with <code>aria-invalid="true"</code>; failing that to an element with <code>autofocus</code>; failing that to the first heading or to an element with <code>role="status"</code> or <code>role="alert"</code>; failing that to the first element that arrived. The move is what tells a screen-reader user that the page changed.</li>
-      <li><strong>Files</strong> the user had chosen go to the file input of the same name in the form that arrives, when the server refused the post. A full page load would lose them. After a 2xx the new form starts without them.</li>
-      <li><strong>Scripts</strong> in the answer do not run, and what it holds in <code>&lt;noscript&gt;</code> stays text. The HTML is your own application&rsquo;s, so it is not sanitised. HTML from another origin is never rendered.</li>
-      <li><strong>The form that arrives</strong> is enhanced like any form added to the page. A draft saved by <code>data-autosave</code> is not put back over it: what the server rendered is its answer. A 2xx that no redirect led to clears the draft; a refusal keeps it for a later visit.</li>
-      <li><strong>Addresses</strong> in the answer are read against the page&rsquo;s own address, not the one that answered. Write a form&rsquo;s <code>action</code> as a full path when the two can differ.</li>
+      <li><strong>Focus</strong> goes to the visible error summary; failing that to the first control with <code>aria-invalid="true"</code>; failing that to an element with <code>autofocus</code>; failing that to the first heading, or element with <code>role="status"</code> or <code>role="alert"</code>, that says something; failing that to the first element that arrived, or to its first control when that element is a form. The move is what tells a screen-reader user that the page changed. Focus is taken only from the form that went: when the user has gone on to another part of the page, what arrived is announced instead.</li>
+      <li><strong>Files</strong> the user had chosen go back to the file inputs they were chosen in, when the server refused the post. A full page load would lose them. After an acceptance the new form starts without them.</li>
+      <li><strong>Scripts:</strong> <code>&lt;script&gt;</code> elements in the answer are taken out and do not run, and what the answer holds in <code>&lt;noscript&gt;</code> stays text. The HTML is your own application&rsquo;s, so it is not sanitised: an event-handler attribute or a frame in it works as it would in a page. HTML from another origin is never rendered.</li>
+      <li><strong>A draft</strong> saved by <code>data-autosave</code> is not put back over the form the server rendered for the data it was sent: that form is its answer. A form a redirect led to is rendered as for any visit, and there the draft is put back. Another form in the page that arrived keeps its own draft.</li>
+      <li><strong>Addresses:</strong> a form that arrives posts where it would in a page loaded from the answer. A missing <code>action</code> is the address that answered, and a relative <code>action</code> or <code>formaction</code> is read against it. Links and images in what arrives are read against the page&rsquo;s own address.</li>
+      <li><strong>An answer that is only text</strong> (<code>echo "Thanks"</code>) is shown as a status paragraph.</li>
     </ul>
     <p>A 2xx labelled as HTML with nothing in it is an ordinary success: the form stays and shows its success message. To keep HTML from being rendered at all, set <code>data-response="json"</code>.</p>
+
+    <h4 id="after-the-re-render">After the re-render</h4>
+    <p>The form that arrives is a new element. It is enhanced like any form added to the page, but what your own code attached to the old form has gone with it: a listener on the form element, a widget inside it. Two things keep that from mattering:</p>
+    <ul>
+      <li>Listen on the document. <code>vb:beforesubmit</code>, <code>vb:request</code> and <code>vb:response</code> all bubble, so one listener hears every form, the next one included.</li>
+      <li>Attach things again on <code>vb:rerender</code>. It fires on what arrived, after the replacement and before focus moves, and bubbles. Its <code>detail</code> is <code>{ form, replacement, response }</code>: the form that went, the form that took its place (<code>null</code> when the answer did not hold the form) and the response.</li>
+    </ul>
+    <code-block language="js" show-lines label="An editor inside the form, set up again in the form that arrives">document.addEventListener('vb:rerender', (event) => {
+  const { replacement } = event.detail;
+  const field = replacement?.querySelector('[data-editor]');
+  if (field) startEditor(field);
+});</code-block>
+    <p>Bot protection uses the same event: what it learned about the person at the first form goes to the one that arrives, so a corrected form is not taken for a bot&rsquo;s.</p>
+
+    <h4 id="what-your-server-must-do">What your server must do</h4>
+    <ul>
+      <li><strong>Refuse with a status that is not a 2xx</strong> (422 for invalid data), or send the form back with its errors marked as above. A 200 with the form and no marked error reads as &ldquo;saved&rdquo;.</li>
+      <li><strong>Ask for a sign-in with a 401 or a redirect</strong>, never with a 200 in answer to the post. A 2xx page that does not hold the form takes the form&rsquo;s place, so a sign-in page sent with a 200 takes the place of what the user typed. (A draft survives it; a form without <code>data-autosave</code> has none.)</li>
+      <li><strong>Redirect after a write with 303</strong>, or answer a script with 204 and <code>Location</code>. Never 301 or 302 for a PUT, PATCH or DELETE: <code>fetch()</code> repeats those against the address the redirect names.</li>
+      <li><strong>Keep the form&rsquo;s <code>id</code></strong> in every page that renders it, and its messages inside it.</li>
+    </ul>
+
+    <h4 id="when-not-to-use-fetch-mode">When not to use fetch mode</h4>
+    <p>Fetch mode is for a form whose answer is about the form: saved, refused, try again. Leave a form native (no <code>data-submit</code>) when its answer is a page of its own:</p>
+    <ul>
+      <li>a search or a filter, whose answer is a list of results: with an <code>id</code> only the form would be re-rendered, and without one the whole results page would be put where the form was;</li>
+      <li>a form whose answer is a download, or a flow that ends on another site (a payment page);</li>
+      <li>a small form inside a table row or a toolbar whose answer is the whole page again.</li>
+    </ul>
     <p><strong>Without JavaScript</strong> the browser loads that same answer as a page. That is the point of the rule: one response serves both, and the form looks the same afterwards.</p>
 
     <h3 id="time-limit">The time limit, and a busy server</h3>
-    <p>A request without files is abandoned after 30 seconds. <code>data-timeout</code> on the form sets the limit in milliseconds, and <code>0</code> means none. A request with a file selected has no limit, whatever the attribute says, because an upload takes as long as the file is large.</p>
-    <code-block language="html" label="Ten seconds for a search, no limit for a report" data-escape><form action="/search" method="get" data-submit="fetch" data-timeout="10000">…</form>
-<form action="/reports" method="post" data-submit="fetch" data-timeout="0">…</form></code-block>
+    <p>A request without files is abandoned after 30 seconds. <code>data-timeout</code> on the form sets the limit in milliseconds, and <code>0</code> means none. A request with a file selected has no limit unless you set one, because an upload takes as long as the file is large and only you know how long is too long; a <code>data-timeout</code> you write counts for it too.</p>
+    <code-block language="html" label="Ten seconds for a quote, no limit for a report, two minutes for an upload" data-escape><form id="quote" action="/quotes" method="post" data-submit="fetch" data-timeout="10000">…</form>
+<form id="report" action="/reports" method="post" data-submit="fetch" data-timeout="0">…</form>
+<form id="avatar" action="/avatar" method="post" enctype="multipart/form-data"
+      data-submit="fetch" data-timeout="120000">…</form></code-block>
     <p>When the limit passes the outcome is <code>failure</code>, and the message says that no answer arrived (<code>data-message-timeout</code>). It does not say that nothing was sent: the page cannot know whether the server acted on a request it stopped waiting for. Nothing the user entered is cleared, the selected files and a saved draft stay, and the form can be sent again. Two things follow:</p>
     <ul>
       <li>A server that must not act twice on one submission reads an <code>Idempotency-Key</code>. Send one as a header field: <code>&lt;input type="hidden" data-header="Idempotency-Key" value="&hellip;"&gt;</code>, with a value the server rendered for this form.</li>
       <li>A response that is meant to be a download belongs to the browser. Leave such a form on <code>data-submit="native"</code>.</li>
     </ul>
-    <p>A server that answers 429, or 503 with a <code>Retry-After</code> header, is <code>busy</code>. The form waits for as long as the header says, at most a minute: the submit control stays <code>aria-disabled</code> and a submit is dropped. With no header the form can be sent again at once. A button that closes a dialog (<code>formmethod="dialog"</code>) is never held back, and closing the dialog does not end the wait: opened again before the delay is over, the form is still held and still says why.</p>
+    <p>A server that answers 429, or 503 with a <code>Retry-After</code> header, is <code>busy</code>. The form waits for as long as the header says, at most a minute: every submit control of the form stays <code>aria-disabled</code> and a submit is dropped. With no header the form can be sent again at once. A reset empties the fields and leaves the wait and its message. When the wait is over the message changes to say that the form can be sent again (<code>data-message-retry</code>), and because <code>[data-form-error]</code> is an alert the new words are announced as well.</p>
+    <p>A button that closes a dialog (<code>formmethod="dialog"</code>) is never held back: not by a wait, and not by a request that is still pending. The dialog closes, the wait or the request goes on, and the form says how it ended when the dialog is opened again.</p>
     <p><strong>Without JavaScript</strong> the browser waits for as long as it waits, and shows the server&rsquo;s own page for a 429.</p>
 
     <h3 id="taking-over-rendering">Taking over rendering</h3>
-    <p>After every request that was sent, fetch mode dispatches <code>vb:response</code> on the form: once, after the form is released, and before anything is shown. It bubbles. Its <code>detail</code> is <code>{ form, submitter, request, response, outcome, text, data }</code>.</p>
+    <p>After every request that was sent, fetch mode dispatches <code>vb:response</code> on the form: once, after the form is released, and before anything is shown. It bubbles. Its <code>detail</code> is <code>{ form, submitter, request, response, outcome, text, data, timedOut }</code>.</p>
     <ul>
       <li>A body can be read only once, so the form reads it and passes it on: <code>text</code> is the body, and <code>data</code> is the parsed JSON when the answer was JSON.</li>
-      <li>When no answer arrived (the network failed, or the time limit passed) <code>response</code> is <code>null</code>, <code>text</code> is empty and <code>outcome</code> is <code>failure</code>.</li>
-      <li>Call <code>preventDefault()</code> to say that you rendered the outcome yourself. The form then does nothing more: it sets no state, shows no message, follows no redirect, resets nothing and waits for no delay.</li>
+      <li>When no answer arrived (the network failed, or the time limit passed) <code>response</code> is <code>null</code>, <code>text</code> is empty and <code>outcome</code> is <code>failure</code>. <code>timedOut</code> is <code>true</code> when it was the time limit.</li>
+      <li>A loading button has its label back by the time the event fires, so what you do to the button stays.</li>
+      <li>Call <code>preventDefault()</code> to say that you rendered the outcome yourself. The form then does nothing more: it sets no state, shows no message, follows no redirect, resets nothing and waits for no delay. That includes <code>data-success</code>, which is what clears a draft saved by <code>data-autosave</code>: after an accepted outcome you rendered yourself, set <code>data-success</code> on the form, or reset it, to clear the draft.</li>
     </ul>
     <code-block language="js" show-lines label="A page that shows a saved record itself">document.addEventListener('vb:response', (event) => {
   const { form, outcome, data } = event.detail;
@@ -712,7 +756,7 @@ crumbLabel: Native Elements
     <p>A submit button with <code>data-loading</code> shows a spinner and <code>aria-busy</code> only once a submission actually proceeds: an invalid submit, a cancelled <code>vb:beforesubmit</code> or any <code>preventDefault()</code> on the native submit leaves it alone. In fetch mode it reverts when <code>data-submitting</code> is cleared; in event mode clear it yourself with <code>delete button.dataset.loadingActive</code> when your handler finishes (or let <code>data-loading-timeout</code>, default 10&nbsp;s, revert it).</p>
 
     <h3>Translating built-in text</h3>
-    <p>Every string the coordinator writes can be overridden on the <code>&lt;form&gt;</code> (fieldset- and field-level attributes win where noted). For the form-level error the server&rsquo;s own words come first when it sends any, then the attribute, then what you wrote inside <code>[data-form-error]</code>, then the default.</p>
+    <p>Every string the coordinator writes can be overridden on the <code>&lt;form&gt;</code> (fieldset- and field-level attributes win where noted). For the form-level error the server&rsquo;s own words come first when it answers with a 4xx and sends any, then the attribute, then what you wrote inside <code>[data-form-error]</code>, then the default.</p>
     <table class="props-table">
       <thead>
         <tr>
@@ -755,11 +799,15 @@ crumbLabel: Native Elements
         </tr>
         <tr>
           <td><code>data-message-denied</code></td>
-          <td>&ldquo;This was refused. Sign in again, then try once more.&rdquo; &mdash; the outcome <code>denied</code></td>
+          <td>&ldquo;This was refused. You may need to sign in again.&rdquo; &mdash; the outcome <code>denied</code></td>
         </tr>
         <tr>
           <td><code>data-message-busy</code></td>
           <td>&ldquo;The server is busy. Wait a moment, then try again.&rdquo; &mdash; the outcome <code>busy</code></td>
+        </tr>
+        <tr>
+          <td><code>data-message-retry</code></td>
+          <td>&ldquo;You can try again now.&rdquo; &mdash; takes the place of the <code>busy</code> text when the delay the server asked for is over</td>
         </tr>
         <tr>
           <td><code>data-message-rejected</code></td>
