@@ -123,15 +123,28 @@ function place(holder, path, at, value) {
     : (segment === '' ? String(Object.keys(holder).length) : String(segment));
   const has = key in holder;
 
+  // An index past the end of a list leaves places empty before it. A
+  // request may leave only so many, all told: a name is a few bytes and
+  // each of its indices could otherwise cost a thousand places.
+  if (Array.isArray(holder) && typeof key === 'number' && key > holder.length) {
+    gapsLeft -= key - holder.length;
+    if (gapsLeft < 0) throw new RangeError(TOO_SPARSE);
+  }
+
   if (at === path.length - 1) {
     holder[key] = has ? merge(holder[key], value) : value;
     return holder;
   }
 
   const next = path[at + 1];
+  const wantsList = typeof next === 'number' || next === '';
   let child = holder[key];
   if (!has) {
     child = container(next);
+  } else if (LISTS.has(child) && wantsList) {
+    // Two values made a list of this place already: it is the list the
+    // name now appends to, whichever came first (F-N5).
+    CONTAINERS.add(child);
   } else if (!CONTAINERS.has(child)) {
     // A container under a plain value: a list starts with that value, an
     // object keeps it under the empty key (F-N5).
@@ -144,16 +157,37 @@ function place(holder, path, at, value) {
   return holder;
 }
 
+/** Most places one structure may leave empty in its lists (F-N3). */
+const MAX_GAPS = 10000;
+const TOO_SPARSE = 'The field names leave too many gaps in their lists.';
+/** What is left of MAX_GAPS while toStructure() runs. It runs to the end without yielding. */
+let gapsLeft = Infinity;
+
 /**
  * Build one structure from entries, by the name path rules (F-N1 to F-N5).
- * Every object in it has no prototype.
+ * Every object in it has no prototype. A name that is not a path, or is
+ * empty, is one key of the root as it stands.
+ *
+ * An index past the end of a list fills the places before it with null,
+ * as the rules ask, so a hostile request could name far more places than
+ * it sends bytes. One structure may leave 10,000 places empty in all;
+ * past that this throws a RangeError, and readForm() answers 400.
  *
  * @param {Iterable<[string, unknown]>} entries
  * @returns {Record<string, any>}
  */
 export function toStructure(entries) {
   const root = container('key');
-  for (const [name, value] of entries) place(root, parsePath(name) ?? [name], 0, value);
+  gapsLeft = MAX_GAPS;
+  try {
+    for (const [name, value] of entries) {
+      const path = name === '' ? null : parsePath(name);
+      if (path === null) root[name] = name in root ? merge(root[name], value) : value;
+      else place(root, path, 0, value);
+    }
+  } finally {
+    gapsLeft = Infinity;
+  }
   return root;
 }
 
@@ -163,6 +197,26 @@ export function toStructure(entries) {
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 /** What a `_method` entry on a POST may ask for (F-Z1). */
 const OVERRIDES = new Set(['put', 'patch', 'delete']);
+
+/**
+ * The entries of a form or a query as one structure, within two limits a
+ * hostile request would otherwise use against the server: how many fields
+ * there are, and how many empty places their names leave in lists.
+ *
+ * @param {Iterable<[string, unknown]>} entries
+ * @param {number} maxFields
+ * @returns {{ ok: true, data: Record<string, any> } | { ok: false, status: 400 | 413, detail: string }}
+ */
+function structureOf(entries, maxFields) {
+  const list = [...entries];
+  if (list.length > maxFields) return { ok: false, status: 413, detail: `The form has more than ${maxFields} fields.` };
+  try {
+    return { ok: true, data: toStructure(list) };
+  } catch (error) {
+    if (error instanceof RangeError) return { ok: false, status: 400, detail: error.message };
+    throw error;
+  }
+}
 
 /**
  * Read the request body, giving up as soon as it passes the limit: the
@@ -212,16 +266,26 @@ export async function readBody(request, limit) {
  * method, and the entry is removed. On any other method `_method` is data
  * like any other and changes nothing (F-Z5).
  *
+ * What comes back is what the client chose to send, so a handler reads
+ * the fields it knows by name and checks each one: a field it expects as
+ * text may be a list or an object (`name[x]=1`), and an object built from
+ * a form has no prototype, so `String()` of it throws. Do not copy `data`
+ * onto an ordinary object with `Object.assign`: a field named `__proto__`
+ * would become that object's prototype.
+ *
  * @param {{ method: string, url: string, headers: Headers, body: ReadableStream<Uint8Array> | null }} request
- * @param {{ limit?: number }} [options] - limit: most bytes of body to read (default 1 MB)
+ * @param {{ limit?: number, maxFields?: number }} [options] - limit: most
+ *   bytes of body to read (default 1 MB). maxFields: most fields a form or
+ *   a query may have (default 1000)
  * @returns {Promise<
  *   { ok: true, method: string, encoding: 'json' | 'urlencoded' | 'multipart' | 'query', data: Record<string, any> }
  *   | { ok: false, status: 400 | 413, detail: string }>}
  */
-export async function readForm(request, { limit = 1048576 } = {}) {
+export async function readForm(request, { limit = 1048576, maxFields = 1000 } = {}) {
   const method = request.method.toUpperCase();
   if (!BODY_METHODS.has(method)) {
-    return { ok: true, method, encoding: 'query', data: toStructure(new URL(request.url).searchParams) };
+    const built = structureOf(new URL(request.url).searchParams, maxFields);
+    return built.ok ? { ok: true, method, encoding: 'query', data: built.data } : built;
   }
 
   const bytes = await readBody(request, limit);
@@ -237,7 +301,9 @@ export async function readForm(request, { limit = 1048576 } = {}) {
 
   if (/^\s*application\/x-www-form-urlencoded\b/i.test(type)) {
     encoding = 'urlencoded';
-    data = toStructure(new URLSearchParams(new TextDecoder().decode(bytes)));
+    const built = structureOf(new URLSearchParams(new TextDecoder().decode(bytes)), maxFields);
+    if (!built.ok) return built;
+    data = built.data;
   } else if (/^\s*multipart\/form-data\b/i.test(type)) {
     encoding = 'multipart';
     let form;
@@ -247,7 +313,9 @@ export async function readForm(request, { limit = 1048576 } = {}) {
       return { ok: false, status: 400, detail: 'The body is not a valid multipart form.' };
     }
     // An empty file input sends a file with no name and no content: leave it out.
-    data = toStructure([...form].filter(([, value]) => typeof value === 'string' || value.size > 0 || value.name !== ''));
+    const built = structureOf([...form].filter(([, value]) => typeof value === 'string' || value.size > 0 || value.name !== ''), maxFields);
+    if (!built.ok) return built;
+    data = built.data;
   } else {
     encoding = 'json';
     let parsed;
@@ -288,15 +356,18 @@ export function acceptsHtml(request) {
 
 /**
  * Is the browser navigating to the answer (a form with no script), as
- * opposed to a script reading it? Browsers say so in Sec-Fetch-Mode; for
- * one that does not send it, a client that accepts HTML is taken to be
- * navigating.
+ * opposed to a script reading it? Browsers say so in Sec-Fetch-Mode. They
+ * leave it out on plain http at a name that is not this machine, and
+ * older ones never send it. Then `Accept` decides: a navigation accepts
+ * HTML and never asks for JSON by name; a script that follows the
+ * contract always names problem JSON.
  * @param {{ headers: Headers }} request
  * @returns {boolean}
  */
 export function isNavigation(request) {
   const mode = request.headers.get('sec-fetch-mode');
-  return mode === null ? acceptsHtml(request) : mode.toLowerCase() === 'navigate';
+  if (mode !== null) return mode.toLowerCase() === 'navigate';
+  return acceptsHtml(request) && !/application\/([\w.-]+\+)?json\b/i.test(request.headers.get('accept') ?? '');
 }
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -338,7 +409,7 @@ export function page(status, { title, messages = [], list = [], back = null }, h
   ];
   if (list.length) parts.push(`<ul>\n${list.map((text) => `<li>${escapeHtml(text)}</li>`).join('\n')}\n</ul>`);
   if (back) {
-    parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps what you entered.</p>');
+    parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
     if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">Or open the form again, empty</a></p>`);
   }
   const html = `<!doctype html>

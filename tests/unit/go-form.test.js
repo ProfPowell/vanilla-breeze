@@ -65,12 +65,44 @@ describe('readForm (server rule 1)', () => {
     assert.equal(read.data.title, 'T');
   });
 
-  it('[F-N3 F-N4] names written to hurt it cost nothing', async () => {
+  it('[F-N3 F-N4] a name over a limit is one key, and no name reaches a prototype', async () => {
     const deep = `a${'[b]'.repeat(40)}`;
     const read = await readForm(post(`a%5B999999999%5D=x&__proto__%5Bpolluted%5D=yes&${encodeURIComponent(deep)}=z`, FORM));
     assert.equal(read.data['a[999999999]'], 'x');
     assert.equal(read.data[deep], 'z');
     assert.equal({}.polluted, undefined);
+  });
+
+  it('[F-N3] field names cannot make it build far more than was sent', async () => {
+    // Each k<i>[999]=x is nine bytes of name for a list of a thousand places.
+    const sparse = (count, levels = 1) => Array.from({ length: count }, (_, i) => `k${i}${'%5B999%5D'.repeat(levels)}=x`).join('&');
+    const refused = { ok: false, status: 400, detail: 'The field names leave too many gaps in their lists.' };
+    assert.deepEqual(await readForm(post(sparse(900), FORM)), refused);
+    assert.deepEqual(await readForm(post(sparse(3, 7), FORM)), refused);
+    assert.deepEqual(await readForm(new Request(`${URL_}?${sparse(900)}`)), refused);
+    const data = new FormData();
+    for (let i = 0; i < 900; i += 1) data.append(`k${i}[999]`, 'x');
+    assert.deepEqual(await readForm(new Request(URL_, { method: 'POST', body: data })), refused);
+
+    // A few gaps are a form's own business, and what is built stays small.
+    const read = await readForm(post(sparse(10), FORM));
+    assert.equal(read.ok, true);
+    assert.equal(read.data.k9.length, 1000);
+    assert.ok(JSON.stringify(read.data).length < 60000);
+    // The budget is per request: the next one starts afresh.
+    assert.equal((await readForm(post(sparse(10), FORM))).ok, true);
+    assert.throws(() => toStructure(Array.from({ length: 900 }, (_, i) => [`k${i}[999]`, 'x'])), RangeError);
+  });
+
+  it('[F-Z1] a form with more fields than the limit is refused before anything is built', async () => {
+    const fields = (count) => Array.from({ length: count }, (_, i) => `k${i}=x`).join('&');
+    assert.deepEqual(await readForm(post(fields(1001), FORM)), { ok: false, status: 413, detail: 'The form has more than 1000 fields.' });
+    assert.equal((await readForm(post(fields(1000), FORM))).ok, true);
+    assert.deepEqual(await readForm(post('a=1&b=2&c=3', FORM), { maxFields: 2 }), { ok: false, status: 413, detail: 'The form has more than 2 fields.' });
+    assert.equal((await readForm(new Request(`${URL_}?a=1&b=2&c=3`), { maxFields: 2 })).status, 413);
+    const data = new FormData();
+    for (let i = 0; i < 5; i += 1) data.append(`k${i}`, 'x');
+    assert.equal((await readForm(new Request(URL_, { method: 'POST', body: data }), { maxFields: 4 })).status, 413);
   });
 
   for (const vector of JSON.parse(readFileSync('tests/fixtures/form-contract/paths.json', 'utf8'))) {
@@ -90,6 +122,28 @@ describe('answering (server rules 3 and 4)', () => {
     assert.deepEqual([nav, fetched, api].map(isNavigation), [true, false, false]);
     assert.deepEqual([nav, fetched, api].map(acceptsHtml), [true, true, false]);
     assert.equal(isNavigation(new Request(URL_, { headers: { accept: 'text/html' } })), true);
+  });
+
+  it('[F-Z3 F-Z4] without Sec-Fetch-Mode, a request that asks for problem JSON is a script, not a navigation', async () => {
+    // A browser leaves Sec-Fetch-* out on plain http at a name that is not
+    // this machine, and older ones never send it. Fetch mode's Accept says
+    // what it is; a navigation's never names JSON.
+    const plain = (accept) => new Request(URL_, { method: 'POST', headers: { accept, referer: 'https://site.test/form' } });
+    const fetchMode = plain('text/html, application/problem+json;q=0.9, application/json;q=0.8');
+    const browser = plain('text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8');
+    assert.deepEqual([fetchMode, browser, plain('application/json, application/problem+json'), plain('*/*')].map(isNavigation), [false, true, false, false]);
+
+    assert.equal(seeOther(fetchMode, '/done').status, 204);
+    assert.equal(seeOther(browser, '/done').status, 303);
+    assert.equal(invalid(fetchMode, { errors }).headers.get('content-type'), 'application/problem+json');
+    assert.equal(invalid(browser, { errors }).headers.get('content-type'), 'text/html; charset=utf-8');
+    // A handler that renders the form again still answers fetch mode with the page.
+    assert.equal(invalid(fetchMode, { errors }, { render: () => '<form id="f"></form>' }).headers.get('content-type'), 'text/html; charset=utf-8');
+  });
+
+  it('the generated page does not promise more than Back keeps', async () => {
+    const html = await invalid(nav, { errors }).text();
+    assert.match(html, /Use your browser&#39;s Back button to return to the form\. It keeps most of what you entered; a password or a chosen file may have to be entered again\./);
   });
 
   it('[F-Z3] seeOther is 303 for a navigation and 204 with Location for a fetch', () => {
