@@ -152,6 +152,33 @@ test('[F-O2] a 201 with Location and a JSON body is data, not a place to go', as
   expect(page.url()).not.toContain('/__form/landed');
 });
 
+test('[F-O2] a Location that names this very page with a fragment loads the page again, as a native post would', async ({ page }) => {
+  await loadForm(page, FORM('/__form/ok'));
+  const here = page.url();
+  await page.evaluate((to) => {
+    /** @type {any} */ (window).before = true;
+    /** @type {HTMLElement} */ (document.getElementById('f')).setAttribute('action', to);
+  }, answer({ status: '204', 'h.location': `${here}#saved` }));
+  await page.click('#go');
+  await page.waitForFunction(() => !(/** @type {any} */ (window).before) && !!document.querySelector('#f[data-vb-enhanced]'));
+  expect(page.url()).toBe(`${here}#saved`);
+});
+
+test('a copy of an enhanced form is a form like any other: it is enhanced when it joins the page', async ({ page }) => {
+  await loadForm(page, FORM('/__form/ok'));
+  await page.evaluate(() => {
+    const copy = /** @type {HTMLFormElement} */ (/** @type {HTMLElement} */ (document.getElementById('f')).cloneNode(true));
+    copy.id = 'copy';
+    /** @type {HTMLElement} */ (copy.querySelector('#go')).id = 'go2';
+    /** @type {HTMLElement} */ (copy.querySelector('#t')).id = 't2';
+    /** @type {HTMLElement} */ (document.querySelector('main')).append(copy);
+    /** @type {any} */ (window).before = true;
+  });
+  await page.click('#go2');
+  await expect(page.locator('#copy')).toHaveAttribute('data-success', '');
+  expect(await page.evaluate(() => /** @type {any} */ (window).before)).toBe(true);
+});
+
 test('a message is text, never markup', async ({ page }) => {
   await loadForm(page, FORM(answer(problem(403, { detail: '<img src=x onerror="window.hit=1"> <b>bold</b>' }))));
   await page.click('#go');

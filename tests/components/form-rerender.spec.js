@@ -354,7 +354,7 @@ test('a form with no id needs none for a confirmation page, a redirect or an err
 
 // ── Where focus goes (F-R5) ──────────────────────────────────────────
 
-const AGAIN = (inner) => html(`<form id="f" action="/__form/ok" method="post" data-submit="fetch">${inner}<button id="go">Send</button></form>`, '422');
+const AGAIN = (inner, status = '422') => html(`<form id="f" action="/__form/ok" method="post" data-submit="fetch">${inner}<button id="go">Send</button></form>`, status);
 
 test('[F-R5] with no summary, focus goes to the first control marked invalid', async ({ page }) => {
   await loadForm(page, FORM(AGAIN(`<h2>Profile</h2><label for="a">A</label><input id="a" name="a" autofocus>
@@ -371,14 +371,20 @@ test('[F-R5] a summary that is hidden or lists nothing is passed over', async ({
 });
 
 test('[F-R5] failing those, an element with autofocus; failing that, the first heading or status region', async ({ page }) => {
-  await loadForm(page, FORM(AGAIN('<h2 id="h">Profile</h2><label for="a">A</label><input id="a" name="a"><label for="b">B</label><input id="b" name="b" autofocus>')));
+  // A form the server took and rendered again: there is no error to point at.
+  await loadForm(page, FORM(AGAIN('<h2 id="h">Profile</h2><label for="a">A</label><input id="a" name="a"><label for="b">B</label><input id="b" name="b" autofocus>', '200')));
   await page.click('#go');
   await expect(page.locator('#b')).toBeFocused();
 
-  await loadForm(page, FORM(AGAIN('<p>Intro</p><h2 id="h">Profile</h2><label for="a">A</label><input id="a" name="a">')));
+  await loadForm(page, FORM(AGAIN('<p>Intro</p><h2 id="h">Profile</h2><label for="a">A</label><input id="a" name="a">', '200')));
   await page.click('#go');
   await expect(page.locator('#h')).toBeFocused();
   await expect(page.locator('#h')).toHaveAttribute('tabindex', '-1');
+
+  // A heading or a status region with nothing in it says nothing: it is passed over.
+  await loadForm(page, FORM(AGAIN('<p role="status"></p><h2></h2><h3 id="h3">Details</h3><label for="a">A</label><input id="a" name="a">', '200')));
+  await page.click('#go');
+  await expect(page.locator('#h3')).toBeFocused();
 });
 
 test('[F-R5] with none of those, focus is not left on nothing: it goes to the first thing that arrived', async ({ page }) => {
@@ -524,4 +530,194 @@ test('[F-R3] a form whose id the answer does not hold, though it holds the form:
   await page.click('#go');
   await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
   expect(said).toHaveLength(1);
+});
+
+// ── Accepted, or refused? The status is not all an answer says ───────
+
+const UPLOAD = (action) => FORM(action, 'enctype="multipart/form-data" data-autosave="said-draft"')
+  .replace('<button', '<input type="file" id="doc" name="doc" aria-label="File"><button');
+const FILE = { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') };
+const drafts = (page, key) => page.evaluate((k) => Object.keys(localStorage).filter((name) => name.includes(k)).length, key);
+/** Mark the form, so that the one that arrives can be told from it. */
+const mark = (page) => page.evaluate(() => { /** @type {any} */ (document.getElementById('f')).first = true; });
+
+const SAYS = {
+  'a control marked invalid': '<label for="t">Title</label><input id="t" name="t" aria-invalid="true">',
+  'a field marked invalid': '<form-field data-invalid><label for="t">Title</label><input id="t" name="t"><output class="error" for="t">Enter a title.</output></form-field>',
+  'a summary that lists errors': '<section data-form-summary role="alert" tabindex="-1"><h2 data-summary-heading>Please fix 1 error:</h2><ul data-summary-list><li><a href="#t">Title: Enter a title.</a></li></ul></section><label for="t">Title</label><input id="t" name="t">',
+  'a form-level error that is shown': '<p data-form-error role="alert">That coupon has expired.</p><label for="t">Title</label><input id="t" name="t">',
+};
+
+for (const [what, inner] of Object.entries(SAYS)) {
+  test(`[F-R6 F-S3] a form that comes back with ${what} was refused, whatever its status: the file and the draft stay`, async ({ page }) => {
+    const back = `<form id="f" action="/__form/ok" method="post" enctype="multipart/form-data" data-submit="fetch">${inner}<input type="file" id="doc" name="doc" aria-label="File"><button id="go">Send</button></form>`;
+    await loadForm(page, UPLOAD(html(back, '200')), 'form[data-autosave-init]');
+    await page.fill('#t', 'draft text');
+    await expect.poll(() => drafts(page, 'said-draft')).toBe(1);
+    await page.setInputFiles('#doc', FILE);
+    await mark(page);
+    await page.click('#go');
+    await arrived(page);
+    expect(await page.locator('#doc').evaluate((el) => /** @type {HTMLInputElement} */ (el).files?.[0]?.name)).toBe('note.txt');
+    await page.waitForTimeout(200);
+    expect(await drafts(page, 'said-draft')).toBe(1);
+  });
+}
+
+const SIGN_IN = '<!doctype html><title>Sign in</title><main><h1 id="h">Sign in</h1><form action="/login" method="post"><label for="pw">Password</label><input id="pw" type="password" name="password"><button>Sign in</button></form></main>';
+
+test('[F-S3] a 2xx page that asks for a password is not the server taking the data: the draft is kept', async ({ page }) => {
+  await loadForm(page, FORM(html(SIGN_IN), 'data-autosave="signin-draft"'), 'form[data-autosave-init]');
+  await page.fill('#t', 'Half a page of work');
+  await expect.poll(() => drafts(page, 'signin-draft')).toBe(1);
+  await page.click('#go');
+  await expect(page.locator('#h')).toBeFocused();
+  await page.waitForTimeout(200);
+  expect(await drafts(page, 'signin-draft')).toBe(1);
+});
+
+test('[F-S3] a redirect that ends on a page asking for a password is followed, and the draft is kept', async ({ page }) => {
+  await loadForm(page, FORM(`/__form/redirect?to=${encodeURIComponent(html(SIGN_IN))}`, 'data-autosave="bounced-draft"'), 'form[data-autosave-init]');
+  await page.fill('#t', 'Half a page of work');
+  await expect.poll(() => drafts(page, 'bounced-draft')).toBe(1);
+  await page.click('#go');
+  await page.waitForURL('**/__form/answer**');
+  expect(await drafts(page, 'bounced-draft')).toBe(1);
+});
+
+test('[F-R3] a refusal that brings the form back and says nothing: the form says it, by the status, and focus goes there', async ({ page }) => {
+  const bare = (status) => html('<form id="f" action="/__form/ok" method="post" data-submit="fetch"><h2>Profile</h2><label for="t">Title</label><input id="t" name="t" value="again"><button id="go">Send</button></form>', status);
+  for (const [status, state, text] of [
+    ['422', 'invalid', 'This was not accepted. Check what you entered and try again.'],
+    ['403', 'denied', 'This was refused. You may need to sign in again.'],
+    ['500', 'failure', 'Something went wrong. Please try again.'],
+  ]) {
+    await loadForm(page, FORM(bare(status)));
+    await mark(page);
+    await page.click('#go');
+    await arrived(page);
+    await expect(page.locator('#f')).toHaveAttribute('data-error', state);
+    await expect(page.locator('#f [data-form-error]')).toHaveText(text);
+    await expect(page.locator('#f [data-form-error]')).toBeFocused();
+    await expect(page.locator('#t')).toHaveValue('again');
+  }
+});
+
+test('[F-R3] a refusal that says what is wrong in its own way is left to say it', async ({ page }) => {
+  await loadForm(page, FORM(html('<form id="f" action="/__form/ok" method="post" data-submit="fetch"><p id="said" role="alert">That email and password do not match.</p><label for="t">Title</label><input id="t" name="t"><button id="go">Send</button></form>', '422')));
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect(page.locator('#said')).toBeFocused();
+  await expect(page.locator('#f [data-form-error]')).toHaveCount(0);
+});
+
+// ── After the swap ───────────────────────────────────────────────────
+
+test('[F-R7] vb:rerender fires on what arrived, with the form that went and the form that took its place', async ({ page }) => {
+  const watch = () => page.evaluate(() => {
+    const old = document.getElementById('f');
+    return new Promise((resolve) => document.addEventListener('vb:rerender', (event) => {
+      const d = /** @type {CustomEvent} */ (event).detail;
+      const target = /** @type {Element} */ (event.target);
+      resolve({
+        target: target.id, inPage: target.isConnected, old: d.form === old, oldInPage: d.form.isConnected,
+        replacement: d.replacement === null ? null : d.replacement === target, status: d.response.status,
+        bubbles: event.bubbles, cancelable: event.cancelable, keys: Object.keys(d).sort(),
+      });
+    }, { once: true }));
+  });
+
+  await loadForm(page, FORM(html('<form id="f" action="/__form/ok" method="post" data-submit="fetch"><p id="msg">Again</p><button id="go">Send</button></form>', '422')));
+  let seen = watch();
+  await page.click('#go');
+  expect(await seen).toEqual({ target: 'f', inPage: true, old: true, oldInPage: false, replacement: true, status: 422, bubbles: true, cancelable: false, keys: ['form', 'replacement', 'response'] });
+
+  // A page that takes the form's place without holding it: there is no form to hand things on to.
+  await loadForm(page, FORM(html('<main><h1 id="h">Thanks</h1><p>We have it.</p></main>')));
+  seen = watch();
+  await page.click('#go');
+  expect(await seen).toMatchObject({ target: 'h', inPage: true, old: true, oldInPage: false, replacement: null, status: 200 });
+});
+
+test('[F-R5] an answer that is only text is shown as a status, and focus goes to it', async ({ page }) => {
+  await loadForm(page, FORM(html('Thanks, we have it.')));
+  await page.click('#go');
+  const status = page.locator('main p[role="status"]');
+  await expect(status).toHaveText('Thanks, we have it.');
+  await expect(status).toBeFocused();
+  await expect(page.locator('#f')).toHaveCount(0);
+});
+
+test('[F-R6] a file goes back to the input it was chosen in, not to the first of that name', async ({ page }) => {
+  const two = '<input type="file" id="a" name="files[]" aria-label="First"><input type="file" id="b" name="files[]" aria-label="Second">';
+  const back = html(`<form id="f" action="/__form/ok" method="post" enctype="multipart/form-data" data-submit="fetch"><p role="alert">Add a title.</p>${two}<button id="go">Send</button></form>`, '422');
+  await loadForm(page, FORM(back, 'enctype="multipart/form-data"').replace('<button', `${two}<button`));
+  await page.setInputFiles('#b', FILE);
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  const names = (id) => page.locator(id).evaluate((el) => [.../** @type {HTMLInputElement} */ (el).files ?? []].map((file) => file.name));
+  expect([await names('#a'), await names('#b')]).toEqual([[], ['note.txt']]);
+});
+
+test('[F-R5] focus is not taken from where the user has gone: what arrived is announced instead', async ({ page }) => {
+  await page.route('**/__form/late', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fulfill({ status: 422, contentType: 'text/html; charset=utf-8',
+      body: '<form id="f" action="/__form/ok" method="post" data-submit="fetch"><section data-form-summary role="alert" tabindex="-1"><h2 data-summary-heading>Please fix 1 error:</h2><ul data-summary-list><li><a href="#t">Title: Enter a title.</a></li></ul></section><label for="t">Title</label><input id="t" name="t" aria-invalid="true"><button id="go">Send</button></form>' });
+  });
+  await loadForm(page, `${FORM('/__form/late')}<label for="else">Elsewhere</label><input id="else">`);
+  await mark(page);
+  await page.click('#go');
+  await page.click('#else');
+  await page.keyboard.type('still typing');
+  await arrived(page);
+  await expect(page.locator('#else')).toBeFocused();
+  await page.keyboard.type(' here');
+  await expect(page.locator('#else')).toHaveValue('still typing here');
+  await expect(page.locator('[aria-live]', { hasText: 'Please fix 1 error' })).toHaveCount(1);
+});
+
+test('[F-R5] a form that comes back with nothing to point at: focus goes to its first control, not to the form itself', async ({ page }) => {
+  await loadForm(page, FORM(html('<form id="f" action="/__form/ok" method="post" data-submit="fetch"><input type="hidden" name="h" value="1"><label for="t">Title</label><input id="t" name="t"><button id="go">Send</button></form>')));
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect(page.locator('#t')).toBeFocused();
+  await expect(page.locator('#f')).not.toHaveAttribute('tabindex', /.*/);
+});
+
+test('[F-S3] another form on a page that takes the form\'s place keeps its own draft: only the form itself is the server\'s answer', async ({ page }) => {
+  const other = '<form id="other" action="/__form/ok" method="post" data-autosave="other-draft"><label for="x">Note</label><input id="x" name="x"><button>Save</button></form>';
+  await loadForm(page, FORM(html(`<main><h1 id="h">Thanks</h1>${other}</main>`), 'data-autosave="first-draft"'), 'form[data-autosave-init]');
+  await page.evaluate(() => localStorage.setItem('vb:autosave:other-draft', JSON.stringify({ data: { x: 'from an earlier visit' }, timestamp: Date.now() })));
+  await page.click('#go');
+  await expect(page.locator('#h')).toBeFocused();
+  await expect(page.locator('#x')).toHaveValue('from an earlier visit');
+});
+
+test('[F-R1] a form that arrives posts where it would with script off: its address is read against the one that answered', async ({ page }) => {
+  const sent = recordRequests(page);
+  const back = (action) => `<form id="f"${action === null ? '' : ` action="${action}"`} method="post" data-submit="fetch"><p role="alert">Add a title.</p><input name="t" value="T"><button id="go">Send</button><button id="alt" formaction="other">Other</button></form>`;
+  let hits = 0;
+  await page.route('**/__form/deep/save', (route) => {
+    hits += 1;
+    // First the form with no action of its own, then one with a relative address.
+    return route.fulfill({ status: 422, contentType: 'text/html; charset=utf-8', body: back(hits === 1 ? null : 'again') });
+  });
+  await page.route('**/__form/deep/again', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/__form/deep/other', (route) => route.fulfill({ status: 204 }));
+  await loadForm(page, FORM('/__form/deep/save'));
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  // No action: with script off the page would now be the one that answered, and the form would post to it.
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+  await page.click('#alt');
+  await expect.poll(() => sent.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/__form/deep/save', '/__form/deep/save', '/__form/deep/again', '/__form/deep/other']);
 });

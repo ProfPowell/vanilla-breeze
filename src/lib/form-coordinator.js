@@ -84,6 +84,8 @@ const OUTCOME_MESSAGE = {
   invalid: 'data-message-rejected',
 };
 
+/** Forms the coordinator has enhanced. */
+const ENHANCED = new WeakSet();
 /** Forms whose next submit event must pass through untouched (native mode). */
 const BYPASS = new WeakSet();
 /** Fetch-mode forms the console has been told about: no method, so a GET. */
@@ -888,16 +890,28 @@ function holdBack(form, button, asked) {
  * A redirect back to this very page is how some servers answer an invalid
  * post, with their own one-time messages. It is not taken as acceptance:
  * the page loads again, but the form is not marked data-success, so a
- * saved draft survives the reload.
+ * saved draft survives the reload. Nor is a page that asks for a password
+ * and does not hold the form: that is a server whose session has ended,
+ * and the draft is what brings the user's work back after they sign in.
  *
  * @param {HTMLFormElement} form
  * @param {HTMLElement | null} button
  * @param {string} target - An absolute http(s) address
+ * @param {boolean} [taken] - Does the page the answer led to read as the
+ *   server having taken the data?
  */
-function followRedirect(form, button, target) {
-  if (!isThisPage(target)) form.setAttribute('data-success', '');
+function followRedirect(form, button, target, taken = true) {
+  const here = isThisPage(target);
+  if (taken && !here) form.setAttribute('data-success', '');
   const release = hold(form, button);
-  location.assign(target);
+  if (here && new URL(target).hash !== '') {
+    // To this page's own address with a fragment, location.assign() only
+    // scrolls. The server asked for the page, as it stands after the post.
+    history.replaceState(history.state, '', target);
+    location.reload();
+  } else {
+    location.assign(target);
+  }
   // If the browser never leaves (the user stays on a "leave this page?"
   // prompt, or stops the load), give the form back.
   setTimeout(() => {
@@ -940,19 +954,67 @@ function redirectTarget(response) {
  *
  * @param {Document} doc - The answer, parsed
  * @param {string | null} id - The form's own id attribute
- * @returns {{ nodes: Node[], containsForm: boolean, empty: boolean }} The
- *   nodes, still in `doc`. `empty`: there is nothing in them to show.
+ * @param {string} [url] - The address that answered ('' when it has none)
+ * @returns {{ nodes: Node[], containsForm: boolean, empty: boolean, base: string }}
+ *   The nodes, still in `doc`. `empty`: there is nothing in them to show.
+ *   `base`: the address the answer's own relative addresses are read
+ *   against (its <base href>, else the address that answered).
  */
-function contentOf(doc, id) {
+function contentOf(doc, id, url = '') {
+  let base = url;
+  try {
+    const written = doc.querySelector('base[href]')?.getAttribute('href');
+    if (written != null && url) base = new URL(written, url).href;
+  } catch {
+    base = url; // a <base> that is not an address changes nothing
+  }
   const same = id ? doc.getElementById(id) : null;
   const root = same ?? doc.querySelector('main') ?? doc.body;
-  if (!root) return { nodes: [], containsForm: false, empty: true };
+  if (!root) return { nodes: [], containsForm: false, empty: true, base };
   for (const script of root.querySelectorAll('script')) script.remove();
   for (const el of root.querySelectorAll('noscript')) el.textContent = el.innerHTML;
   const nodes = same ? [same] : [...root.childNodes];
   const says = (/** @type {Node} */ node) => node.nodeType === Node.ELEMENT_NODE
     || (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '');
-  return { nodes, containsForm: same !== null, empty: !nodes.some(says) };
+  return { nodes, containsForm: same !== null, empty: !nodes.some(says), base };
+}
+
+/**
+ * Does one of these nodes, or anything in one, match?
+ * @param {Node[]} nodes
+ * @param {string} selector
+ */
+function holds(nodes, selector) {
+  return nodes.some(node => node.nodeType === Node.ELEMENT_NODE
+    && (/** @type {Element} */ (node).matches(selector) || /** @type {Element} */ (node).querySelector(selector) !== null));
+}
+
+/**
+ * Does this content ask the user to sign in: is there a password field in
+ * it? A server whose session has ended often answers a post with its
+ * sign-in page, and some send it with a 200. Such a page is not the server
+ * taking the data.
+ * @param {Node[]} nodes
+ */
+function asksToSignIn(nodes) {
+  return holds(nodes, 'input[type="password"]');
+}
+
+/**
+ * Does this content show an error, in the markup the form itself uses for
+ * one: a control or a field marked invalid, a summary that lists errors,
+ * or a form-level error region that is shown? Then the server refused the
+ * data, whatever status it sent: many frameworks render an invalid form
+ * again with a 200.
+ * @param {Node[]} nodes
+ */
+function showsError(nodes) {
+  if (holds(nodes, '[aria-invalid="true"], [data-invalid]')) return true;
+  const all = (/** @type {string} */ selector) => nodes.flatMap(node => (node.nodeType === Node.ELEMENT_NODE
+    ? [.../** @type {Element} */ (node).querySelectorAll(selector), ...(/** @type {Element} */ (node).matches(selector) ? [/** @type {Element} */ (node)] : [])]
+    : []));
+  return all('[data-form-summary]').some(isFilledSummary)
+    || all('[data-form-error]:not([hidden])').some(el => (el.textContent ?? '').trim() !== '');
 }
 
 /**
@@ -1055,13 +1117,13 @@ function readAnswer(form, plan, response, body) {
   // the property.
   const id = form.getAttribute('id');
   /** @type {ReturnType<typeof contentOf>} */
-  let content = { nodes: [], containsForm: false, empty: true };
+  let content = { nodes: [], containsForm: false, empty: true, base: '' };
   if (html && sameOrigin && plan.response === 'html') {
     const doc = parseAnswer(body, type);
     if (doc) {
       // Before contentOf() takes anything out of the page.
       const again = holdsFormAgain(doc, form);
-      content = contentOf(doc, id);
+      content = contentOf(doc, id, response.url);
       if (again && !content.containsForm) hintNotFound(form, response, id);
     }
   }
@@ -1085,62 +1147,178 @@ function readAnswer(form, plan, response, body) {
 const isRendered = (/** @type {Element} */ el) => el.getClientRects().length > 0;
 
 /**
- * Put an HTML answer in the form's place (F-R1 to F-R6). The observers
+ * Make a form that arrived post where it would in a page loaded from the
+ * answer. With script off the page would now be the one that answered: a
+ * form with no action posts to that address, and a relative action is read
+ * against it. Here both would be read against this page's address, which
+ * is another one whenever the form posts somewhere else than to its page.
+ *
+ * @param {HTMLFormElement} arriving
+ * @param {string} base - What the answer's relative addresses are read against
+ * @param {string} url - The address that answered
+ */
+function resolveAddresses(arriving, base, url) {
+  const fix = (/** @type {Element} */ el, /** @type {string} */ attr) => {
+    const written = el.getAttribute(attr)?.trim() ?? '';
+    try {
+      // No address written means the document's own, whatever its <base> says.
+      const theirs = written === '' ? new URL(url) : new URL(written, base);
+      const ours = written === '' ? new URL(document.URL) : new URL(written, document.baseURI);
+      if (written === '') theirs.hash = ours.hash = '';
+      if (theirs.href !== ours.href) el.setAttribute(attr, theirs.href);
+    } catch {
+      // Not an address: left as written, for checkForm() to report.
+    }
+  };
+  fix(arriving, 'action');
+  for (const button of arriving.querySelectorAll('[formaction]')) fix(button, 'formaction');
+}
+
+/**
+ * What a screen reader would be told on landing here, for when focus is
+ * not moved and the words are announced instead.
+ * @param {HTMLElement} el
+ */
+function wordsOf(el) {
+  let said = el.textContent ?? '';
+  if (el.matches('input, select, textarea')) {
+    const control = /** @type {HTMLInputElement} */ (el);
+    const described = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+      .map(id => (id && document.getElementById(id)?.textContent) || '').join(' ');
+    said = `${control.labels?.[0]?.textContent ?? control.getAttribute('aria-label') ?? ''} ${described}`;
+  }
+  return said.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+/**
+ * Put an HTML answer in the form's place (F-R1 to F-R7). The observers
  * that enhance a form added to the page enhance the one that arrives.
  *
+ * Whether the server took the data is read from more than its status.
+ * Taken means a 2xx that no redirect led to (a page a redirect led to may
+ * be the server's answer to a post it refused), that shows no error (many
+ * frameworks render an invalid form again with a 200), and that is not a
+ * sign-in page put where the form was. Only then is the form that goes
+ * marked data-success, on which draft autosave clears. Refused means a
+ * status that is not a 2xx, or an error shown: the files the user had
+ * chosen then go with them to the form that arrives.
+ *
  * @param {HTMLFormElement} form - The form that goes
- * @param {Node[]} nodes - What takes its place, from contentOf()
- * @param {object} how
- * @param {boolean} how.accepted - The server took the data (a 2xx that no
- *   redirect led to): the form that goes is marked data-success first, for
- *   what watches it. Draft autosave clears on that.
- * @param {boolean} how.refused - The server refused the data (not a 2xx):
- *   the files the user had chosen go with them to the form that arrives.
- * @param {boolean} how.direct - No redirect led to the answer, so the
- *   server rendered it for the data it was sent. A form in it is marked
- *   data-vb-rerendered: draft autosave does not put an older draft back
- *   over it. (A page a redirect led to is rendered as for any visit, and
- *   there the draft is the only copy of the user's work.)
+ * @param {ReturnType<typeof contentOf>} content - What takes its place
+ * @param {Response} response
  */
-function replaceForm(form, nodes, { accepted, refused, direct }) {
+function replaceForm(form, content, response) {
   if (!form.isConnected) return;
-  if (accepted) form.setAttribute('data-success', '');
+  const { ok } = response;
+  const direct = !response.redirected;
 
-  const incoming = nodes.map(node => document.importNode(node, true));
+  let incoming = content.nodes.map(node => document.importNode(node, true));
+  // An answer that is only text (`echo "Thanks"`): text can take neither
+  // focus nor a role, so it is given a paragraph that can.
+  if (!incoming.some(node => node.nodeType === Node.ELEMENT_NODE)) {
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.append(...incoming);
+    incoming = [status];
+  }
   const elements = /** @type {HTMLElement[]} */ (incoming.filter(node => node.nodeType === Node.ELEMENT_NODE));
   /** Every element that arrives and matches, in document order. */
   const all = (/** @type {string} */ selector) => elements.flatMap(el => /** @type {HTMLElement[]} */ (
     [...(el.matches(selector) ? [el] : []), ...el.querySelectorAll(selector)]));
 
-  if (direct) for (const arriving of all('form')) arriving.setAttribute('data-vb-rerendered', '');
+  // The form again, when the answer holds it: the one with its id, else
+  // the one with its action, as the server wrote it.
+  const id = form.getAttribute('id');
+  const action = form.getAttribute('action');
+  const forms = /** @type {HTMLFormElement[]} */ (all('form'));
+  const again = (id ? forms.find(other => other.getAttribute('id') === id) : undefined)
+    ?? forms.find(other => other.getAttribute('action') === action)
+    ?? null;
 
-  // F-R6. A full reload would lose the files; here the same FileList is
-  // given to the input of the same name. Only after a refusal: files the
-  // server has taken are not offered to it a second time.
+  const said = showsError(incoming);
+  const refused = !ok || said;
+  if (ok && direct && !said && !(again === null && asksToSignIn(incoming))) form.setAttribute('data-success', '');
+
+  // No redirect led here, so the server rendered this form for the data it
+  // was sent: draft autosave does not put an older draft back over it. (A
+  // page a redirect led to is rendered as for any visit, and there the
+  // draft is the only copy of the user's work.) Only this form: another
+  // form in the page has a draft of its own.
+  if (direct && again) again.setAttribute('data-vb-rerendered', '');
+
+  if (content.base && response.url) for (const arriving of forms) resolveAddresses(arriving, content.base, response.url);
+
+  // F-R6. A full reload would lose the files; here each FileList is given
+  // to the input that stands where its own stood among those of its name.
+  // Only after a refusal: files the server has taken are not offered to it
+  // a second time.
   if (refused) {
     const named = (/** @type {Element[]} */ list, /** @type {string | null} */ name) => list.filter(el => el.getAttribute('name') === name);
-    const chosen = /** @type {HTMLInputElement[]} */ (listedElements(form)).filter(el => el.type === 'file' && el.files?.length);
-    const fresh = all('input[type="file"]');
-    for (const input of chosen) {
+    const mine = /** @type {HTMLInputElement[]} */ (listedElements(form)).filter(el => el.type === 'file');
+    const fresh = again ? [...again.querySelectorAll('input[type="file"]')] : all('input[type="file"]');
+    for (const input of mine) {
+      if (!input.files?.length) continue;
       const name = input.getAttribute('name');
-      const target = /** @type {HTMLInputElement | undefined} */ (named(fresh, name)[named(chosen, name).indexOf(input)]);
+      const target = /** @type {HTMLInputElement | undefined} */ (named(fresh, name)[named(mine, name).indexOf(input)]);
       if (target) target.files = input.files;
     }
   }
 
+  // Focus is moved only from the form that goes, or from nowhere: a user
+  // who has gone on to something else is not pulled out of it.
+  const active = document.activeElement;
+  const mayFocus = !active || active === document.body || active === document.documentElement
+    || form.contains(active) || listedElements(form).includes(active);
+
   form.replaceWith(...incoming);
 
-  // F-R5: the visible error summary; failing that the first control marked
-  // invalid; failing that an element with autofocus; failing that the first
-  // heading or status region. Failing all of those, the first element that
-  // arrived: the form that had focus is gone, and focus is not left on
-  // nothing. The move is also what announces the change.
-  const target = all('[data-form-summary]').filter(isFilledSummary).find(isRendered)
+  // A refusal that brings the form back and says nothing of its own (its
+  // message was beside the form, or the page had none) must not end in
+  // silence: the form says it, in the words for what the status means.
+  /** @type {HTMLElement | null} */
+  let region = null;
+  const speaks = all('[role="alert"], [role="status"]').some(el => !el.closest('[hidden]') && (el.textContent ?? '').trim() !== '');
+  if (!ok && again && !said && !speaks) {
+    const meant = classify({
+      status: response.status, redirected: false, html: false, json: true, location: null,
+      retryAfter: response.headers.get('retry-after'), mode: 'none', sameOrigin: true, containsForm: false,
+    });
+    if (meant === 'invalid' || meant === 'denied' || meant === 'busy' || meant === 'failure') {
+      showOutcome(again, meant, { status: response.status });
+      region = again.querySelector('[data-form-error]');
+    }
+  }
+
+  // F-R7. What was attached to the form that went (a listener, a widget,
+  // what a script had learned about it) can be attached again from here.
+  (again ?? elements[0]).dispatchEvent(new CustomEvent('vb:rerender', {
+    bubbles: true,
+    detail: { form, replacement: again, response },
+  }));
+
+  // F-R5: what the coordinator had to say itself; failing that the visible
+  // error summary; failing that the first control marked invalid; failing
+  // that an element with autofocus; failing that the first heading or
+  // status region that says something. Failing all of those, the first
+  // element that arrived: the form that had focus is gone, and focus is not
+  // left on nothing. A form is no place to land (it has no name to be read
+  // out), so for a form it is its first control. The move is also what
+  // announces the change.
+  const first = elements.find(isRendered);
+  const target = region
+    ?? all('[data-form-summary]').filter(isFilledSummary).find(isRendered)
     ?? all('[aria-invalid="true"]').find(isRendered)
     ?? all('[autofocus]').find(isRendered)
-    ?? all('h1, h2, h3, h4, h5, h6, [role="heading"], [role="status"], [role="alert"]').find(isRendered)
-    ?? elements.find(isRendered);
+    ?? all('h1, h2, h3, h4, h5, h6, [role="heading"], [role="status"], [role="alert"]').find(el => isRendered(el) && (el.textContent ?? '').trim() !== '')
+    ?? (first?.localName === 'form'
+      ? /** @type {HTMLElement[]} */ ([...first.querySelectorAll('input:not([type="hidden"]), select, textarea, button, a[href]')]).find(isFocusable) ?? first
+      : first);
   if (!target) return;
+  if (!mayFocus) {
+    const words = wordsOf(target);
+    if (words) announce(words, { root: target.closest('dialog[open]') ?? undefined });
+    return;
+  }
   target.focus();
   if (!target.contains(document.activeElement)) {
     target.setAttribute('tabindex', '-1');
@@ -1159,24 +1337,21 @@ function replaceForm(form, nodes, { accepted, refused, direct }) {
  * @param {Response | null} facts.response - null when no answer arrived
  * @param {unknown} facts.data - The parsed JSON body, when there was one
  * @param {boolean} [facts.timedOut] - No answer arrived because the time limit passed
- * @param {Node[]} [facts.nodes] - For `content`: what takes the form's place
+ * @param {ReturnType<typeof contentOf>} facts.content - What of an HTML answer would be shown
  */
-function renderOutcome(form, button, outcome, { response, data, timedOut = false, nodes = [] }) {
+function renderOutcome(form, button, outcome, { response, data, timedOut = false, content }) {
   const status = response?.status ?? 0;
   if (outcome === 'redirect' && response) {
     const target = redirectTarget(response);
     if (target) {
-      followRedirect(form, button, target);
+      followRedirect(form, button, target, !asksToSignIn(content.nodes));
       return;
     }
     outcome = 'success'; // a 2xx that names nowhere a page can go
   }
-  const ok = status >= 200 && status <= 299;
   switch (outcome) {
     case 'content':
-      // A page a redirect led to may be the server's answer to a post it
-      // refused, so only a 2xx that came directly counts as taken.
-      replaceForm(form, nodes, { accepted: ok && !response?.redirected, refused: !ok, direct: !response?.redirected });
+      if (response) replaceForm(form, content, response);
       return;
     case 'success':
       // 205 Reset Content: the server asks for the form to be emptied.
@@ -1309,8 +1484,11 @@ async function fetchSubmit(form, submitter) {
   let outcome = 'failure';
   /** @type {unknown} */
   let data;
-  /** What of an HTML answer would take the form's place. */
-  let content = { nodes: /** @type {Node[]} */ ([]), containsForm: false, empty: true };
+  /**
+   * What of an HTML answer would take the form's place.
+   * @type {ReturnType<typeof contentOf>}
+   */
+  let content = { nodes: [], containsForm: false, empty: true, base: '' };
   try {
     if (response) ({ outcome, data, content } = readAnswer(form, plan, response, body));
   } catch (error) {
@@ -1342,7 +1520,7 @@ async function fetchSubmit(form, submitter) {
   form.dispatchEvent(settled);
   if (settled.defaultPrevented) return;
 
-  renderOutcome(form, button, outcome, { response, data, timedOut, nodes: content.nodes });
+  renderOutcome(form, button, outcome, { response, data, timedOut, content });
 }
 
 /**
@@ -1549,7 +1727,10 @@ function submitNatively(form, submitter) {
 // ── Form enhancement ─────────────────────────────────────────────────
 
 function enhanceForm(form) {
-  if (form.hasAttribute('data-vb-enhanced')) return;
+  // By the element, not by its attribute: a copy made with cloneNode()
+  // carries data-vb-enhanced and has none of the listeners.
+  if (ENHANCED.has(form)) return;
+  ENHANCED.add(form);
 
   // With data-validate the coordinator validates, so the browser must not.
   // With data-submit alone the browser's validation and messages stay.
