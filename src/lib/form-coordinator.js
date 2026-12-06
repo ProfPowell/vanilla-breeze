@@ -47,7 +47,7 @@
 import { COORDINATED } from './form-coordinated.js';
 import {
   checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod,
-  classify, isHtmlType, isJsonType, readErrors, keyPath, retryDelay,
+  classify, isHtmlType, isXhtmlType, isJsonType, isSameOrigin, decodeBody, readErrors, keyPath, retryDelay,
 } from './form-request.js';
 import { announce } from './announce.js';
 
@@ -65,7 +65,7 @@ const DEFAULTS = {
   'data-message-network': 'Something went wrong. Please try again.',
   'data-message-timeout': 'No answer arrived. What you entered is still here. Try again.',
   'data-message-too-large': 'This is too large to send. Remove or shrink an attachment, then try again.',
-  'data-message-denied': 'This was refused. Sign in again, then try once more.',
+  'data-message-denied': 'This was refused. You may need to sign in again.',
   'data-message-busy': 'The server is busy. Wait a moment, then try again.',
   'data-message-rejected': 'This was not accepted. Check what you entered and try again.',
   'data-message-sending': 'Sending…',
@@ -673,8 +673,13 @@ function showFormError(form, { lines = [], message = 'data-message-network', foc
 /**
  * Show an outcome that is not an acceptance. `data-error` on the form
  * names it (F-S2), and the form-level region says what happened: in the
- * server's own words when it sent any (a problem's `detail`), else by the
- * rule showFormError() follows.
+ * server's own words when it answered with a 4xx and sent any (a
+ * problem's `detail`), else by the rule showFormError() follows.
+ *
+ * A 4xx is about the request, and what the server says about it is for the
+ * person who made it. A 5xx is the server's own trouble: what it says
+ * about that is for its operator ("the database binding is not
+ * configured"), so the form's own text is shown.
  *
  * @param {HTMLFormElement} form
  * @param {'invalid' | 'denied' | 'busy' | 'failure'} outcome
@@ -689,7 +694,8 @@ function showOutcome(form, outcome, { status = 0, data = undefined, timedOut = f
   let message = OUTCOME_MESSAGE[outcome];
   if (outcome === 'failure' && timedOut) message = 'data-message-timeout';
   else if (outcome === 'failure' && status === 413) message = 'data-message-too-large';
-  showFormError(form, { lines: readErrors(data).form.map(errorLine), message });
+  const said = status >= 400 && status <= 499 ? readErrors(data).form : [];
+  showFormError(form, { lines: said.map(errorLine), message });
 }
 
 /** Clear data-error and hide the form-level error region. */
@@ -822,19 +828,22 @@ function hold(form, button) {
 
 /**
  * How long this request may take, in milliseconds (F-L1). 0 means for as
- * long as it takes: a request with a file selected, whatever the form
- * says, because an upload is as slow as the file is large.
+ * long as it takes.
  *
- * `data-timeout` is a number of milliseconds. Anything else written there
- * (nothing, "soon", "-5", "30s") leaves the default.
+ * `data-timeout` is a number of milliseconds, and it counts for every
+ * request the form sends. Anything else written there (nothing, "soon",
+ * "-5", "30s") leaves the default: 30 seconds, and none at all for a
+ * request with a file selected, because an upload is as slow as the file
+ * is large and only the author knows how long is too long.
  *
  * @param {HTMLFormElement} form
  * @param {import('./form-request.js').RequestPlan} plan
  */
 function timeLimit(form, plan) {
-  if (plan.hasFiles) return 0;
   const written = (form.getAttribute('data-timeout') ?? '').trim();
-  return Math.min(/^\d+(\.\d+)?$/.test(written) ? Number(written) : TIMEOUT_MS, MAX_TIMER_MS);
+  const set = /^\d+(\.\d+)?$/.test(written);
+  if (!set && plan.hasFiles) return 0;
+  return Math.min(set ? Number(written) : TIMEOUT_MS, MAX_TIMER_MS);
 }
 
 /**
@@ -869,18 +878,6 @@ function holdBack(form, button, asked) {
   };
   const timer = setTimeout(end, delay);
   WAITING.set(form, { until: Date.now() + delay, end });
-}
-
-/**
- * Did this address answer from the page's own origin?
- * @param {string} url - A response's final address ('' when it has none)
- */
-function isOwnOrigin(url) {
-  try {
-    return new URL(url).origin === location.origin;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -970,23 +967,118 @@ function holdsFormAgain(doc, form) {
   return [...doc.querySelectorAll('form')].some(other => other.getAttribute('action') === action);
 }
 
-let noIdSaid = false;
+/** Which of the two hints below the console has had, once each for a page. */
+const notFoundSaid = { none: false, other: false };
 /**
- * Say, once for a page, what a form with no id misses: the server sent it
- * back rendered again, and it could not be found in the answer.
+ * Say, once for a page, why a form was not re-rendered in place: the
+ * server sent it back rendered again (the answer holds a form with the
+ * same action), and it could not be found there, because the form has no
+ * id or the answer has nothing with that id.
  * A redirect that fetch followed is left out: the page then loads again,
  * which needs no id.
  *
  * @param {HTMLFormElement} form
  * @param {Response} response
+ * @param {string | null} id - The form's own id attribute
  */
-function hintNoId(form, response) {
-  if (noIdSaid || (response.redirected && response.ok)) return;
-  noIdSaid = true;
+function hintNotFound(form, response, id) {
+  const kind = id ? 'other' : 'none';
+  if (notFoundSaid[kind] || (response.redirected && response.ok)) return;
+  notFoundSaid[kind] = true;
   const done = response.ok
     ? 'what is in the page\'s <main> was put in the form\'s place'
     : 'the page was not shown';
-  console.warn(`[form-coordinator] The server answered ${response.status} with a page that holds this form again, and the form has no id to be found by in it, so ${done}. Give the form an id, and keep it in the page the server renders, to have the form itself re-rendered in place.`, form);
+  const why = id
+    ? `nothing in it has id="${id}"`
+    : 'the form has no id to be found by in it';
+  const fix = id
+    ? 'Keep the form\'s id in the page the server renders'
+    : 'Give the form an id, and keep it in the page the server renders';
+  console.warn(`[form-coordinator] The server answered ${response.status} with a page that holds this form again, and ${why}, so ${done}. ${fix}, to have the form itself re-rendered in place.`, form);
+}
+
+/**
+ * An HTML answer as a document, or null when it cannot be one: XHTML that
+ * is not well formed, or a page whose policy does not let script parse
+ * HTML (Trusted Types). The answer is then not rendered, and its status
+ * says what it can.
+ *
+ * XHTML is parsed as XML. Read as HTML, an empty element written short
+ * (`<textarea/>`) would take the rest of the form for its content.
+ *
+ * @param {string} body
+ * @param {string | null} type - The answer's content type
+ * @returns {Document | null}
+ */
+function parseAnswer(body, type) {
+  try {
+    const xml = isXhtmlType(type);
+    const doc = new DOMParser().parseFromString(body, xml ? 'application/xhtml+xml' : 'text/html');
+    // XML that is not well formed gives a document that says so, in place of the page.
+    if (xml && doc.querySelector('parsererror')) throw new SyntaxError('the XHTML is not well formed');
+    return doc;
+  } catch (error) {
+    console.warn('[form-coordinator] The HTML answer could not be parsed, so it is not rendered, and its status decides what is shown.', error);
+    return null;
+  }
+}
+
+/**
+ * What an answer means for the form, and what of it would be shown
+ * (steps 4 and 5 of fetchSubmit).
+ *
+ * @param {HTMLFormElement} form
+ * @param {import('./form-request.js').RequestPlan} plan
+ * @param {Response} response
+ * @param {string} body - The answer's body, read to its end
+ * @returns {{ outcome: ReturnType<typeof classify>, data: unknown, content: ReturnType<typeof contentOf> }}
+ */
+function readAnswer(form, plan, response, body) {
+  const type = response.headers.get('content-type');
+  const html = isHtmlType(type);
+  const json = isJsonType(type);
+  const sameOrigin = isSameOrigin(response.url, location.origin);
+
+  /** @type {unknown} */
+  let data;
+  if (json) {
+    try {
+      data = JSON.parse(body);
+    } catch {
+      data = undefined; // said to be JSON, and is not
+    }
+  }
+
+  // An answer is parsed only where it may be rendered: the form asked for
+  // HTML, and the HTML is the application's own (F-O3, F-O10). The form's
+  // id is read as an attribute: a control named "id" would stand in for
+  // the property.
+  const id = form.getAttribute('id');
+  /** @type {ReturnType<typeof contentOf>} */
+  let content = { nodes: [], containsForm: false, empty: true };
+  if (html && sameOrigin && plan.response === 'html') {
+    const doc = parseAnswer(body, type);
+    if (doc) {
+      // Before contentOf() takes anything out of the page.
+      const again = holdsFormAgain(doc, form);
+      content = contentOf(doc, id);
+      if (again && !content.containsForm) hintNotFound(form, response, id);
+    }
+  }
+
+  const outcome = classify({
+    status: response.status,
+    redirected: response.redirected,
+    html,
+    json,
+    location: response.headers.get('location'),
+    retryAfter: response.headers.get('retry-after'),
+    mode: plan.response,
+    sameOrigin,
+    containsForm: content.containsForm,
+    empty: content.empty,
+  });
+  return { outcome, data, content };
 }
 
 /** Is this element laid out: could a person see it, and focus reach it? */
@@ -1194,8 +1286,9 @@ async function fetchSubmit(form, submitter) {
   let body = '';
   try {
     response = await fetch(detail.request, { signal: controller.signal });
-    // A body can be read once, so it is read here, to its end.
-    body = await response.text();
+    // A body can be read once, so it is read here, to its end, and in the
+    // encoding it names: response.text() reads every page as UTF-8.
+    body = decodeBody(new Uint8Array(await response.arrayBuffer()), response.headers.get('content-type'));
   } catch (error) {
     response = null;
     if (timedOut) {
@@ -1218,57 +1311,33 @@ async function fetchSubmit(form, submitter) {
   let data;
   /** What of an HTML answer would take the form's place. */
   let content = { nodes: /** @type {Node[]} */ ([]), containsForm: false, empty: true };
-  if (response) {
-    const type = response.headers.get('content-type');
-    const html = isHtmlType(type);
-    const sameOrigin = isOwnOrigin(response.url);
-    if (isJsonType(type)) {
-      try {
-        data = JSON.parse(body);
-      } catch {
-        data = undefined; // said to be JSON, and is not
-      }
-    }
-    // An answer is parsed only where it may be rendered: the form asked
-    // for HTML, and the HTML is the application's own (F-O3, F-O10). The
-    // form's id is read as an attribute: a control named "id" would stand
-    // in for the property.
-    const id = form.getAttribute('id');
-    /** @type {Document | null} */
-    let doc = null;
-    if (html && sameOrigin && plan.response === 'html') {
-      doc = new DOMParser().parseFromString(body, 'text/html');
-      // Before contentOf() takes anything out of the page.
-      const again = !id && holdsFormAgain(doc, form);
-      content = contentOf(doc, id);
-      if (again) hintNoId(form, response);
-    }
-    outcome = classify({
-      status: response.status,
-      redirected: response.redirected,
-      html,
-      json: isJsonType(type),
-      location: response.headers.get('location'),
-      retryAfter: response.headers.get('retry-after'),
-      mode: plan.response,
-      sameOrigin,
-      containsForm: content.containsForm,
-      empty: content.empty,
-    });
+  try {
+    if (response) ({ outcome, data, content } = readAnswer(form, plan, response, body));
+  } catch (error) {
+    // Nothing above is expected to throw. Should it, the form is not left
+    // in its sending state for good: the status says what it can.
+    console.error('[form-coordinator] The answer could not be read.', error);
+    outcome = response?.ok ? 'success' : 'failure';
+  } finally {
+    release();
   }
 
-  release();
+  // What watches the sending state acts on its end a moment later (a
+  // loading button gives its label back when data-submitting goes). Let it,
+  // so that a listener finds the form and its button as they will stay.
+  await Promise.resolve();
 
   // vb:response: once for every request that was sent, after the form is
   // released and before anything is shown. It is the place to take over
   // rendering: a listener that cancels it has shown the outcome itself, so
   // nothing more is done here (no state, no message, no wait, no redirect).
   // The body was read above, a body can be read only once, and so it is
-  // passed on: `text`, and `data` when the answer was JSON.
+  // passed on: `text`, and `data` when the answer was JSON. `timedOut` tells
+  // the time limit from a connection that failed.
   const settled = new CustomEvent('vb:response', {
     bubbles: true,
     cancelable: true,
-    detail: { form, submitter, request: detail.request, response, outcome, text: body, data },
+    detail: { form, submitter, request: detail.request, response, outcome, text: body, data, timedOut },
   });
   form.dispatchEvent(settled);
   if (settled.defaultPrevented) return;

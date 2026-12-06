@@ -440,3 +440,88 @@ test('an enhanced form\'s own summary still waits for an error before it shows',
   await expect(page.locator('[data-form-summary]')).toBeFocused();
   await expect.poll(() => box(page)).toEqual({ shown: true, tall: true });
 });
+
+// ── How the answer is read ───────────────────────────────────────────
+
+test('[F-R1] an answer in another encoding is read as the browser would read the page', async ({ page }) => {
+  const body = '<form id="f" action="/__form/ok" method="post" data-submit="fetch"><p id="msg">Grüße prüfen</p><button id="go">Send</button></form>';
+  for (const [type, bytes] of [
+    ['text/html; charset=iso-8859-1', Buffer.from(body, 'latin1')],
+    ['text/html', Buffer.from(`<!doctype html><meta charset="windows-1252">${body}`, 'latin1')],
+  ]) {
+    await page.unroute('**/__form/latin');
+    await page.route('**/__form/latin', (route) => route.fulfill({ status: 422, headers: { 'content-type': /** @type {string} */ (type) }, body: /** @type {Buffer} */ (bytes) }));
+    await loadForm(page, FORM('/__form/latin'));
+    await page.click('#go');
+    await expect(page.locator('#f #msg')).toHaveText('Grüße prüfen');
+  }
+});
+
+const xhtml = (inner) => `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Again</title></head><body><main>${inner}</main></body></html>`;
+
+test('[F-R1] an XHTML answer is parsed as XML: an empty element written short does not swallow the rest of the form', async ({ page }) => {
+  await page.route('**/__form/xhtml', (route) => route.fulfill({
+    status: 422, headers: { 'content-type': 'application/xhtml+xml; charset=utf-8' },
+    body: xhtml('<form id="f" action="/__form/ok" method="post" data-submit="fetch"><textarea id="note" name="note"/><p id="msg">Enter a note.</p><button id="go">Send</button></form>'),
+  }));
+  await loadForm(page, FORM('/__form/xhtml'));
+  await page.click('#go');
+  await expect(page.locator('#f #msg')).toHaveText('Enter a note.');
+  await expect(page.locator('#f > #go')).toHaveCount(1);
+  expect(await page.locator('#note').evaluate((el) => el instanceof HTMLTextAreaElement)).toBe(true);
+  // The form that arrived is a working form.
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+});
+
+test('[F-R3] XHTML that is not well formed is not rendered: the status decides', async ({ page }) => {
+  await page.route('**/__form/xhtml-bad', (route) => route.fulfill({
+    status: 422, headers: { 'content-type': 'application/xhtml+xml' },
+    body: '<html xmlns="http://www.w3.org/1999/xhtml"><body><form id="f"><p id="msg">not closed</form></body></html>',
+  }));
+  await loadForm(page, FORM('/__form/xhtml-bad'));
+  await page.fill('#t', 'my text');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#t')).toHaveValue('my text');
+  await expect(page.locator('#msg')).toHaveCount(0);
+});
+
+test('an answer the page may not parse (a Trusted Types policy) is not rendered: the status decides, and the form is given back', async ({ page }) => {
+  /** @type {string[]} */
+  const warned = [];
+  page.on('console', (message) => { if (message.type() === 'warning') warned.push(message.text()); });
+  for (const [status, state] of [['200', 'data-success'], ['422', 'data-error']]) {
+    await loadForm(page, FORM(html('<form id="f"><p id="msg">Again</p></form>', status)));
+    await page.evaluate(() => {
+      /** @type {any} */ (window).DOMParser = class {
+        parseFromString() { throw new TypeError('This document requires \'TrustedHTML\' assignment.'); }
+      };
+    });
+    await page.click('#go');
+    await expect(page.locator('#f')).toHaveAttribute(state, /.*/);
+    await expect(page.locator('#f')).not.toHaveAttribute('data-submitting', /.*/);
+    await expect(page.locator('#msg')).toHaveCount(0);
+  }
+  expect(warned.filter((line) => /could not be parsed/.test(line))).toHaveLength(2);
+});
+
+test('[F-R3] a form whose id the answer does not hold, though it holds the form: not rendered, and the console says why', async ({ page }) => {
+  /** @type {string[]} */
+  const said = [];
+  page.on('console', (message) => { if (message.type() === 'warning' && /id="f"/.test(message.text())) said.push(message.text()); });
+  await again(page, 422, '<p id="msg">Enter a title.</p>');
+  await loadForm(page, FORM('/__form/again'));
+  await page.fill('#t', 'my text');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#t')).toHaveValue('my text');
+  await expect(page.locator('#msg')).toHaveCount(0);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toContain('was not shown');
+  // A page that holds neither the id nor the form (a proxy's error page) is nobody's mistake.
+  await loadForm(page, FORM(html(`${SEARCH}<main><h1>Server error</h1></main>`, '500')));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  expect(said).toHaveLength(1);
+});

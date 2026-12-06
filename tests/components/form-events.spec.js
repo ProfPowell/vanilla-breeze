@@ -126,7 +126,7 @@ const nextResponse = (page, cancel = false) => page.evaluate((stop) => new Promi
     const d = /** @type {CustomEvent} */ (event).detail;
     if (stop) event.preventDefault();
     resolve({ outcome: d.outcome, status: d.response?.status ?? null, text: d.text, data: d.data ?? null,
-      submitter: d.submitter?.id ?? null, isRequest: d.request instanceof Request, released: !d.form.hasAttribute('data-submitting') });
+      submitter: d.submitter?.id ?? null, isRequest: d.request instanceof Request, released: !d.form.hasAttribute('data-submitting'), timedOut: d.timedOut });
   }, { once: true });
 }), cancel);
 const plainForm = simpleForm;
@@ -135,7 +135,20 @@ test('[F-V2] vb:response carries the outcome, the response and its body, after t
   await loadForm(page, plainForm(answer({ status: '200', type: 'application/json', body: '{"id":7}' }), 'data-response="json"'));
   const seen = nextResponse(page);
   await page.click('#go');
-  expect(await seen).toEqual({ outcome: 'success', status: 200, text: '{"id":7}', data: { id: 7 }, submitter: 'go', isRequest: true, released: true });
+  expect(await seen).toEqual({ outcome: 'success', status: 200, text: '{"id":7}', data: { id: 7 }, submitter: 'go', isRequest: true, released: true, timedOut: false });
+});
+
+test('[F-V2] a loading button has its label back when the event fires, so what a listener does to it stays', async ({ page }) => {
+  await loadForm(page, plainForm('/__form/ok').replace('<button id="go"', '<button id="go" data-loading="Sending"'));
+  const seen = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb:response', () => {
+    const button = /** @type {HTMLElement} */ (document.getElementById('go'));
+    resolve({ busy: button.getAttribute('aria-busy'), disabled: button.getAttribute('aria-disabled'), label: (button.textContent ?? '').trim() });
+    button.textContent = 'Sent';
+  }, { once: true })));
+  await page.click('#go');
+  expect(await seen).toEqual({ busy: null, disabled: null, label: 'Send' });
+  await page.waitForTimeout(150);
+  await expect(page.locator('#go')).toHaveText('Sent');
 });
 
 test('[F-V2] it is dispatched on the form, bubbles, can be cancelled, and comes before anything is shown', async ({ page }) => {
@@ -152,7 +165,7 @@ test('[F-V2] it is dispatched on the form, bubbles, can be cancelled, and comes 
   await page.click('#go');
   expect(await seen).toEqual({
     target: 'f', form: 'f', bubbles: true, cancelable: true,
-    keys: ['data', 'form', 'outcome', 'request', 'response', 'submitter', 'text'], text: 'oops', bodyUsed: true,
+    keys: ['data', 'form', 'outcome', 'request', 'response', 'submitter', 'text', 'timedOut'], text: 'oops', bodyUsed: true,
     shown: false, busy: false, button: false,
   });
   // Not cancelled: the coordinator then shows the failure as it always does.
@@ -164,7 +177,13 @@ test('[F-V2] it fires with no response when the request fails or runs out of tim
   await loadForm(page, plainForm('/__form/dead'));
   const seen = nextResponse(page);
   await page.click('#go');
-  expect(await seen).toMatchObject({ outcome: 'failure', status: null, text: '', released: true });
+  expect(await seen).toMatchObject({ outcome: 'failure', status: null, text: '', released: true, timedOut: false });
+
+  // The time limit is told apart from a connection that failed.
+  await loadForm(page, plainForm('/__form/hang', 'data-timeout="300"'));
+  const late = nextResponse(page);
+  await page.click('#go');
+  expect(await late).toMatchObject({ outcome: 'failure', status: null, released: true, timedOut: true });
 
   await loadForm(page, plainForm('/__form/stall', 'data-timeout="300"'));
   const count = page.evaluate(() => new Promise((resolve) => {

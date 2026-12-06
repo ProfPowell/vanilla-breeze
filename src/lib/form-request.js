@@ -918,7 +918,7 @@ export function planRequest(form, submitter = null) {
   } catch {
     return { error: `action="${action}" is not an address`, on: submitter?.hasAttribute('formaction') ? submitter : form };
   }
-  const sameOrigin = url.origin === location.origin;
+  const sameOrigin = isSameOrigin(url.href, location.origin);
 
   // ── Headers (F-H1 to F-H4, F-A1, F-A2) ──
   const response = /** @type {'html' | 'json' | 'none'} */ (authored(form, 'data-response') || 'html');

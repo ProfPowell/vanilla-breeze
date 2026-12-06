@@ -4,9 +4,15 @@ import { loadForm, recordRequests, answer, simpleForm as FORM } from '../support
 const problem = (status, extra = {}) => ({ status: String(status), type: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', status, ...extra }) });
 
 const SHOWN = [
-  ['[F-O6 F-S2] a 401 is denied', { status: '401' }, 'denied', 'This was refused. Sign in again, then try once more.'],
-  ['[F-O6] a 403 is denied', { status: '403' }, 'denied', 'This was refused. Sign in again, then try once more.'],
+  ['[F-O6 F-S2] a 401 is denied', { status: '401' }, 'denied', 'This was refused. You may need to sign in again.'],
+  ['[F-O6] a 403 is denied', { status: '403' }, 'denied', 'This was refused. You may need to sign in again.'],
   ['[F-O8 F-S2] a 500 is a failure', { status: '500' }, 'failure', 'Something went wrong. Please try again.'],
+  // A 5xx is the server's own trouble. What it says about it is for its
+  // operator ("VB_KV binding is not configured…"), not for the visitor.
+  ['[F-O8] a 500 that explains itself is still shown in the form\'s own words', problem(500, { detail: 'NullPointerException at Contact.java:12' }), 'failure', 'Something went wrong. Please try again.'],
+  ['[F-O7] a 503 with Retry-After that explains itself is busy, in the form\'s own words', { ...problem(503, { detail: 'pool exhausted' }), 'h.retry-after': '0' }, 'busy', 'The server is busy. Wait a moment, then try again.'],
+  ['[F-O7] a 429 that says when to come back is shown in the server\'s words', problem(429, { detail: 'You have sent five messages this hour. Try again after 3 pm.' }), 'busy', 'You have sent five messages this hour. Try again after 3 pm.'],
+  ['[F-O8] a 404 that explains itself is shown in the server\'s words', { status: '404', type: 'application/json', body: '{"error":"not_found","message":"That list no longer exists.","status":404}' }, 'failure', 'That list no longer exists.'],
   ['[F-O8] a 413 shows the limit the server names', problem(413, { detail: 'The request is larger than 32 KB.' }), 'failure', 'The request is larger than 32 KB.'],
   ['[F-O8] a 413 that names none', { status: '413' }, 'failure', 'This is too large to send. Remove or shrink an attachment, then try again.'],
   ['[F-O5] a 422 with nothing readable in it', { status: '422', type: 'application/json', body: '{not json' }, 'invalid', 'This was not accepted. Check what you entered and try again.'],
@@ -138,8 +144,16 @@ test('the server\'s own words come before the attribute and before what the auth
   await expect(page.locator('#f [data-form-error]')).toHaveText('Das hat nicht geklappt.');
 });
 
+test('[F-O2] a 201 with Location and a JSON body is data, not a place to go', async ({ page }) => {
+  await loadForm(page, FORM(answer({ status: '201', 'h.location': '/__form/landed', type: 'application/json', body: '{"id":7}' })));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+  await page.waitForTimeout(150);
+  expect(page.url()).not.toContain('/__form/landed');
+});
+
 test('a message is text, never markup', async ({ page }) => {
-  await loadForm(page, FORM(answer(problem(500, { detail: '<img src=x onerror="window.hit=1"> <b>bold</b>' }))));
+  await loadForm(page, FORM(answer(problem(403, { detail: '<img src=x onerror="window.hit=1"> <b>bold</b>' }))));
   await page.click('#go');
   await expect(page.locator('#f [data-form-error]')).toHaveText('<img src=x onerror="window.hit=1"> <b>bold</b>');
   expect(await page.evaluate(() => [/** @type {any} */ (window).hit, document.querySelectorAll('#f [data-form-error] img, #f [data-form-error] b').length])).toEqual([undefined, 0]);
@@ -334,18 +348,32 @@ test('[F-L1] the default is 30 seconds, 0 means none, and a request with a file 
   await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
 });
 
-test('[F-L1] a request with a file has no limit whatever data-timeout says; one with an empty file field has', async ({ page }) => {
+test('[F-L1] a limit the form sets counts for a request with a file too; an empty file field is no file', async ({ page }) => {
   await page.clock.install();
-  const upload = FORM('/__form/hang', 'enctype="multipart/form-data" data-timeout="300"').replace('<button', '<input type="file" id="doc" name="doc" aria-label="File"><button');
-  await loadForm(page, upload);
-  await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  const upload = (attrs) => FORM('/__form/hang', `enctype="multipart/form-data" ${attrs}`).replace('<button', '<input type="file" id="doc" name="doc" aria-label="File"><button');
+  const file = { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') };
+
+  // The author wrote a limit: an upload that stalls is abandoned at it.
+  await loadForm(page, upload('data-timeout="300"'));
+  await page.setInputFiles('#doc', file);
+  await page.click('#go');
+  await page.clock.fastForward(400);
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('No answer arrived. What you entered is still here. Try again.');
+
+  // A limit that is not a time is no limit written: a file then has none.
+  await loadForm(page, upload('data-timeout="soon"'));
+  await page.setInputFiles('#doc', file);
   await page.click('#go');
   await page.clock.fastForward(120000);
   await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
 
-  await loadForm(page, upload);
+  // No file chosen: the default applies, as for any form.
+  await loadForm(page, upload(''));
   await page.click('#go');
-  await page.clock.fastForward(400);
+  await page.clock.fastForward(29000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+  await page.clock.fastForward(2000);
   await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
 });
 
