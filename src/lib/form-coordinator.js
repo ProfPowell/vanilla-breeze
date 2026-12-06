@@ -47,8 +47,9 @@
 import { COORDINATED } from './form-coordinated.js';
 import {
   checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod,
-  classify, isHtmlType, isJsonType, readErrors, keyPath,
+  classify, isHtmlType, isJsonType, readErrors, keyPath, retryDelay,
 } from './form-request.js';
+import { announce } from './announce.js';
 
 const VALIDITY_KEYS = [
   'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong',
@@ -124,8 +125,23 @@ const PENDING = new WeakMap();
  * @type {WeakMap<HTMLFormElement, Set<() => void>>}
  */
 const SERVER_ERRORS = new WeakMap();
+/**
+ * For a form whose server asked for a pause (429, or 503 with Retry-After):
+ * the time before which it is not sent again, and the function that ends
+ * the wait.
+ * @type {WeakMap<HTMLFormElement, { until: number, end: () => void }>}
+ */
+const WAITING = new WeakMap();
 /** How long a form waits for the browser to leave after a redirect. */
 const NAVIGATION_GRACE_MS = 10000;
+/** How long a request without files may take (F-L1). `data-timeout` changes it. */
+const TIMEOUT_MS = 30000;
+/** The longest a server can make a form wait before it is sent again (F-O7). */
+const BUSY_MAX_MS = 60000;
+/** A request still pending after this long is announced as in progress (F-S1). */
+const SENDING_NOTICE_MS = 1000;
+/** The longest delay a timer can count. A longer one would fire at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 let uid = 0;
 
 // ── Text helpers ─────────────────────────────────────────────────────
@@ -795,6 +811,57 @@ function hold(form, button) {
 }
 
 /**
+ * How long this request may take, in milliseconds (F-L1). 0 means for as
+ * long as it takes: a request with a file selected, whatever the form
+ * says, because an upload is as slow as the file is large.
+ *
+ * `data-timeout` is a number of milliseconds. Anything else written there
+ * (nothing, "soon", "-5", "30s") leaves the default.
+ *
+ * @param {HTMLFormElement} form
+ * @param {import('./form-request.js').RequestPlan} plan
+ */
+function timeLimit(form, plan) {
+  if (plan.hasFiles) return 0;
+  const written = (form.getAttribute('data-timeout') ?? '').trim();
+  return Math.min(/^\d+(\.\d+)?$/.test(written) ? Number(written) : TIMEOUT_MS, MAX_TIMER_MS);
+}
+
+/**
+ * Hold a form back for as long as its server asked (F-O7): at most a
+ * minute, and not at all when the answer named no delay. Until then the
+ * submit control is `aria-disabled` and a submit is dropped.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} button - The control that submitted
+ * @param {number | null} asked - The delay the server asked for, in milliseconds
+ */
+function holdBack(form, button, asked) {
+  const delay = Math.min(asked ?? 0, BUSY_MAX_MS);
+  if (!(delay > 0)) return;
+
+  // Other code gives the button back when the request ends (a loading
+  // button does). For the length of the wait it stays unavailable.
+  const keep = new MutationObserver(() => {
+    if (button?.getAttribute('aria-disabled') !== 'true') button?.setAttribute('aria-disabled', 'true');
+  });
+  if (button) {
+    button.setAttribute('aria-disabled', 'true');
+    keep.observe(button, { attributes: true, attributeFilter: ['aria-disabled'] });
+  }
+
+  const end = () => {
+    if (WAITING.get(form)?.end !== end) return;
+    WAITING.delete(form);
+    clearTimeout(timer);
+    keep.disconnect();
+    if (button && button.getAttribute('aria-busy') !== 'true') button.removeAttribute('aria-disabled');
+  };
+  const timer = setTimeout(end, delay);
+  WAITING.set(form, { until: Date.now() + delay, end });
+}
+
+/**
  * Did this address answer from the page's own origin?
  * @param {string} url - A response's final address ('' when it has none)
  */
@@ -862,8 +929,9 @@ function redirectTarget(response) {
  * @param {object} facts
  * @param {Response | null} facts.response - null when no answer arrived
  * @param {unknown} facts.data - The parsed JSON body, when there was one
+ * @param {boolean} [facts.timedOut] - No answer arrived because the time limit passed
  */
-function renderOutcome(form, button, outcome, { response, data }) {
+function renderOutcome(form, button, outcome, { response, data, timedOut = false }) {
   const status = response?.status ?? 0;
   if (outcome === 'redirect' && response) {
     const target = redirectTarget(response);
@@ -886,10 +954,13 @@ function renderOutcome(form, button, outcome, { response, data }) {
       if (mapServerErrors(form, readErrors(data))) return;
       showOutcome(form, 'invalid', { status });
       return;
-    case 'denied':
     case 'busy':
+      showOutcome(form, 'busy', { status, data });
+      holdBack(form, button, retryDelay(response?.headers.get('retry-after') ?? null));
+      return;
+    case 'denied':
     case 'failure':
-      showOutcome(form, outcome, { status, data });
+      showOutcome(form, outcome, { status, data, timedOut });
       return;
     default:
   }
@@ -952,19 +1023,50 @@ async function fetchSubmit(form, submitter) {
     return;
   }
 
+  // One controller covers the request and the reading of its body, so the
+  // time limit ends either. A request a vb:request listener put in place
+  // may have a signal of its own: that one still stops it too.
+  const controller = new AbortController();
+  const theirs = detail.request.signal;
+  const stop = () => controller.abort();
+  if (theirs.aborted) stop();
+  else theirs.addEventListener('abort', stop, { once: true });
+
+  let timedOut = false;
+  const limit = timeLimit(form, plan);
+  const limitTimer = limit > 0
+    ? setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, limit)
+    : undefined;
+  // A request still pending after a second is said to be (F-S1). In a modal
+  // dialog the words go inside it: everything outside is inert there.
+  const noticeTimer = setTimeout(() => {
+    announce(text(form, null, 'data-message-sending'), { root: form.closest('dialog[open]') ?? undefined });
+  }, SENDING_NOTICE_MS);
+
   /** @type {Response | null} */
   let response = null;
   let body = '';
   try {
-    response = await fetch(detail.request);
+    response = await fetch(detail.request, { signal: controller.signal });
     // A body can be read once, so it is read here, to its end.
     body = await response.text();
   } catch (error) {
     response = null;
-    // The browser reports a failed connection itself. This line is for the
-    // rest: a vb:request listener that used up the request's body, for one
-    // (a listener that needs the body reads request.clone()).
-    console.warn('[form-coordinator] The request could not be sent, or its answer could not be read.', error);
+    if (timedOut) {
+      console.warn(`[form-coordinator] No answer arrived within ${limit} ms, so the request was abandoned. data-timeout on the form sets the limit.`, form);
+    } else {
+      // The browser reports a failed connection itself. This line is for
+      // the rest: a vb:request listener that used up the request's body,
+      // for one (a listener that needs the body reads request.clone()).
+      console.warn('[form-coordinator] The request could not be sent, or its answer could not be read.', error);
+    }
+  } finally {
+    clearTimeout(limitTimer);
+    clearTimeout(noticeTimer);
+    theirs.removeEventListener('abort', stop);
   }
 
   /** @type {ReturnType<typeof classify>} */
@@ -994,7 +1096,7 @@ async function fetchSubmit(form, submitter) {
   }
 
   release();
-  renderOutcome(form, button, outcome, { response, data });
+  renderOutcome(form, button, outcome, { response, data, timedOut });
 }
 
 /**
@@ -1232,6 +1334,15 @@ function enhanceForm(form) {
     if (form.hasAttribute('data-submitting')) return;
 
     const submitter = /** @type {HTMLElement|null} */ (/** @type {SubmitEvent} */ (e).submitter ?? null);
+
+    // The server asked for a pause (F-O7): until it is over the form is not
+    // sent again. A dialog's Cancel sends nothing, so it is not held back.
+    const waiting = WAITING.get(form);
+    if (waiting) {
+      if (waiting.until > Date.now() && submitMethod(form, submitter) !== 'dialog') return;
+      waiting.end();
+    }
+
     resetStatus(form);
     // What the server said was about the last attempt. This is a new one.
     clearServerErrors(form);

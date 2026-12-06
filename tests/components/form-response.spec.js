@@ -211,6 +211,189 @@ test('[F-X3] a path with an index finds the row it names, and failing that the g
   await expect(page.locator('#f [data-form-error]')).toHaveText('Colours: Choose a colour.');
 });
 
+// ── Busy, the time limit, and saying that it is still sending ────────
+
+const posts = (sent) => sent.filter((r) => r.method === 'POST').length;
+
+test('[F-O7] a 429 with Retry-After: the form waits that long, then can be sent again', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM(answer({ status: '429', 'h.retry-after': '2' })));
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('The server is busy. Wait a moment, then try again.');
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await page.locator('#t').press('Enter');
+  await page.clock.fastForward(1000);
+  expect(posts(sent)).toBe(1);
+  await page.clock.fastForward(1100);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+  await page.locator('#t').press('Enter');
+  await expect.poll(() => posts(sent)).toBe(2);
+});
+
+test('[F-O7] a delay of an hour is cut to a minute; no delay means at once', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM(answer({ status: '503', 'h.retry-after': '3600' })));
+  await page.click('#go');
+  // The answer first: moving the clock while the request is pending would
+  // run into the time limit instead.
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.fastForward(59000);
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.fastForward(2000);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+
+  await loadForm(page, FORM(answer({ status: '429' })));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+});
+
+test('[F-O7] a loading button gets its label back, and stays unavailable for the wait', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM(answer({ status: '429', 'h.retry-after': '5' })).replace('<button id="go"', '<button id="go" data-loading="Sending"'));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-busy', /.*/);
+  await expect(page.locator('#go')).toHaveText('Send');
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.fastForward(5100);
+  await expect(page.locator('#go')).not.toHaveAttribute('aria-disabled', /.*/);
+});
+
+test('[F-O7] a dialog can still be cancelled while its form waits', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, `<dialog id="d"><form id="f" action="${answer({ status: '429', 'h.retry-after': '30' })}" method="post" data-submit="fetch">
+    <label for="t">Title</label><input id="t" name="t" value="T">
+    <button id="go">Send</button><button id="no" formmethod="dialog" formnovalidate>Cancel</button></form></dialog>`);
+  await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById('d')).showModal());
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'busy');
+  await expect(page.locator('#go')).toHaveAttribute('aria-disabled', 'true');
+  await page.click('#no');
+  await expect(page.locator('#d')).not.toHaveAttribute('open', /.*/);
+});
+
+test('[F-L1 F-L2 F-O1] past the time limit: a failure that says no answer arrived, and nothing is lost', async ({ page }) => {
+  await loadForm(page, FORM('/__form/hang', 'data-timeout="300"'));
+  await page.fill('#t', 'my text');
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('No answer arrived. What you entered is still here. Try again.');
+  await expect(page.locator('#t')).toHaveValue('my text');
+  await expect(page.locator('#f')).not.toHaveAttribute('data-submitting', /.*/);
+});
+
+test('[F-L1] the default is 30 seconds, 0 means none, and a request with a file has none', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM('/__form/hang'));
+  await page.click('#go');
+  await page.clock.fastForward(29000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+  await page.clock.fastForward(2000);
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+
+  await loadForm(page, FORM('/__form/hang', 'data-timeout="0"'));
+  await page.click('#go');
+  await page.clock.fastForward(120000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+
+  await loadForm(page, FORM('/__form/hang', 'enctype="multipart/form-data"').replace('<button', '<input type="file" id="doc" name="doc" aria-label="File"><button'));
+  await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  await page.click('#go');
+  await page.clock.fastForward(120000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+});
+
+test('[F-L1] a request with a file has no limit whatever data-timeout says; one with an empty file field has', async ({ page }) => {
+  await page.clock.install();
+  const upload = FORM('/__form/hang', 'enctype="multipart/form-data" data-timeout="300"').replace('<button', '<input type="file" id="doc" name="doc" aria-label="File"><button');
+  await loadForm(page, upload);
+  await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  await page.click('#go');
+  await page.clock.fastForward(120000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+
+  await loadForm(page, upload);
+  await page.click('#go');
+  await page.clock.fastForward(400);
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+});
+
+test('[F-L1] a limit longer than a timer can count is a long limit, not none at all', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, FORM('/__form/hang', 'data-timeout="99999999999"'));
+  await page.click('#go');
+  await page.clock.fastForward(120000);
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+  await expect(page.locator('#f')).not.toHaveAttribute('data-error', /.*/);
+});
+
+test('[F-L1] a data-timeout that is not a time falls back to the default', async ({ page }) => {
+  await page.clock.install();
+  for (const written of ['soon', '-5', '']) {
+    await loadForm(page, FORM('/__form/hang', `data-timeout="${written}"`));
+    await page.click('#go');
+    await page.clock.fastForward(29000);
+    await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+    await page.clock.fastForward(2000);
+    await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  }
+});
+
+test('the limit passes while the body is still arriving: one failure, and nothing is rendered late', async ({ page }) => {
+  await loadForm(page, FORM('/__form/stall', 'data-timeout="300"'));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await page.waitForTimeout(500);
+  await expect(page.locator('#f')).not.toHaveAttribute('data-success', /.*/);
+  await expect(page.locator('#f [data-form-error]')).toHaveText('No answer arrived. What you entered is still here. Try again.');
+});
+
+test('[F-S1] a request that takes more than a second is announced as in progress', async ({ page }) => {
+  await loadForm(page, FORM('/__form/slow?ms=1800', 'data-message-sending="Wird gesendet"'));
+  await page.click('#go');
+  await expect(page.locator('[aria-live]', { hasText: 'Wird gesendet' })).toHaveCount(1);
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+});
+
+test('[F-S1] in a modal dialog the announcement is made inside it, where it can be heard', async ({ page }) => {
+  await loadForm(page, `<dialog id="d"><form id="f" action="/__form/slow?ms=1800" method="post" data-submit="fetch">
+    <label for="t">Title</label><input id="t" name="t" value="T"><button id="go">Send</button></form></dialog>`);
+  await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById('d')).showModal());
+  await page.click('#go');
+  await expect(page.locator('#d [aria-live]', { hasText: 'Sending…' })).toHaveCount(1);
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+});
+
+test('[F-S1] a request that is answered within a second is not announced', async ({ page }) => {
+  await loadForm(page, FORM('/__form/slow?ms=200', 'data-message-sending="Wird gesendet"'));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+  await page.waitForTimeout(1300);
+  await expect(page.locator('[aria-live]', { hasText: 'Wird gesendet' })).toHaveCount(0);
+});
+
+test('[F-L1] a request a vb:request listener put in place is under the time limit too, and its own signal still counts', async ({ page }) => {
+  await loadForm(page, FORM('/__form/ok', 'data-timeout="300"'));
+  await page.evaluate(() => document.addEventListener('vb:request', (event) => {
+    /** @type {any} */ (window).mine = new AbortController();
+    /** @type {CustomEvent} */ (event).detail.request = new Request('/__form/hang', { method: 'POST', body: 'a=1', signal: /** @type {any} */ (window).mine.signal });
+  }));
+  await page.click('#go');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('No answer arrived. What you entered is still here. Try again.');
+
+  // The listener's own abort ends the request as well, and that is not the time limit.
+  await page.evaluate(() => document.getElementById('f').setAttribute('data-timeout', '0'));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-submitting', '');
+  await page.evaluate(() => /** @type {any} */ (window).mine.abort());
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'failure');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('Something went wrong. Please try again.');
+});
+
 test('[F-X4] a server message goes when its field is edited, and all of them at the next submit', async ({ page }) => {
   await loadForm(page, PROFILE(answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
     type: 'about:blank', status: 422, detail: 'Not saved.',
