@@ -160,6 +160,68 @@ describe('/go/newsletter', () => {
     }
     assert.equal(logged.filter((line) => line.includes('NEWSLETTER_DONE_URL')).length, 4);
   });
+
+  it('a done page named in another script is reached: the subscription is stored once and the browser is redirected', async () => {
+    const env = makeEnv({ NEWSLETTER_DONE_URL: '/感謝/' });
+    const res = await subscribe(form('subscribe', 'email=ada%40example.com&lists=weekly-digest'), env);
+    assert.deepEqual([res.status, res.headers.get('location')], [303, '/%E6%84%9F%E8%AC%9D/']);
+    assert.deepEqual(saved(env), ['weekly-digest']);
+    assert.deepEqual(logged, []);
+  });
+
+  it('the two routes take a POST and nothing else: fields in the address of a GET change nothing', async () => {
+    const env = makeEnv();
+    env.store.set('newsletter:ada@example.com', '["weekly-digest"]');
+    const query = 'email=ada%40example.com&lists=release-notes&lists=weekly-digest';
+    for (const [handler, path] of [[subscribe, 'subscribe'], [unsubscribe, 'unsubscribe']]) {
+      const get = await handler(new Request(`${url(path)}?${query}`, { headers: FOREIGN }), env);
+      assert.deepEqual([get.status, get.headers.get('allow'), get.headers.get('access-control-allow-origin')], [405, 'POST', null], path);
+      // Nor does a POST that asks to be read as another method.
+      const asDelete = await handler(form(path, `${query}&_method=delete`, SAME), env);
+      assert.deepEqual([asDelete.status, asDelete.headers.get('allow')], [405, 'POST'], path);
+    }
+    assert.deepEqual(saved(env), ['weekly-digest']);
+  });
+
+  it('its own page links back to where the form was posted from, when that is this site', async () => {
+    const body = 'email=ada%40example.com&lists=weekly-digest';
+    const own = await subscribe(form('subscribe', body, { ...NAVIGATION, referer: 'https://site.test/news/' }), makeEnv());
+    assert.match(await own.text(), /<h1>You are subscribed<\/h1>[\s\S]*<a href="https:\/\/site\.test\/news\/">Return to the page you were on<\/a>/);
+    const other = await unsubscribe(form('unsubscribe', body, { ...NAVIGATION, referer: 'https://evil.test/news/' }), makeEnv());
+    assert.doesNotMatch(await other.text(), /<a /);
+  });
+});
+
+describe('/go/newsletter: an address the storage cannot hold', () => {
+  // Workers KV takes a key of at most 512 bytes and throws past that.
+  const strictEnv = () => {
+    const env = makeEnv();
+    const check = (key) => { if (new TextEncoder().encode(key).length > 512) throw new Error('KV key too long'); };
+    const { get, put } = env.VB_KV;
+    env.VB_KV.get = async (key, type) => { check(key); return get(key, type); };
+    env.VB_KV.put = async (key, value) => { check(key); return put(key, value); };
+    env.VB_KV.delete = async (key) => { check(key); env.store.delete(key); };
+    return env;
+  };
+  // 252 characters, so it passes as an address, and 732 bytes as a key.
+  const LONG = `${'あ'.repeat(240)}@example.com`;
+
+  it('is refused as too long, for both routes: a problem at the field, never a fault', async () => {
+    for (const handler of [subscribe, unsubscribe]) {
+      const env = strictEnv();
+      const res = await handler(json(handler.name, { email: LONG, lists: ['weekly-digest'] }), env);
+      assert.deepEqual([res.status, (await res.json()).errors], [422, [{ detail: 'That address is too long.', pointer: '#/email' }]]);
+      assert.equal(env.store.size, 0);
+    }
+  });
+
+  it('has no preferences: the read answers with none, and asks the storage nothing', async () => {
+    for (const email of [LONG, 'x'.repeat(5000), 'not an address']) {
+      const res = await preferences(new Request(`${url('preferences')}?email=${encodeURIComponent(email)}`), strictEnv());
+      assert.equal(res.status, 200);
+      assert.deepEqual((await res.json()).subscriptions, []);
+    }
+  });
 });
 
 describe('the deployed /go/newsletter routes', () => {

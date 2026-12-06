@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readForm, toStructure, isNavigation, acceptsHtml, seeOther, invalid, refuse, page } from '../../functions/_lib/go/form.js';
+import { readForm, toStructure, isNavigation, acceptsHtml, seeOther, invalid, refuse, page, donePath, sameOriginReferer } from '../../functions/_lib/go/form.js';
 
 const URL_ = 'https://site.test/save';
 const post = (body, type, extra = {}) => new Request(URL_, { method: 'POST', body, headers: { 'content-type': type, ...extra } });
@@ -40,7 +40,14 @@ describe('readForm (server rule 1)', () => {
   it('a body it cannot use is a 400 or a 413, never an exception', async () => {
     assert.deepEqual(await readForm(post('{', 'application/json')), { ok: false, status: 400, detail: 'The body is not valid JSON.' });
     assert.deepEqual(await readForm(post('[1]', 'application/json')), { ok: false, status: 400, detail: 'The body must be a JSON object.' });
-    assert.deepEqual(await readForm(post('<a/>', 'text/xml')), { ok: false, status: 400, detail: 'The body is not valid JSON.' });
+    // A body that does not say it is JSON is still read as JSON (a script that
+    // posts JSON as text/plain is common). When it is not, the answer names
+    // both things it could have been: the sender may have meant a form.
+    for (const [body, type] of [['<a/>', 'text/xml'], ['name=Ada\r\n', 'text/plain'], ['name=Ada', undefined]]) {
+      const request = new Request(URL_, { method: 'POST', body: new TextEncoder().encode(body), headers: type ? { 'content-type': type } : {} });
+      assert.deepEqual(await readForm(request), { ok: false, status: 400, detail: 'The body is neither a form nor valid JSON.' }, String(type));
+    }
+    assert.deepEqual(await readForm(post('{', 'application/problem+json')), { ok: false, status: 400, detail: 'The body is not valid JSON.' });
     assert.deepEqual(plain((await readForm(post('{"a":"1"}', 'text/plain'))).data), { a: '1' });
     assert.deepEqual(await readForm(post('a='.padEnd(40000, 'x'), FORM), { limit: 32768 }), { ok: false, status: 413, detail: 'The request is larger than 32 KB.' });
     // A declared length that lies: a fake, because Request sets the header itself.
@@ -199,5 +206,66 @@ describe('answering (server rules 3 and 4)', () => {
     assert.match(made, /<html lang="de">[\s\S]*<title>Gesendet<\/title>[\s\S]*Zurück zum Formular\./);
     // Left out, each is the English it was.
     assert.match(await invalid(nav, { errors }).text(), /<html lang="en">[\s\S]*<h1>There is a problem<\/h1>[\s\S]*Back button/);
+  });
+
+  it('a page that confirms can link onward, so it is not a dead end', async () => {
+    const made = await page(200, { title: 'Message sent', messages: ['Thank you.'], onward: 'https://site.test/contact/?a=1&b=<2>' }).text();
+    assert.match(made, /<p><a href="https:\/\/site\.test\/contact\/\?a=1&amp;b=&lt;2&gt;">Return to the page you were on<\/a><\/p>/);
+    assert.doesNotMatch(made, /Back button/);
+    assert.doesNotMatch(await page(200, { title: 'Message sent', onward: null }).text(), /<a /);
+    const own = await page(200, { title: 'Gesendet', onward: '/kontakt/', text: { onward: 'Zurück zur Seite' } }).text();
+    assert.match(own, /<a href="\/kontakt\/">Zurück zur Seite<\/a>/);
+  });
+
+  it('the page a form was posted from is known only when it is this site\'s own', () => {
+    const from = (referer) => sameOriginReferer(new Request(URL_, { method: 'POST', headers: referer === undefined ? {} : { referer } }));
+    assert.equal(from('https://site.test/contact/?a=1'), 'https://site.test/contact/?a=1');
+    for (const referer of [undefined, 'https://evil.test/contact/', 'http://site.test/contact/', 'https://site.test.evil.test/', 'not an address']) {
+      assert.equal(from(referer), null, String(referer));
+    }
+  });
+});
+
+describe('donePath (the page a server names after a write)', () => {
+  const nav = new Request(URL_, { method: 'POST', headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html' } });
+  /** Run with console.error collected, not printed. */
+  const quiet = (run) => {
+    const real = console.error;
+    const lines = [];
+    console.error = (...args) => lines.push(args.join(' '));
+    try { return [run(), lines]; } finally { console.error = real; }
+  };
+
+  it('writes characters outside ASCII as their UTF-8 escapes, the form a Location header takes', () => {
+    for (const [given, sent] of [
+      ['/感謝/', '/%E6%84%9F%E8%AC%9D/'],
+      ['/danke/schön?von=jürgen#süd', '/danke/sch%C3%B6n?von=j%C3%BCrgen#s%C3%BCd'],
+      ['/merci/œuvre', '/merci/%C5%93uvre'],
+      ['/ok/😀', '/ok/%F0%9F%98%80'],
+    ]) {
+      const [path, lines] = quiet(() => donePath(given, 'X_DONE_URL'));
+      assert.equal(path, sent);
+      assert.deepEqual(lines, []);
+      // The text itself could not be a header; this can.
+      assert.equal(seeOther(nav, path).headers.get('location'), sent);
+    }
+  });
+
+  it('leaves an address already written in escapes, and its dots, as they are', () => {
+    for (const given of ['/thanks/', '/danke/sch%C3%B6n', '/a/../b?x=%2F&y=1#z', '/100%25/']) {
+      assert.deepEqual(quiet(() => donePath(given, 'X_DONE_URL')), [given, []]);
+    }
+  });
+
+  it('does not use half a character, and tells the operator', () => {
+    const [path, lines] = quiet(() => donePath('/a\ud800b', 'X_DONE_URL'));
+    assert.equal(path, null);
+    assert.equal(lines.filter((line) => line.includes('X_DONE_URL')).length, 1);
+  });
+
+  it('never returns an address that leaves the site', () => {
+    for (const given of ['//evil.test/x', '/\\evil.test/x', 'https://evil.test/', 'thanks', '/a b', '/a\tb', '/thanks\r\nSet-Cookie: a=b', '/ x', 7, {}]) {
+      assert.equal(quiet(() => donePath(given, 'X_DONE_URL'))[0], null, JSON.stringify(given));
+    }
   });
 });

@@ -20,7 +20,7 @@
 import express, { Router } from 'express';
 import { err, wrap, toRequest, sendResponse } from './shared.js';
 import { guard, preflight } from './guard.js';
-import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath } from './form.js';
+import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath, sameOriginReferer } from './form.js';
 import { isAddress } from './email.js';
 
 /** The largest request the POST routes read, in bytes. */
@@ -75,6 +75,8 @@ export function newsletterRouter(store) {
       const request = toRequest(req);
       const form = await readForm(request, { limit: BODY_LIMIT });
       if (!form.ok) return sendResponse(res, refuse(request, form.status, form.detail, cors));
+      // A POST that asks to be read as a PUT or a DELETE (`_method`) is neither of these two routes.
+      if (form.method !== 'POST') return sendResponse(res, refuse(request, 405, 'This address takes a POST.', { ...cors, Allow: 'POST' }));
 
       const read = readSubscription(form.data, offeredOnly ? getAvailableLists() : null);
       if (read.errors) return sendResponse(res, invalid(request, { detail: refusal, errors: read.errors }, { headers: cors }));
@@ -84,7 +86,7 @@ export function newsletterRouter(store) {
 
       const to = donePath(process.env.NEWSLETTER_DONE_URL, 'NEWSLETTER_DONE_URL');
       if (to) return sendResponse(res, seeOther(request, to, cors));
-      return sendResponse(res, page(200, { title, messages: [message] }, cors));
+      return sendResponse(res, page(200, { title, messages: [message], onward: sameOriginReferer(request) }, cors));
     }),
   ];
 

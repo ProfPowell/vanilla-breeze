@@ -322,7 +322,11 @@ export async function readForm(request, { limit = 1048576, maxFields = 1000 } = 
     try {
       parsed = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
-      return { ok: false, status: 400, detail: 'The body is not valid JSON.' };
+      // A body of another type, or of none, was read as JSON because a script
+      // may post JSON that way. Its sender may just as well have meant a
+      // form (enctype="text/plain"), so the answer names both.
+      const saysJson = /^\s*application\/([\w.-]+\+)?json\b/i.test(type);
+      return { ok: false, status: 400, detail: saysJson ? 'The body is not valid JSON.' : 'The body is neither a form nor valid JSON.' };
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return { ok: false, status: 400, detail: 'The body must be a JSON object.' };
@@ -378,11 +382,13 @@ function escapeHtml(text) {
 }
 
 /**
- * The page the request came from, when it is on this origin.
+ * The page the request came from, when it is on this origin: the page a
+ * form was posted from, for a link back to it. Another site's address is
+ * never returned, so it is never put on a page.
  * @param {{ url: string, headers: Headers }} request
  * @returns {string | null}
  */
-function sameOriginReferer(request) {
+export function sameOriginReferer(request) {
   try {
     const referer = new URL(request.headers.get('referer') ?? '');
     return referer.origin === new URL(request.url).origin ? referer.href : null;
@@ -399,6 +405,7 @@ function sameOriginReferer(request) {
  * @property {string} [title] - The heading of a page that refuses or reports errors ("There is a problem")
  * @property {string} [back] - How to return to the form
  * @property {string} [again] - The text of the link to the form, empty
+ * @property {string} [onward] - The text of the link on a page that confirms ("Return to the page you were on")
  * @property {string} [lang] - The page's language, for `<html lang>` ("en")
  */
 
@@ -406,6 +413,7 @@ const PAGE_TEXT = {
   title: 'There is a problem',
   back: 'Use your browser\'s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.',
   again: 'Or open the form again, empty',
+  onward: 'Return to the page you were on',
   lang: 'en',
 };
 
@@ -413,14 +421,15 @@ const PAGE_TEXT = {
  * A small complete page, for an endpoint that has no template: the title
  * as a heading, each message as a paragraph, `list` as a list. With `back`
  * (true, or the address of the form) it tells the reader how to return.
- * Every text is escaped.
+ * With `onward` (an address) a page that confirms links there, so that it
+ * is not a dead end. Every text is escaped.
  *
  * @param {number} status
- * @param {{ title: string, messages?: string[], list?: string[], back?: string | boolean | null, text?: PageText }} content
+ * @param {{ title: string, messages?: string[], list?: string[], back?: string | boolean | null, onward?: string | null, text?: PageText }} content
  * @param {Record<string, string>} [headers]
  * @returns {Response}
  */
-export function page(status, { title, messages = [], list = [], back = null, text = {} }, headers = {}) {
+export function page(status, { title, messages = [], list = [], back = null, onward = null, text = {} }, headers = {}) {
   const words = { ...PAGE_TEXT, ...text };
   const parts = [
     `<h1>${escapeHtml(title)}</h1>`,
@@ -431,6 +440,7 @@ export function page(status, { title, messages = [], list = [], back = null, tex
     parts.push(`<p>${escapeHtml(words.back)}</p>`);
     if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">${escapeHtml(words.again)}</a></p>`);
   }
+  if (onward) parts.push(`<p><a href="${escapeHtml(onward)}">${escapeHtml(words.onward)}</a></p>`);
   const html = `<!doctype html>
 <html lang="${escapeHtml(words.lang)}">
 <head>
@@ -470,6 +480,12 @@ export function seeOther(request, url, headers = {}) {
  * another site, and white space or a control character has no place in a
  * header.
  *
+ * A header holds bytes, not text, so a character outside ASCII is written
+ * as its UTF-8 escapes: `/感謝/` is returned as `/%E6%84%9F%E8%AC%9D/`,
+ * which is the address a browser asks for when it follows a link to that
+ * page. Left as text it would stop the answer after the write was done.
+ * Nothing else in the path is changed.
+ *
  * @param {unknown} value - The setting, as the environment gives it
  * @param {string} name - The setting's name, for the log
  * @returns {string | null}
@@ -478,7 +494,13 @@ export function donePath(value, name) {
   if (value === undefined || value === null || value === '') return null;
   const path = typeof value === 'string' ? value.trim() : '';
   // One slash, then no second slash or backslash; no white space, no control character.
-  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(path)) return path;
+  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(path)) {
+    try {
+      return path.replace(/[^\u0000-\u007f]+/g, (run) => encodeURIComponent(run));
+    } catch {
+      // Half of a surrogate pair: not text, so not an address.
+    }
+  }
   console.error(`[go] ${name} is not a path on this site (it must start with one "/"), so it is not used.`);
   return null;
 }

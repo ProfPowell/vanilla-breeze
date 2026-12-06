@@ -20,7 +20,7 @@
  * See ../README.md for setup and deployment.
  */
 
-import { err, handlePreflight } from './shared.js';
+import { err, handlePreflight, requireKV } from './shared.js';
 import { preflight } from './guard.js';
 import {
   listMessages,
@@ -34,15 +34,20 @@ import { subscribe, unsubscribe, preferences } from './newsletter.js';
 import { sendEmail } from './email.js';
 import { submitContact, contactPreflight } from './contact.js';
 
-/** Tiny route table. */
+/**
+ * Tiny route table. The three lists anyone may read say 503 while the
+ * storage is not bound, in the envelope and for every origin; the routes
+ * that change something make the same check themselves, after theirs of
+ * where the request came from.
+ */
 const routes = [
-  ['GET',    /^\/go\/notify\/messages$/,           (req, env) => listMessages(req, env)],
+  ['GET',    /^\/go\/notify\/messages$/,           (req, env) => requireKV(env) ?? listMessages(req, env)],
   ['PATCH',  /^\/go\/notify\/messages\/([^/]+)$/,  (req, env, m) => patchMessage(req, env, m[1])],
   ['POST',   /^\/go\/notify\/subscribe$/,          (req, env) => createSubscription(req, env)],
   ['DELETE', /^\/go\/notify\/subscribe\/([^/]+)$/, (req, env, m) => deleteSubscription(req, env, m[1])],
-  ['GET',    /^\/go\/notify\/subscribe$/,          (req, env) => listSubscriptions(req, env)],
+  ['GET',    /^\/go\/notify\/subscribe$/,          (req, env) => requireKV(env) ?? listSubscriptions(req, env)],
 
-  ['GET',    /^\/go\/feed$/,                       (req, env) => getFeed(req, env)],
+  ['GET',    /^\/go\/feed$/,                       (req, env) => requireKV(env) ?? getFeed(req, env)],
 
   ['POST',   /^\/go\/newsletter\/subscribe$/,      (req, env) => subscribe(req, env)],
   ['POST',   /^\/go\/newsletter\/unsubscribe$/,    (req, env) => unsubscribe(req, env)],
@@ -110,7 +115,10 @@ export default {
         console.error('[handler error]', e);
         // The first-party routes are not for other origins, and say
         // nothing about a fault: no wildcard CORS header, no exception text.
-        if (url.pathname === '/go/contact' || url.pathname === '/go/email' || firstParty) {
+        // A method that is for every origin on such a path (the list of
+        // subscriptions) is answered as the other lists are.
+        const open = (firstParty?.[2] ?? '').split(',').some((name) => name.trim() === request.method);
+        if (url.pathname === '/go/contact' || url.pathname === '/go/email' || (firstParty && !open)) {
           return err(500, 'internal', 'Internal error', { cors: false });
         }
         return err(500, 'internal', e instanceof Error ? e.message : String(e));

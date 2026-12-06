@@ -265,6 +265,36 @@ describe('/go/contact takes a form post [F-Z1 F-Z3 F-Z4]', () => {
     assert.deepEqual([res.status, res.headers.get('location')], [303, '/contact/thanks/']);
   });
 
+  it('a done page named in another script is reached: one message, one redirect, and no fault after the send', async () => {
+    for (const [done, location] of [['/感謝/', '/%E6%84%9F%E8%AC%9D/'], ['/danke/schön', '/danke/sch%C3%B6n']]) {
+      const env = makeEnv({ CONTACT_DONE_URL: done });
+      const res = await submitContact(post(VALID, NAVIGATION), env);
+      assert.deepEqual([res.status, res.headers.get('location')], [303, location]);
+      assert.deepEqual(recipients(env), ['owner@site.test']);
+      assert.equal(logged.some((line) => line.includes('CONTACT_DONE_URL')), false);
+    }
+  });
+
+  it('takes a POST and nothing else: fields in the address of a GET send nothing', async () => {
+    const env = makeEnv();
+    const get = new Request(`https://site.test/go/contact?${new URLSearchParams(VALID)}`, { headers: { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' } });
+    const refused = await submitContact(get, env);
+    assert.deepEqual([refused.status, refused.headers.get('allow'), refused.headers.get('access-control-allow-origin')], [405, 'POST', null]);
+    // Nor does a POST that asks to be read as another method.
+    const asDelete = await submitContact(post({ ...VALID, _method: 'delete' }, { 'sec-fetch-site': 'same-origin' }), env);
+    assert.deepEqual([asDelete.status, asDelete.headers.get('allow')], [405, 'POST']);
+    assert.equal((await asDelete.json()).title, 'Method Not Allowed');
+    assert.equal(env.store.size, 0);
+  });
+
+  it('its own page links back to where the form was posted from, when that is this site', async () => {
+    const from = async (referer) => (await submitContact(post(VALID, referer === undefined ? NAVIGATION : { ...NAVIGATION, referer }), makeEnv())).text();
+    assert.match(await from('https://site.test/contact/?a=1&b=<2>'), /<a href="https:\/\/site\.test\/contact\/\?a=1&amp;b=%3C2%3E">Return to the page you were on<\/a>/);
+    for (const referer of [undefined, 'https://evil.test/contact/', 'javascript:alert(1)']) {
+      assert.doesNotMatch(await from(referer), /<a /, String(referer));
+    }
+  });
+
   it('reads multipart too', async () => {
     const body = new FormData();
     for (const [k, v] of Object.entries(VALID)) body.append(k, v);

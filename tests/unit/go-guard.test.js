@@ -46,8 +46,24 @@ describe('preflight', () => {
     assert.equal(res.status, 204);
     assert.equal(res.headers.get('access-control-allow-origin'), 'https://app.example.com');
     assert.equal(res.headers.get('access-control-allow-methods'), 'POST, OPTIONS');
-    assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type');
+    assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
     assert.equal(res.headers.get('vary'), 'Origin');
+  });
+  // A service client sends the headers a site configured (VB.service.configure),
+  // and a form may promote one (data-header). A listed origin is trusted to
+  // call, so it may send what it asks to send.
+  it('lets a listed origin send the headers it asks about, with the two a service client always may', () => {
+    const asks = (headers) => preflight(
+      req('OPTIONS', { origin: 'https://app.example.com', ...(headers === undefined ? {} : { 'access-control-request-headers': headers }) }), LIST, 'POST, OPTIONS',
+    ).headers.get('access-control-allow-headers');
+    assert.equal(asks(undefined), 'Content-Type, Authorization');
+    assert.equal(asks('content-type'), 'Content-Type, Authorization');
+    assert.equal(asks('authorization, x-csrf-token,  X-Tenant'), 'Content-Type, Authorization, x-csrf-token, X-Tenant');
+    // Only names that can be header names are repeated.
+    assert.equal(asks('x-ok, bad header, x-also-ok, "quoted", , x-ok'), 'Content-Type, Authorization, x-ok, x-also-ok');
+    // Another origin is told nothing, whatever it asks.
+    const other = preflight(req('OPTIONS', { origin: 'https://evil.test', 'access-control-request-headers': 'authorization' }), LIST, 'POST, OPTIONS');
+    assert.deepEqual([other.status, other.headers.get('access-control-allow-headers')], [403, null]);
   });
   it('answers 403 with no CORS headers for any other origin', () => {
     const res = preflight(req('OPTIONS', { origin: 'https://evil.test' }), LIST, 'POST, OPTIONS');
@@ -67,6 +83,8 @@ describe('preflight', () => {
       assert.equal(res.headers.get('access-control-allow-origin'), '*');
       assert.equal(res.headers.get('access-control-allow-methods'), 'GET, OPTIONS');
       assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
+      const more = preflight(req('OPTIONS', { origin: 'https://evil.test', 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-tenant' }), LIST, 'GET, POST, OPTIONS', 'GET');
+      assert.equal(more.headers.get('access-control-allow-headers'), 'Content-Type, Authorization, x-tenant');
     });
     it('answers only a listed origin when it asks about any other method, or about none', () => {
       for (const method of ['POST', 'DELETE', 'GETX', '']) {
@@ -104,7 +122,7 @@ describe('problem', () => {
     assert.deepEqual(await problem(503).json(), { type: 'about:blank', title: 'Service Unavailable', status: 503 });
   });
   // RFC 9457, 4.2.1: with type "about:blank" the title is the status phrase.
-  for (const [status, title] of [[400, 'Bad Request'], [403, 'Forbidden'], [404, 'Not Found'], [413, 'Content Too Large'],
+  for (const [status, title] of [[400, 'Bad Request'], [403, 'Forbidden'], [404, 'Not Found'], [405, 'Method Not Allowed'], [413, 'Content Too Large'],
     [415, 'Unsupported Media Type'], [500, 'Internal Server Error'], [502, 'Bad Gateway']]) {
     it(`titles a ${status} "${title}"`, async () => {
       assert.equal((await problem(status).json()).title, title);

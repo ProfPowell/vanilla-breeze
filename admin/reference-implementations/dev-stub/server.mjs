@@ -74,13 +74,21 @@ const CONTACT_LIMITS = { name: 200, email: 254, subject: 200, message: 10000, bo
 /**
  * A page of your site to send a visitor to after a form posted without
  * script has been taken: a path that starts with one "/". Anything else is
- * not used, because it could send the visitor to another site.
+ * not used, because it could send the visitor to another site. A header
+ * holds bytes, not text, so a character outside ASCII is written as its
+ * UTF-8 escapes: /感謝/ is sent as /%E6%84%9F%E8%AC%9D/.
  * @param {string} name - The environment variable
  */
 function donePath(name) {
   const value = (process.env[name] ?? '').trim();
   if (value === '') return null;
-  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(value)) return value;
+  if (/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(value)) {
+    try {
+      return value.replace(/[^\u0000-\u007f]+/g, (run) => encodeURIComponent(run));
+    } catch {
+      // Half of a surrogate pair: not text, so not an address.
+    }
+  }
   console.error(`[go] ${name} is not a path on this site (it must start with one "/"), so it is not used.`);
   return null;
 }
@@ -189,7 +197,7 @@ function err(res, status, code, message, headers = CORS_HEADERS) {
 }
 
 const STATUS_PHRASE = {
-  400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 413: 'Content Too Large',
+  400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 413: 'Content Too Large',
   422: 'Unprocessable Content', 500: 'Internal Server Error', 503: 'Service Unavailable',
 };
 
@@ -229,15 +237,17 @@ function sameOriginReferer(req) {
 /**
  * A small complete page, for an endpoint that has none of its own. With
  * `back` it says how to return to the form; when `back` is an address, it
- * links there too.
+ * links there too. With `onward` (an address) a page that confirms links
+ * there, so that it is not a dead end.
  */
-function sendPage(res, status, { title, messages = [], list = [], back = false }, headers = {}) {
+function sendPage(res, status, { title, messages = [], list = [], back = false, onward = null }, headers = {}) {
   const parts = [`<h1>${escapeHtml(title)}</h1>`, ...messages.map((text) => `<p>${escapeHtml(text)}</p>`)];
   if (list.length) parts.push(`<ul>\n${list.map((text) => `<li>${escapeHtml(text)}</li>`).join('\n')}\n</ul>`);
   if (back) {
     parts.push('<p>Use your browser&#39;s Back button to return to the form. It keeps most of what you entered; a password or a chosen file may have to be entered again.</p>');
     if (typeof back === 'string') parts.push(`<p><a href="${escapeHtml(back)}">Or open the form again, empty</a></p>`);
   }
+  if (onward) parts.push(`<p><a href="${escapeHtml(onward)}">Return to the page you were on</a></p>`);
   const payload = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(title)}</title>\n</head>\n<body>\n<main>\n${parts.join('\n')}\n</main>\n</body>\n</html>\n`;
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(payload), ...headers });
   res.end(payload);
@@ -259,8 +269,10 @@ function sendInvalid(req, res, { detail, errors }, headers = {}) {
 
 /** A refusal that is not about the fields: a page for a navigation, problem JSON otherwise. */
 function refuse(req, res, status, detail, headers = {}) {
-  if (isNavigation(req)) return sendPage(res, status, { title: 'There is a problem', messages: [detail], back: sameOriginReferer(req) ?? true }, headers);
-  return sendProblem(res, status, { detail }, headers);
+  // A 405 says which method the address does take.
+  const sent = status === 405 ? { ...headers, Allow: 'POST' } : headers;
+  if (isNavigation(req)) return sendPage(res, status, { title: 'There is a problem', messages: [detail], back: sameOriginReferer(req) ?? true }, sent);
+  return sendProblem(res, status, { detail }, sent);
 }
 
 /**
@@ -421,12 +433,21 @@ async function readForm(req, limit) {
     return data;
   };
 
+  // Every form route here takes a POST and nothing else. A POST that asks
+  // to be read as a PUT, a PATCH or a DELETE (`_method`) is none of them.
+  const asPosted = (data) => {
+    const asked = Array.isArray(data._method) ? data._method[data._method.length - 1] : data._method;
+    return typeof asked === 'string' && ['put', 'patch', 'delete'].includes(asked.toLowerCase())
+      ? { ok: false, status: 405, detail: 'This address takes a POST.' }
+      : { ok: true, data };
+  };
+
   if (/^\s*application\/x-www-form-urlencoded\b/i.test(type)) {
-    return { ok: true, data: flat(new URLSearchParams(bytes.toString('utf8'))) };
+    return asPosted(flat(new URLSearchParams(bytes.toString('utf8'))));
   }
   if (/^\s*multipart\/form-data\b/i.test(type)) {
     try {
-      return { ok: true, data: flat(await new Response(bytes, { headers: { 'content-type': type } }).formData()) };
+      return asPosted(flat(await new Response(bytes, { headers: { 'content-type': type } }).formData()));
     } catch {
       return { ok: false, status: 400, detail: 'The body is not a valid multipart form.' };
     }
@@ -434,9 +455,12 @@ async function readForm(req, limit) {
   try {
     const parsed = JSON.parse(bytes.toString('utf8'));
     if (!isPlainObject(parsed)) return { ok: false, status: 400, detail: 'The body must be a JSON object.' };
-    return { ok: true, data: parsed };
+    return asPosted(parsed);
   } catch {
-    return { ok: false, status: 400, detail: 'The body is not valid JSON.' };
+    // A body of another type, or of none, was read as JSON; its sender may
+    // have meant a form (enctype="text/plain"), so the answer names both.
+    const saysJson = /^\s*application\/([\w.-]+\+)?json\b/i.test(type);
+    return { ok: false, status: 400, detail: saysJson ? 'The body is not valid JSON.' : 'The body is neither a form nor valid JSON.' };
   }
 }
 
@@ -585,7 +609,7 @@ async function answerSubscription(req, res, { offered, refusal, title, message, 
   const [status, body] = change(read.email, read.lists);
   if (!acceptsHtml(req)) return send(res, status, body, cors);
   if (NEWSLETTER_DONE_URL) return sendSeeOther(req, res, NEWSLETTER_DONE_URL, cors);
-  return sendPage(res, 200, { title, messages: [message] }, cors);
+  return sendPage(res, 200, { title, messages: [message], onward: sameOriginReferer(req) }, cors);
 }
 
 route('POST', '/go/newsletter/subscribe', (req, res) => answerSubscription(req, res, {
@@ -645,7 +669,7 @@ route('POST', '/go/contact', async (req, res) => {
 
   if (!acceptsHtml(req)) return send(res, 202, { status: 'queued', id }, cors);
   if (CONTACT_DONE_URL) return sendSeeOther(req, res, CONTACT_DONE_URL, cors);
-  return sendPage(res, 200, { title: 'Message sent', messages: ['Thank you. We have your message.'] }, cors);
+  return sendPage(res, 200, { title: 'Message sent', messages: ['Thank you. We have your message.'], onward: sameOriginReferer(req) }, cors);
 });
 
 // /go/email ──────────────────────────────────────────────────────────
@@ -713,6 +737,26 @@ const FIRST_PARTY = [
   [/^\/go\/notify\/subscribe\/[^/]+$/, 'DELETE, OPTIONS'],
 ];
 
+/** A header name, as HTTP defines one. */
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+/**
+ * The request headers a preflight is told it may send: the two a service
+ * client always may, and the ones it asks about (a site configures headers
+ * for its service client, and a form may promote one with data-header). A
+ * page that gets an answer here at all is one that may call the route, so
+ * it may send what it asks to send. Only what can be a header name is
+ * repeated.
+ * @param {string | string[] | undefined} requested - Access-Control-Request-Headers
+ */
+function allowedHeaders(requested) {
+  const names = new Map([['content-type', 'Content-Type'], ['authorization', 'Authorization']]);
+  for (const name of String(requested ?? '').split(',').map((part) => part.trim())) {
+    if (HEADER_NAME.test(name) && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()].join(', ');
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
@@ -727,7 +771,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': `${open}, OPTIONS`,
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Headers': allowedHeaders(req.headers['access-control-request-headers']),
       });
     } else if (methods) {
       if (typeof origin === 'string' && ALLOWED_ORIGINS.has(origin)) {
@@ -735,7 +779,7 @@ const server = createServer(async (req, res) => {
           'Access-Control-Allow-Origin': origin,
           Vary: 'Origin',
           'Access-Control-Allow-Methods': methods,
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': allowedHeaders(req.headers['access-control-request-headers']),
         });
       } else {
         res.writeHead(403);

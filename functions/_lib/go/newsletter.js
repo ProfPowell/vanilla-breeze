@@ -19,11 +19,17 @@
 
 import { json, err } from './shared.js';
 import { guard } from './guard.js';
-import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath } from './form.js';
+import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath, sameOriginReferer } from './form.js';
 import { isAddress } from './email.js';
 
 /** The largest request the POST routes read, in bytes. */
 const BODY_LIMIT = 32768;
+
+/** The longest key Workers KV takes, in bytes. A longer one makes it throw. */
+const KEY_LIMIT = 512;
+
+/** What any method but POST is told. */
+const NOT_A_POST = 'This address takes a POST.';
 
 function getAvailableLists(env) {
   const raw = env.NEWSLETTER_LISTS || 'weekly-digest,release-notes,security-alerts';
@@ -32,6 +38,15 @@ function getAvailableLists(env) {
 
 function key(email) {
   return `newsletter:${email.toLowerCase()}`;
+}
+
+/**
+ * Can this address be a key of the storage? An address may be 254
+ * characters, and outside ASCII a character is up to four bytes.
+ * @param {string} email
+ */
+function fitsStorage(email) {
+  return new TextEncoder().encode(key(email)).length <= KEY_LIMIT;
 }
 
 async function readSubs(env, email) {
@@ -76,6 +91,7 @@ function readSubscription(data, offered) {
   /** @type {{ detail: string, pointer: string }[]} */
   const errors = [];
   if (!isAddress(email)) errors.push({ detail: 'Enter an email address like name@example.com.', pointer: '#/email' });
+  else if (!fitsStorage(email)) errors.push({ detail: 'That address is too long.', pointer: '#/email' });
   if (lists.length === 0) errors.push({ detail: 'Choose at least one list.', pointer: '#/lists' });
   return errors.length ? { errors } : { email, lists };
 }
@@ -103,6 +119,12 @@ async function answerForm(request, env, { offeredOnly, refusal, title, message, 
 
   const form = await readForm(request, { limit: BODY_LIMIT });
   if (!form.ok) return refuse(request, form.status, form.detail, cors);
+  // A POST and nothing else. The cross-site check lets a safe method pass,
+  // and readForm() reads a GET's fields from its address: a handler wired
+  // to every method would otherwise change a subscription for an image
+  // tag. A POST that asks to be read as a PUT or a DELETE (`_method`) is
+  // neither of these two routes.
+  if (form.method !== 'POST') return refuse(request, 405, NOT_A_POST, { ...cors, Allow: 'POST' });
 
   const read = readSubscription(form.data, offeredOnly ? getAvailableLists(env) : null);
   if (read.errors) return invalid(request, { detail: refusal, errors: read.errors }, { headers: cors });
@@ -112,7 +134,7 @@ async function answerForm(request, env, { offeredOnly, refusal, title, message, 
 
   const to = donePath(env?.NEWSLETTER_DONE_URL, 'NEWSLETTER_DONE_URL');
   if (to) return seeOther(request, to, cors);
-  return page(200, { title, messages: [message] }, cors);
+  return page(200, { title, messages: [message], onward: sameOriginReferer(request) }, cors);
 }
 
 // ── POST /go/newsletter/subscribe ──────────────────────────────────
@@ -178,6 +200,8 @@ export async function preferences(request, env) {
   const url = new URL(request.url);
   const email = url.searchParams.get('email');
   if (!email) return err(400, 'invalid_input', 'email query param required', options);
-  const set = await readSubs(env, email);
+  // An address the storage cannot hold has no subscriptions. The page asks
+  // while the address is still being typed, so this is an answer, not an error.
+  const set = fitsStorage(email) ? await readSubs(env, email) : new Set();
   return json({ subscriptions: [...set], available: getAvailableLists(env) }, 200, cors, { cors: false });
 }

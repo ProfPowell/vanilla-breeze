@@ -115,6 +115,39 @@ describe('Cloudflare reference implementation', () => {
     assert.deepEqual([write.status, write.headers.get('access-control-allow-origin')], [403, null]);
   });
 
+  it('lets a listed origin send Authorization, and the other headers it asks about', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const env = fakeEnv({ GO_ALLOWED_ORIGINS: 'https://app.example.com' });
+    for (const path of ['/go/contact', '/go/newsletter/subscribe', '/go/notify/subscribe', '/go/notify/messages/m1']) {
+      const ok = await worker.fetch(new Request(`https://site.test${path}`, { method: 'OPTIONS', headers: {
+        origin: 'https://app.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type, x-csrf-token' } }), env);
+      assert.deepEqual([ok.status, ok.headers.get('access-control-allow-headers')], [204, 'Content-Type, Authorization, x-csrf-token'], path);
+    }
+  });
+
+  it('without storage, what anyone may read answers 503 in the envelope, for every origin', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    for (const path of ['/go/notify/messages', '/go/notify/subscribe', '/go/feed']) {
+      const res = await worker.fetch(new Request(`https://site.test${path}`, { headers: { origin: 'https://evil.test' } }), {});
+      assert.deepEqual([res.status, res.headers.get('access-control-allow-origin'), (await res.json()).error], [503, '*', 'service_unavailable'], path);
+    }
+  });
+
+  it('a fault on the list anyone may read is still for every origin, and one on the route beside it is not', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const faulty = { VB_KV: { get() { throw new Error('internal-detail'); }, put() { throw new Error('internal-detail'); } } };
+    const realError = console.error;
+    console.error = () => {};
+    try {
+      const read = await worker.fetch(new Request('https://site.test/go/notify/subscribe', { headers: { origin: 'https://evil.test' } }), faulty);
+      assert.deepEqual([read.status, read.headers.get('access-control-allow-origin')], [500, '*']);
+      const write = await worker.fetch(new Request('https://site.test/go/notify/subscribe', {
+        method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: '{"url":"/x","type":"page"}' }), faulty);
+      assert.deepEqual([write.status, write.headers.get('access-control-allow-origin')], [500, null]);
+      assert.ok(!(await write.text()).includes('internal-detail'));
+    } finally { console.error = realError; }
+  });
+
   it('keeps /go/email closed and routes /go/contact', async () => {
     const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
     const closed = await worker.fetch(new Request('https://site.test/go/email', {
@@ -321,6 +354,63 @@ function checksMailContract(entry, emails, base = {}) {
       const sent = await raw(named.base, '/go/contact', { headers: NAVIGATION, body: CONTACT_FORM });
       assert.deepEqual([sent.status, sent.headers.location], [303, '/thanks/']);
     } finally { named.stop(); }
+
+    // A done page named in another script: the message is recorded once, and the browser is sent on.
+    const other = await startServer(entry, { ...base, CONTACT_TO: 'owner@dev.test', CONTACT_DONE_URL: '/感謝/', NEWSLETTER_DONE_URL: '/danke/schön' });
+    try {
+      const before = emails(await (await fetch(`${other.base}/go/__debug/state`)).json()).length;
+      const sent = await raw(other.base, '/go/contact', { headers: NAVIGATION, body: CONTACT_FORM });
+      assert.deepEqual([sent.status, sent.headers.location], [303, '/%E6%84%9F%E8%AC%9D/']);
+      assert.equal(emails(await (await fetch(`${other.base}/go/__debug/state`)).json()).length, before + 1);
+      const joined = await raw(other.base, '/go/newsletter/subscribe', { headers: NAVIGATION, body: 'email=ada%40example.com&lists=weekly-digest' });
+      assert.deepEqual([joined.status, joined.headers.location], [303, '/danke/sch%C3%B6n']);
+    } finally { other.stop(); }
+  });
+
+  it('its own confirmation page links back to the page the form was posted from', async () => {
+    const server = await startServer(entry, { ...base, CONTACT_TO: 'owner@dev.test' });
+    try {
+      const own = await raw(server.base, '/go/contact', { headers: { ...NAVIGATION, referer: `${server.base}/contact/` }, body: CONTACT_FORM });
+      assert.ok(own.text.includes(`<a href="${server.base}/contact/">Return to the page you were on</a>`), own.text);
+      const joined = await raw(server.base, '/go/newsletter/subscribe', { headers: { ...NAVIGATION, referer: 'https://evil.test/news/' }, body: 'email=ada%40example.com&lists=weekly-digest' });
+      assert.equal(joined.status, 200);
+      assert.ok(!joined.text.includes('<a '), joined.text);
+    } finally { server.stop(); }
+  });
+
+  it('takes a POST as a POST only: one that asks to be read as another method changes nothing', async () => {
+    const server = await startServer(entry, { ...base, CONTACT_TO: 'owner@dev.test' });
+    const own = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    try {
+      const before = emails(await (await fetch(`${server.base}/go/__debug/state`)).json()).length;
+      for (const [path, body] of [
+        ['/go/contact', `${CONTACT_FORM}&_method=delete`],
+        ['/go/newsletter/subscribe', 'email=ada%40example.com&lists=weekly-digest&_method=put'],
+        ['/go/newsletter/unsubscribe', 'email=ada%40example.com&lists=weekly-digest&_method=delete'],
+      ]) {
+        const res = await raw(server.base, path, { headers: own, body });
+        assert.deepEqual([res.status, res.headers.allow], [405, 'POST'], path);
+        assert.match(res.headers['content-type'], /^application\/problem\+json/, path);
+      }
+      assert.equal(emails(await (await fetch(`${server.base}/go/__debug/state`)).json()).length, before);
+      const read = await raw(server.base, '/go/newsletter/preferences?email=ada@example.com', { method: 'GET', headers: { 'sec-fetch-site': 'same-origin' } });
+      assert.deepEqual(JSON.parse(read.text).subscriptions, []);
+    } finally { server.stop(); }
+  });
+
+  it('lets a listed origin send Authorization, and the other headers it asks about', async () => {
+    const server = await startServer(entry, { ...base, GO_ALLOWED_ORIGINS: 'https://vb.test' });
+    const asks = (path, origin, method) => raw(server.base, path, { method: 'OPTIONS', headers: {
+      origin, 'access-control-request-method': method, 'access-control-request-headers': 'authorization, content-type, x-csrf-token' } });
+    try {
+      for (const [path, method] of [['/go/contact', 'POST'], ['/go/newsletter/subscribe', 'POST'], ['/go/notify/subscribe', 'POST'], ['/go/notify/messages/m1', 'PATCH']]) {
+        const ok = await asks(path, 'https://vb.test', method);
+        assert.deepEqual([ok.status, ok.headers['access-control-allow-origin'], ok.headers['access-control-allow-headers']],
+          [204, 'https://vb.test', 'Content-Type, Authorization, x-csrf-token'], path);
+        const no = await asks(path, 'https://evil.test', method);
+        assert.deepEqual([no.status, no.headers['access-control-allow-headers']], [403, undefined], path);
+      }
+    } finally { server.stop(); }
   });
 
   it('[F-Z2] refuses another site on the newsletter and on the notify routes that change something', async () => {

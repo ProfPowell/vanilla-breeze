@@ -117,7 +117,7 @@ export function preflight(request, env, methods, open = '') {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': `${open}, OPTIONS`,
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Headers': allowedHeaders(request.headers.get('access-control-request-headers')),
       },
     });
   }
@@ -131,7 +131,29 @@ export function preflight(request, env, methods, open = '') {
     headers: {
       ...corsFor(origin),
       'Access-Control-Allow-Methods': methods,
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': allowedHeaders(request.headers.get('access-control-request-headers')),
     },
   });
+}
+
+/** A header name, as HTTP defines one. */
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+/**
+ * The request headers a preflight is told it may send: the two a service
+ * client always may, and the ones it asks about. A site configures headers
+ * for its service client (an Authorization, a tenant), and a form may
+ * promote one with `data-header`. A page that gets an answer here at all is
+ * one that may call the route, so it may send what it asks to send; the
+ * handler reads what it reads. Only what can be a header name is repeated.
+ *
+ * @param {string | null | undefined} requested - Access-Control-Request-Headers
+ * @returns {string}
+ */
+function allowedHeaders(requested) {
+  const names = new Map([['content-type', 'Content-Type'], ['authorization', 'Authorization']]);
+  for (const name of (requested ?? '').split(',').map((part) => part.trim())) {
+    if (HEADER_NAME.test(name) && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()].join(', ');
 }

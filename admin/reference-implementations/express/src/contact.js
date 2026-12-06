@@ -19,7 +19,7 @@
 import express, { Router } from 'express';
 import { wrap, toRequest, sendResponse } from './shared.js';
 import { guard, preflight } from './guard.js';
-import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath } from './form.js';
+import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath, sameOriginReferer } from './form.js';
 import { queueEmail, deliveryMode, isAddress, isSingleLine } from './email.js';
 
 /** Field lengths in characters; `body` is the whole request in bytes. */
@@ -101,6 +101,8 @@ export function contactRouter(store) {
       const request = toRequest(req);
       const form = await readForm(request, { limit: CONTACT_LIMITS.body });
       if (!form.ok) return sendResponse(res, refuse(request, form.status, form.detail, cors));
+      // A POST that asks to be read as a PUT or a DELETE (`_method`) is not a contact message.
+      if (form.method !== 'POST') return sendResponse(res, refuse(request, 405, 'This address takes a POST.', { ...cors, Allow: 'POST' }));
 
       // What came back is what the client chose to send: each field is read
       // by name and checked, and nothing else in it is used.
@@ -118,7 +120,7 @@ export function contactRouter(store) {
 
       const done = donePath(process.env.CONTACT_DONE_URL, 'CONTACT_DONE_URL');
       if (done) return sendResponse(res, seeOther(request, done, cors));
-      return sendResponse(res, page(200, { title: 'Message sent', messages: ['Thank you. We have your message.'] }, cors));
+      return sendResponse(res, page(200, { title: 'Message sent', messages: ['Thank you. We have your message.'], onward: sameOriginReferer(request) }, cors));
     }),
   );
 

@@ -29,11 +29,14 @@
 
 import { json, isPlainObject } from './shared.js';
 import { guard, preflight } from './guard.js';
-import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath } from './form.js';
+import { readForm, acceptsHtml, seeOther, invalid, refuse, page, donePath, sameOriginReferer } from './form.js';
 import { queueEmail, deliveryMode, isAddress, isSingleLine } from './email.js';
 
 /** Field lengths in characters; `body` is the whole request in bytes. */
 export const CONTACT_LIMITS = { name: 200, email: 254, subject: 200, message: 10000, body: 32768 };
+
+/** What any method but POST is told. */
+const NOT_A_POST = 'This address takes a POST.';
 
 /** A value that is not text counts as missing. */
 const text = (value) => (typeof value === 'string' ? value : '');
@@ -112,6 +115,12 @@ export async function submitContact(request, env) {
 
   const form = await readForm(request, { limit: CONTACT_LIMITS.body });
   if (!form.ok) return refuse(request, form.status, form.detail, cors);
+  // A POST and nothing else. The cross-site check lets a safe method pass,
+  // and readForm() reads a GET's fields from its address: a handler wired
+  // to every method would otherwise send a message for an image tag. A
+  // POST that asks to be read as a PUT or a DELETE (`_method`) is not a
+  // contact message either.
+  if (form.method !== 'POST') return refuse(request, 405, NOT_A_POST, { ...cors, Allow: 'POST' });
 
   // What came back is what the client chose to send: each field is read by
   // name and checked, and nothing else in it is used.
@@ -127,7 +136,7 @@ export async function submitContact(request, env) {
 
   const done = donePath(env?.CONTACT_DONE_URL, 'CONTACT_DONE_URL');
   if (done) return seeOther(request, done, cors);
-  return page(200, { title: 'Message sent', messages: ['Thank you. We have your message.'] }, cors);
+  return page(200, { title: 'Message sent', messages: ['Thank you. We have your message.'], onward: sameOriginReferer(request) }, cors);
 }
 
 /**
