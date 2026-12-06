@@ -521,8 +521,10 @@ route('DELETE', '/go/notify/subscribe/:id', (req, res, params) => {
   send(res, 200, { status: 'removed' }, cors);
 });
 
+// The list is for every origin, so it holds what the contract shows and no
+// more: the address given with a subscription stays here.
 route('GET', '/go/notify/subscribe', (_req, res) => {
-  send(res, 200, { subscriptions: [...subscriptions.values()] });
+  send(res, 200, { subscriptions: [...subscriptions.values()].map(({ id, url, type, notify, createdAt }) => ({ id, url, type, notify, createdAt })) });
 });
 
 // /go/feed ───────────────────────────────────────────────────────────
@@ -675,14 +677,18 @@ route('GET', '/go/__debug/state', (_req, res) => {
 /**
  * The routes that are not for every origin, with the methods a preflight
  * from a listed origin is told about.
- * @type {[RegExp, string][]}
+ *
+ * A third entry names the methods of that path which are for every origin
+ * all the same: the list of subscriptions is, creating one is not, and a
+ * preflight is answered by the method it asks about.
+ * @type {[RegExp, string, string?][]}
  */
 const FIRST_PARTY = [
   [/^\/go\/contact$/, 'POST, OPTIONS'],
   [/^\/go\/newsletter\/(subscribe|unsubscribe)$/, 'POST, OPTIONS'],
   [/^\/go\/newsletter\/preferences$/, 'GET, OPTIONS'],
   [/^\/go\/notify\/messages\/[^/]+$/, 'PATCH, OPTIONS'],
-  [/^\/go\/notify\/subscribe$/, 'GET, POST, OPTIONS'],
+  [/^\/go\/notify\/subscribe$/, 'GET, POST, OPTIONS', 'GET'],
   [/^\/go\/notify\/subscribe\/[^/]+$/, 'DELETE, OPTIONS'],
 ];
 
@@ -694,8 +700,15 @@ const server = createServer(async (req, res) => {
   // read answer everyone.
   if (req.method === 'OPTIONS') {
     const origin = req.headers.origin;
-    const methods = FIRST_PARTY.find(([pattern]) => pattern.test(url.pathname))?.[1];
-    if (methods) {
+    const [, methods, open = ''] = FIRST_PARTY.find(([pattern]) => pattern.test(url.pathname)) ?? [];
+    const asked = String(req.headers['access-control-request-method'] ?? '').trim().toUpperCase();
+    if (methods && asked !== '' && open.split(',').some((method) => method.trim().toUpperCase() === asked)) {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': `${open}, OPTIONS`,
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      });
+    } else if (methods) {
       if (typeof origin === 'string' && ALLOWED_ORIGINS.has(origin)) {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': origin,

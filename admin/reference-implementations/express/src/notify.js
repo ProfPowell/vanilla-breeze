@@ -60,8 +60,9 @@ export function notifyRouter(store) {
     res.json({ id: msg.id, read: msg.read, dismissed: msg.dismissed });
   }));
 
-  // POST /go/notify/subscribe
-  r.options('/subscribe', (req, res) => preflight(req, res, 'GET, POST, OPTIONS'));
+  // POST /go/notify/subscribe. The path also holds the list, which is for
+  // every origin: a preflight is answered by the method it asks about.
+  r.options('/subscribe', (req, res) => preflight(req, res, 'GET, POST, OPTIONS', 'GET'));
   r.post('/subscribe', firstParty, json, wrap(async (req, res) => {
     if (!req.body?.url || !req.body?.type) {
       return err(res, 400, 'invalid_input', 'url and type are required');
@@ -87,9 +88,11 @@ export function notifyRouter(store) {
     res.json({ status: 'removed' });
   }));
 
-  // GET /go/notify/subscribe
+  // GET /go/notify/subscribe. The list is for every origin, so it holds
+  // what the contract shows and no more: the address given with a
+  // subscription stays in the store, for whoever sends the mail.
   r.get('/subscribe', open, wrap(async (_req, res) => {
-    res.json({ subscriptions: store.listSubscriptions() });
+    res.json({ subscriptions: store.listSubscriptions().map(({ id, url, type, notify, createdAt }) => ({ id, url, type, notify, createdAt })) });
   }));
 
   return r;

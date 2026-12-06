@@ -132,6 +132,29 @@ describe('/go/notify: the routes that change something are first party', () => {
     assert.equal(subs.headers.get('access-control-allow-origin'), '*');
   });
 
+  it('the list of subscriptions is for every origin, so it leaves out the address given with one', async () => {
+    const env = fakeEnv();
+    const { id } = await (await createSubscription(create(SAME, { url: 'https://x.test/page', type: 'page', notify: ['email'], email: 'ada@example.com' }), env)).json();
+    const text = await (await listSubscriptions(new Request('https://x.test/go/notify/subscribe'), env)).text();
+    assert.ok(!text.includes('ada@example.com'), text);
+    const [listed] = JSON.parse(text).subscriptions;
+    assert.deepEqual(Object.keys(listed).sort(), ['createdAt', 'id', 'notify', 'type', 'url']);
+    assert.deepEqual([listed.id, listed.url, listed.type, listed.notify], [id, 'https://x.test/page', 'page', ['email']]);
+    // It is kept, for whoever sends the mail.
+    assert.equal((await env.VB_KV.get(`sub:${id}`, 'json')).email, 'ada@example.com');
+  });
+
+  it('a preflight that asks about the list is answered for every origin; one that asks about creating a subscription is not', () => {
+    const env = { GO_ALLOWED_ORIGINS: 'https://app.example.com' };
+    const asks = (origin, method) => subscribeRoute.onRequestOptions({
+      request: new Request('https://x.test/go/notify/subscribe', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': method } }), env });
+    const read = asks('https://evil.test', 'GET');
+    assert.deepEqual([read.status, read.headers.get('access-control-allow-origin'), read.headers.get('access-control-allow-methods')], [204, '*', 'GET, OPTIONS']);
+    assert.equal(asks('https://evil.test', 'POST').status, 403);
+    const listed = asks('https://app.example.com', 'POST');
+    assert.deepEqual([listed.status, listed.headers.get('access-control-allow-origin')], [204, 'https://app.example.com']);
+  });
+
   it('the deployed routes answer a preflight for a listed origin only, and are closed without storage', async () => {
     const env = { GO_ALLOWED_ORIGINS: 'https://app.example.com' };
     const options = (origin) => new Request('https://x.test/go/notify/x', { method: 'OPTIONS', headers: { origin } });

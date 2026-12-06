@@ -21,7 +21,11 @@ const REF = join(ROOT, 'admin', 'reference-implementations');
 
 const fakeEnv = (extra = {}) => {
   const store = new Map();
-  return { store, VB_KV: { async get(k) { return store.get(k) ?? null; }, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); } }, ...extra };
+  const get = async (k, type) => {
+    const value = store.get(k) ?? null;
+    return value !== null && type === 'json' ? JSON.parse(value) : value;
+  };
+  return { store, VB_KV: { get, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); } }, ...extra };
 };
 
 const NAVIGATION = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', accept: 'text/html,application/xhtml+xml', 'content-type': 'application/x-www-form-urlencoded' };
@@ -88,6 +92,27 @@ describe('Cloudflare reference implementation', () => {
     }
     // The list of messages is for every origin, and so is its preflight.
     assert.equal((await options('/go/notify/messages', 'https://evil.test')).headers.get('access-control-allow-origin'), '*');
+  });
+
+  it('lists subscriptions for every origin, preflight included, and without the address given with one', async () => {
+    const worker = (await import(pathToFileURL(join(REF, 'cloudflare', 'src', 'index.js')).href)).default;
+    const env = fakeEnv({ GO_ALLOWED_ORIGINS: 'https://app.example.com' });
+    const made = await worker.fetch(new Request('https://site.test/go/notify/subscribe', {
+      method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+      body: JSON.stringify({ url: '/docs/', type: 'page-watch', notify: ['email'], email: 'ada@example.com' }) }), env);
+    assert.equal(made.status, 201);
+    const list = await worker.fetch(new Request('https://site.test/go/notify/subscribe', { headers: { origin: 'https://evil.test' } }), env);
+    const text = await list.text();
+    assert.equal(list.headers.get('access-control-allow-origin'), '*');
+    assert.ok(!text.includes('ada@example.com'), text);
+    assert.deepEqual(Object.keys(JSON.parse(text).subscriptions[0]).sort(), ['createdAt', 'id', 'notify', 'type', 'url']);
+
+    const asks = (method) => worker.fetch(new Request('https://site.test/go/notify/subscribe', {
+      method: 'OPTIONS', headers: { origin: 'https://evil.test', 'access-control-request-method': method } }), env);
+    const read = await asks('GET');
+    assert.deepEqual([read.status, read.headers.get('access-control-allow-origin'), read.headers.get('access-control-allow-methods')], [204, '*', 'GET, OPTIONS']);
+    const write = await asks('POST');
+    assert.deepEqual([write.status, write.headers.get('access-control-allow-origin')], [403, null]);
   });
 
   it('keeps /go/email closed and routes /go/contact', async () => {
@@ -327,6 +352,25 @@ function checksMailContract(entry, emails, base = {}) {
       const read = await raw(server.base, '/go/newsletter/preferences?email=ada@example.com', { method: 'GET', headers: { origin: 'https://evil.test' } });
       assert.deepEqual(JSON.parse(read.text).subscriptions.sort(), ['release-notes', 'weekly-digest']);
       assert.equal(read.headers['access-control-allow-origin'], undefined);
+    } finally { server.stop(); }
+  });
+
+  it('lists subscriptions for every origin, preflight included, and without the address given with one', async () => {
+    const server = await startServer(entry, base);
+    const own = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', accept: 'application/json' };
+    try {
+      const made = await raw(server.base, '/go/notify/subscribe', { headers: own, body: JSON.stringify({ url: '/docs/', type: 'page-watch', notify: ['email'], email: 'ada@example.com' }) });
+      assert.equal(made.status, 201);
+      const list = await raw(server.base, '/go/notify/subscribe', { method: 'GET', headers: { origin: 'https://evil.test' } });
+      assert.equal(list.headers['access-control-allow-origin'], '*');
+      assert.ok(!list.text.includes('ada@example.com'), list.text);
+      assert.deepEqual(Object.keys(JSON.parse(list.text).subscriptions.at(-1)).sort(), ['createdAt', 'id', 'notify', 'type', 'url']);
+
+      const asks = (method) => raw(server.base, '/go/notify/subscribe', { method: 'OPTIONS', headers: { origin: 'https://evil.test', 'access-control-request-method': method } });
+      const read = await asks('GET');
+      assert.deepEqual([read.status, read.headers['access-control-allow-origin']], [204, '*']);
+      const write = await asks('POST');
+      assert.deepEqual([write.status, write.headers['access-control-allow-origin']], [403, undefined]);
     } finally { server.stop(); }
   });
 

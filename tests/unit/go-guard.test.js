@@ -54,6 +54,34 @@ describe('preflight', () => {
     assert.equal(res.status, 403);
     assert.equal(res.headers.get('access-control-allow-origin'), null);
   });
+
+  // One path can hold a list anyone may read (GET) and a route that changes
+  // something (POST). A preflight says which of them it asks about.
+  describe('on a path with a method that is for every origin', () => {
+    const asks = (method, origin = 'https://evil.test') => preflight(
+      req('OPTIONS', { origin, ...(method ? { 'access-control-request-method': method } : {}) }), LIST, 'GET, POST, OPTIONS', 'GET');
+
+    it('answers every origin when the preflight asks about that method', () => {
+      const res = asks('GET');
+      assert.equal(res.status, 204);
+      assert.equal(res.headers.get('access-control-allow-origin'), '*');
+      assert.equal(res.headers.get('access-control-allow-methods'), 'GET, OPTIONS');
+      assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
+    });
+    it('answers only a listed origin when it asks about any other method, or about none', () => {
+      for (const method of ['POST', 'DELETE', 'GETX', '']) {
+        const res = asks(method);
+        assert.deepEqual([res.status, res.headers.get('access-control-allow-origin')], [403, null], `asked about "${method}"`);
+      }
+      const listed = asks('POST', 'https://app.example.com');
+      assert.deepEqual([listed.status, listed.headers.get('access-control-allow-origin'), listed.headers.get('access-control-allow-methods')],
+        [204, 'https://app.example.com', 'GET, POST, OPTIONS']);
+    });
+    it('a path with no such method answers a preflight about GET as about any other', () => {
+      const res = preflight(req('OPTIONS', { origin: 'https://evil.test', 'access-control-request-method': 'GET' }), LIST, 'GET, OPTIONS');
+      assert.deepEqual([res.status, res.headers.get('access-control-allow-origin')], [403, null]);
+    });
+  });
 });
 
 describe('problem', () => {

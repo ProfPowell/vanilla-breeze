@@ -199,9 +199,14 @@ export async function deleteSubscription(request, env, id) {
 
 // ── GET /go/notify/subscribe ───────────────────────────────────────
 
+/**
+ * The list is for every origin, so it holds what the contract shows and
+ * no more. The address given with a subscription stays in storage, for
+ * whoever sends the mail.
+ */
 export async function listSubscriptions(_request, env) {
   const subs = await readSubscriptions(env);
-  return json({ subscriptions: subs });
+  return json({ subscriptions: subs.map(({ id, url, type, notify, createdAt }) => ({ id, url, type, notify, createdAt })) });
 }
 
 /**

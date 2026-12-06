@@ -97,12 +97,31 @@ export function guard(request, env) {
  * Answer a CORS preflight for an endpoint behind guard(). Only a listed
  * origin needs one: a page never preflights its own origin.
  *
+ * One path can hold a list anyone may read and a route that changes
+ * something (`GET` and `POST /go/notify/subscribe`). A preflight says which
+ * method it asks about, so `open` names the ones that are for every
+ * origin: asked about one of those, the answer is for every origin too.
+ *
  * @param {{ headers: Headers }} request
  * @param {{ GO_ALLOWED_ORIGINS?: string | string[] }} env
- * @param {string} methods - The methods to allow, e.g. `'POST, OPTIONS'`
- * @returns {Response} 204 naming the origin, or 403 with no CORS headers
+ * @param {string} methods - The methods to allow a listed origin, e.g. `'POST, OPTIONS'`
+ * @param {string} [open] - The methods of this path that are for every origin, e.g. `'GET'`
+ * @returns {Response} 204 naming the origin (or every origin, for an open
+ *   method), or 403 with no CORS headers
  */
-export function preflight(request, env, methods) {
+export function preflight(request, env, methods, open = '') {
+  const asked = (request.headers.get('access-control-request-method') ?? '').trim().toUpperCase();
+  if (asked !== '' && open.split(',').some((method) => method.trim().toUpperCase() === asked)) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': `${open}, OPTIONS`,
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      },
+    });
+  }
+
   const origin = request.headers.get('origin');
   if (origin === null || !allowedOrigins(env?.GO_ALLOWED_ORIGINS).has(origin)) {
     return new Response(null, { status: 403 });

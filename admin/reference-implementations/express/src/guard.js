@@ -81,11 +81,28 @@ export function guard(req) {
  * Answer a CORS preflight for an endpoint behind guard(): 204 naming a
  * listed origin, 403 with no CORS headers for any other.
  *
+ * One path can hold a list anyone may read and a route that changes
+ * something (`GET` and `POST /go/notify/subscribe`). A preflight says which
+ * method it asks about, so `open` names the ones that are for every
+ * origin: asked about one of those, the answer is for every origin too.
+ *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {string} methods - The methods to allow, e.g. `'POST, OPTIONS'`
+ * @param {string} methods - The methods to allow a listed origin, e.g. `'POST, OPTIONS'`
+ * @param {string} [open] - The methods of this path that are for every origin, e.g. `'GET'`
  */
-export function preflight(req, res, methods) {
+export function preflight(req, res, methods, open = '') {
+  const asked = (req.get('access-control-request-method') ?? '').trim().toUpperCase();
+  if (asked !== '' && open.split(',').some((method) => method.trim().toUpperCase() === asked)) {
+    res.set({
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': `${open}, OPTIONS`,
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    });
+    res.status(204).end();
+    return;
+  }
+
   const origin = req.get('origin');
   if (origin === undefined || !allowedOrigins().has(origin)) {
     res.status(403).end();

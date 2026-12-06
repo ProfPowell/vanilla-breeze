@@ -56,13 +56,17 @@ const routes = [
  * The routes that are not for every origin, with the methods a preflight
  * from a listed origin is told about. /go/contact answers its own, and
  * /go/email answers none.
- * @type {[RegExp, string][]}
+ *
+ * A third entry names the methods of that path which are for every origin
+ * all the same: the list of subscriptions is, creating one is not, and a
+ * preflight is answered by the method it asks about.
+ * @type {[RegExp, string, string?][]}
  */
 const FIRST_PARTY = [
   [/^\/go\/newsletter\/(subscribe|unsubscribe)$/, 'POST, OPTIONS'],
   [/^\/go\/newsletter\/preferences$/, 'GET, OPTIONS'],
   [/^\/go\/notify\/messages\/[^/]+$/, 'PATCH, OPTIONS'],
-  [/^\/go\/notify\/subscribe$/, 'GET, POST, OPTIONS'],
+  [/^\/go\/notify\/subscribe$/, 'GET, POST, OPTIONS', 'GET'],
   [/^\/go\/notify\/subscribe\/[^/]+$/, 'DELETE, OPTIONS'],
 ];
 
@@ -92,7 +96,7 @@ export default {
       if (url.pathname === '/go/email') {
         return err(404, 'not_found', 'OPTIONS /go/email has no handler', { cors: false });
       }
-      if (firstParty) return preflight(request, env, firstParty[1]);
+      if (firstParty) return preflight(request, env, firstParty[1], firstParty[2]);
       return handlePreflight();
     }
 
