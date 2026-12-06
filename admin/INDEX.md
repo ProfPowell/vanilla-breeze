@@ -46,6 +46,7 @@ Workflow note: when a `plans/` doc ships, move it to `shipped/`. When a `researc
 | [data-api-audit.md](./specs/data-api-audit.md) | Per-component JS-first / HTML-first classification |
 | [navbar.md](./specs/navbar.md) | `<nav-bar>` v1 spec |
 | [layout-value-vocabulary-v1.md](./specs/layout-value-vocabulary-v1.md) | Closed named vocabulary for `data-layout-*` values + escape hatch |
+| [form-submission-v1.md](./specs/form-submission-v1.md) | What a form sends (method, encoding, name paths, JSON, headers) and what a server answers; 68 numbered rules, each pinned by a test |
 
 ## By topic
 

@@ -1,0 +1,351 @@
+# Vanilla Breeze Form Submission Contract — v1.0
+
+> **Status:** version 1, 2026-12-05. Vanilla Breeze only; html-star adopts it in its own step.
+> **Owner:** Form Next ([design document](../../docs/plans/form-next-design.md))
+> **Implemented by:** `src/lib/form-request.js` (the request and the reading of a response), `src/lib/form-coordinator.js` (the gate, the rendering, the events), `functions/_lib/go/form.js` (the server rules)
+> **Source of truth:** this file. Where the design document and this file differ, this file is right.
+
+This is the contract between a form in a page, the script that may send it, and the server that answers it. A server that follows section 11 works with a form that has no script, with `data-submit="fetch"`, and with any other client that follows sections 1 to 5.
+
+Every rule has an id. A test that pins a rule names the id in its title, in square brackets, and `tests/unit/form-spec-coverage.test.js` fails when a rule is named by no test.
+
+Five ground rules stand behind the rules below:
+
+1. Every feature states what happens without JavaScript. A header cannot be sent without script, so nothing essential depends on one.
+2. One piece of code sends a given form. Everything else joins in through events.
+3. The same markup produces the same request with and without script, unless the author asked for an enhancement.
+4. A failure never costs the user their input: a request that fails, runs out of time or is refused leaves every field, every selected file and any saved draft as it was.
+5. First party by default: cookies, promoted headers and rendered HTML stay within the page's own origin.
+
+The rules of sections 1 to 10 describe a form with `data-submit="fetch"`, called fetch mode. Without script, and with `data-submit="native"`, the browser sends the form and the server's rules (section 11) make the result the same.
+
+## 1. Method and address
+
+| Id | Rule |
+| --- | --- |
+| F-M1 | The native method is the submitter's `formmethod`, else the form's `method`, else `get`. |
+| F-M2 | A `_method` entry is honoured only when the native method is `post`. Its value is `put`, `patch` or `delete`, in any case. |
+| F-M3 | Any other `_method` value, and a `method` other than `get`, `post`, `put`, `patch` or `delete`, is an authoring error: nothing is sent, the form-level error shows, the console names the element. |
+| F-M4 | When a hidden field and the clicked button both name `_method`, the button's value is used and the console says so. |
+| F-M5 | The `_method` entry is not sent. |
+| F-M6 | PUT and PATCH carry the body a POST would. GET and DELETE carry none: their entries are the query string. |
+| F-M7 | The address is the submitter's `formaction`, else the form's `action`, else the page's own address. Method, address and encoding are read from attributes. |
+
+```html
+<!-- One method for the whole form -->
+<form id="article" action="/articles/42" method="post" data-submit="fetch">
+  <input type="hidden" name="_method" value="put">
+  …
+  <button>Save</button>
+</form>
+
+<!-- The clicked button chooses -->
+<form id="article" action="/articles/42" method="post" data-submit="fetch">
+  …
+  <button>Publish</button>
+  <button name="_method" value="patch" formaction="/articles/42/draft">Save draft</button>
+  <button name="_method" value="delete" formnovalidate>Delete</button>
+</form>
+```
+
+A form declares its method one way: a hidden field, or named buttons, never both (F-M4 says what happens when it does). `method="put"` written on the form works when script runs; without script the browser sends it as a GET, so the `_method` field is the form to write.
+
+The attributes are read as authored (F-M7) because a control named `action`, `method` or `id` replaces the form property of that name.
+
+**Without JavaScript:** a POST that carries `_method`. The server treats it as that method (F-Z1).
+
+## 2. Encoding
+
+| Id | Rule |
+| --- | --- |
+| F-E1 | The encoding is the submitter's `formenctype`, else the form's `enctype`, else `application/x-www-form-urlencoded`. |
+| F-E2 | The encodings are urlencoded, `multipart/form-data`, `text/plain` and `application/json`. Any other is an authoring error. |
+| F-E3 | A JSON form with a file selected is sent as multipart. |
+| F-E4 | urlencoded and `text/plain` send a file's name, as the browser does. |
+
+A form with a file input needs `enctype="multipart/form-data"`, with and without script. When a file is selected and the encoding sends only its name, the console says so.
+
+**Without JavaScript:** the browser does not know `application/json` and sends urlencoded with the same names. The server builds the same structure from either (F-Z1), with text values.
+
+## 3. Name paths
+
+| Id | Rule |
+| --- | --- |
+| F-N1 | `a[b]` is an object key, `a[0]` an array index, and a trailing `a[]` appends. |
+| F-N2 | A malformed path is one literal key: a name that starts with `[`, an unclosed `[`, text after `]`, or `[]` that is not last. |
+| F-N3 | An index is 0 to 999 and a path has at most 8 segments. Beyond either, the name is one literal key. |
+| F-N4 | `__proto__`, `constructor` and `prototype` are ordinary keys. No prototype changes. |
+| F-N5 | A second value for the same place makes a list of both. A key under a list turns the list into an object keyed by its indices. A container under a plain value keeps that value under the empty key. |
+
+```html
+<input name="customer[email]" type="email">
+<input name="items[0][sku]" value="A-100">
+<input name="items[0][qty]" type="number" value="2">
+<select name="tags[]" multiple>…</select>
+```
+
+```json
+{ "customer": { "email": "a@example.com" }, "items": [{ "sku": "A-100", "qty": 2 }], "tags": [] }
+```
+
+A segment of digits is an index when it is `0` or has no leading zero; `a[01]` is the key `"01"`. A dot is not part of the syntax: `c.dir` is one key.
+
+The client and the server each implement these rules. They are held together by one set of vectors, `tests/fixtures/form-contract/paths.json`, which both test suites read.
+
+## 4. JSON values
+
+These rules apply when the encoding is `application/json`.
+
+| Id | Rule |
+| --- | --- |
+| F-J1 | Text-like inputs, `textarea`, `hidden`, date and time inputs give a string. |
+| F-J2 | `type="number"` and `type="range"` give a number, `null` when empty. |
+| F-J3 | One checkbox with no `value` attribute gives `true` or `false`. |
+| F-J4 | One checkbox with a `value` attribute gives that value when checked and no key when not. |
+| F-J5 | Two or more checkboxes of one name, or a name ending `[]`, give an array of the checked values, possibly empty. |
+| F-J6 | A radio group gives the checked value, `null` when none is checked. |
+| F-J7 | A `select` gives a string, `null` when nothing is selected. `select[multiple]` always gives an array. |
+| F-J8 | A form-associated custom element gives the entries it set: none leaves the key out, one is a string, several are an array. |
+| F-J9 | `data-value-type` (`string`, `number`, `integer`, `boolean`, `json`) coerces the value. One that cannot be coerced makes the control invalid; with `formnovalidate` it is sent as text. |
+| F-J10 | Several controls of one plain name that are not checkboxes or radios give an array in tree order. |
+| F-J11 | A hidden input and a checkbox of one name give the checkbox's value when checked and the hidden value when not. |
+| F-J12 | Values are taken from the form data set, so a `formdata` listener's change is what is sent. A name no control has gives a string. |
+| F-J13 | A number in a text field is read with the page locale's separators. |
+
+The shape of a value is decided by the controls in the form, never by how many values happen to be submitted: a group with one box checked is still an array.
+
+`data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` (default "Enter a valid value.").
+
+| Type | Accepts | Empty text |
+| --- | --- | --- |
+| `string` | anything | `""` |
+| `number` | a number, written with the separators of the nearest `[lang]` | `null` |
+| `integer` | a whole number, written the same way | `null` |
+| `boolean` | `true`, `1`, `on`, `yes` and `false`, `0`, `off`, `no`, in any case | `false` |
+| `json` | any JSON text | `null` |
+
+**Without JavaScript:** the server receives the same structure with text values and applies its own schema. An unchecked box is absent from a native post and `false` in JSON, so a server treats "absent" as `false` for the fields its schema marks as boolean.
+
+## 5. Request headers and `Accept`
+
+| Id | Rule |
+| --- | --- |
+| F-H1 | A control with `data-header` has its value sent as that request header and left out of the body, when the request goes to the page's own origin. |
+| F-H2 | To another origin the value stays in the body and no header is added. |
+| F-H3 | A name the browser forbids, an invalid name, `Content-Type` and `Accept` are authoring errors. |
+| F-H4 | A `data-header` control with no `name` is a header and nothing else. |
+| F-A1 | `data-response` is `html` (the default), `json` or `none` and sets `Accept`. `none` adds `Prefer: return=minimal`. Any other value is an authoring error. |
+| F-A2 | No header identifies the library unless the form or the site adds one. |
+
+```html
+<input type="hidden" name="csrf_token" value="…" data-header="X-CSRF-Token">
+<input type="hidden" name="version" value="&quot;33a64df5&quot;" data-header="If-Match">
+```
+
+| `data-response` | `Accept` |
+| --- | --- |
+| `html` | `text/html, application/problem+json;q=0.9, application/json;q=0.8` |
+| `json` | `application/json, application/problem+json` |
+| `none` | `application/json, application/problem+json`, with `Prefer: return=minimal` to the page's own origin |
+
+The refused names (F-H3) are `accept`, `accept-charset`, `accept-encoding`, `access-control-request-headers`, `access-control-request-method`, `connection`, `content-length`, `content-type`, `cookie`, `cookie2`, `date`, `dnt`, `expect`, `host`, `keep-alive`, `origin`, `referer`, `set-cookie`, `te`, `trailer`, `transfer-encoding`, `upgrade`, `via`, and any name that starts with `proxy-` or `sec-`.
+
+A back end that tests for `X-Requested-With` opts in (F-A2). One form does it with a header-only field (F-H4), a whole site with one listener (F-V1):
+
+```html
+<input type="hidden" data-header="X-Requested-With" value="XMLHttpRequest">
+```
+
+```js
+document.addEventListener('vb:request', (event) => {
+  const { request } = event.detail;
+  if (new URL(request.url).origin === location.origin) {
+    request.headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
+});
+```
+
+**Without JavaScript:** the value of a named `data-header` control travels in the body. The server reads the header when it is there and the field otherwise. A header-only control sends nothing, so it suits only a header that describes the request.
+
+## 6. Events
+
+| Id | Rule |
+| --- | --- |
+| F-V1 | `vb:request` fires with `{ form, submitter, request }` when the `Request` is built. A listener may change or replace `request`. Cancelling it stops the submission and releases the form. |
+| F-V2 | `vb:response` fires for every submission that was sent, with `{ form, submitter, request, response, outcome, text, data }`, after the form is released. `response` is `null` when none arrived. Cancelling it means the listener rendered: the coordinator renders nothing. |
+
+Both bubble from the form. `vb:beforesubmit` (`{ form, submitter }`, cancelable) still fires first, once the form is valid. A response body can be read once, so the coordinator reads it and passes it on: `text` is the body, and `data` is the parsed JSON when the content type is JSON.
+
+## 7. Outcomes
+
+| Id | Rule |
+| --- | --- |
+| F-O1 | No response (the network failed, or the time limit passed) is `failure`. |
+| F-O2 | A followed redirect that ends on a 2xx HTML page is `redirect`; so is a 2xx with `Location` when `data-response` is `html`. The page navigates there. |
+| F-O3 | With `data-response="html"`, HTML from the page's own origin that contains the form, at any status, or any other 2xx HTML, is `content`: it replaces the form. |
+| F-O4 | Any other 2xx is `success`. A 205 also resets the form. |
+| F-O5 | 400, 409, 412, 422 or 428 with JSON is `invalid`. |
+| F-O6 | 401 and 403 are `denied`. |
+| F-O7 | 429, and 503 with `Retry-After`, are `busy`: the form can be sent again after the stated delay, at most 60 seconds, or at once when none is given. |
+| F-O8 | Anything else is `failure`. A 413 shows the server's `detail` when it gives one. |
+| F-O9 | For a redirected response, `content` is tried before `redirect`. |
+| F-O10 | A response from another origin is never rendered. Its outcome comes from the status and from JSON. |
+
+A response is classified by the first row that fits:
+
+| # | Response | Outcome |
+| --- | --- | --- |
+| 1 | Redirected; `data-response="html"`; own origin; HTML that contains the form | `content` |
+| 2 | Redirected; 2xx; HTML | `redirect` |
+| 3 | Not redirected; `data-response="html"`; 2xx with `Location` | `redirect` |
+| 4 | `data-response="html"`; own origin; HTML that contains the form, or 2xx HTML | `content` |
+| 5 | 2xx | `success` |
+| 6 | 400, 409, 412, 422 or 428 with a JSON type | `invalid` |
+| 7 | 401 or 403 | `denied` |
+| 8 | 429, or 503 with `Retry-After` | `busy` |
+| 9 | Anything else | `failure` |
+
+`fetch()` cannot report a redirect without following it. A server that redirects after a write therefore answers a `fetch()` with 204 and `Location` (F-Z3), which costs one request and keeps a one-time message. A plain 303 still works: the page it leads to has then been requested once already when the browser navigates to it.
+
+A proxy's HTML error page, or a login page sent with 401, does not contain the form and is not a 2xx, so it is never rendered over what the user entered.
+
+## 8. Errors
+
+| Id | Rule |
+| --- | --- |
+| F-X1 | Problem JSON with an `errors` array of `{ detail, pointer }` is read. |
+| F-X2 | A map of name to a message or a list of messages, under `errors`, is read. |
+| F-X3 | A key and a control name match when they reduce to the same path without regard to case: `customer[email]`, `customer.email`, `Customer.Email` and `#/customer/email` are one field. |
+| F-X4 | A message with no matching control, and the problem's own `detail`, go to the form-level region. No message is dropped. |
+
+The documented format is RFC 9457 problem JSON, and it is what the first-party endpoints send:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "The message was not sent.",
+  "errors": [
+    { "detail": "Enter your name.", "pointer": "#/name" },
+    { "detail": "Enter an email address like name@example.com.", "pointer": "#/customer/email" }
+  ]
+}
+```
+
+The map is read because Laravel and ASP.NET send it by default:
+
+```json
+{ "errors": { "customer.email": ["That address is taken."], "name": "Enter your name." } }
+```
+
+For the form as a whole the reader takes the problem's `detail`; else its `title`, when the problem has a `type` of its own (for `about:blank` the title is only the status phrase); else `message`. A list of messages for one field is joined with a space. A message is always shown as text.
+
+A message goes to the first place that fits: the `<form-field>` that owns a control of that path; a control of that path that can carry a message, which is then listed in the error summary, or in the form-level region with its label when the form has no summary; the form-level region. When a path matches no control and ends in numbers, the numbers are dropped and it is tried once more, so `#/lists/0` finds the `lists[]` group.
+
+## 9. States, messages and limits
+
+| Id | Rule |
+| --- | --- |
+| F-S1 | While a request is pending the form has `data-submitting` and `aria-busy="true"`, and further submits are dropped. |
+| F-S2 | After a failure `data-error` holds the outcome's name: `invalid`, `denied`, `busy` or `failure`. |
+| F-S3 | After acceptance the form has `data-success`. |
+| F-L1 | A request without files is abandoned after 30 seconds, one with files never. `data-timeout` sets the limit in milliseconds; `0` means none. |
+| F-L2 | After a time limit nothing the user entered is cleared, and the message says that no answer arrived. |
+
+An authoring error (F-M3, F-E2, F-H3, F-A1) is shown as a `failure`.
+
+The form-level text for an outcome is the first of these that exists: the server's own messages; the outcome's attribute on the form; what the author wrote in `[data-form-error]`; the default.
+
+| Attribute | Used for | Default |
+| --- | --- | --- |
+| `data-message-network` | `failure` | Something went wrong. Please try again. |
+| `data-message-timeout` | `failure` after the time limit | No answer arrived. What you entered is still here. Try again. |
+| `data-message-too-large` | `failure` with 413 and no `detail` | This is too large to send. Remove or shrink an attachment, then try again. |
+| `data-message-denied` | `denied` | This was refused. Sign in again, then try once more. |
+| `data-message-busy` | `busy` | The server is busy. Wait a moment, then try again. |
+| `data-message-rejected` | `invalid` with no message in it | This was not accepted. Check what you entered and try again. |
+| `data-message-sending` | announced after one second | Sending… |
+| `data-message-success` | `success` with no `[data-form-success]` | Sent. Thank you. |
+| `data-message-value-type` | a value that does not fit its `data-value-type` | Enter a valid value. |
+
+The client cannot tell whether a server acted on a request it stopped waiting for. A server that must not act twice reads an `Idempotency-Key`, which a form can send from a server-rendered value (F-H1). A response meant as a download stays on `data-submit="native"`.
+
+## 10. The re-render
+
+| Id | Rule |
+| --- | --- |
+| F-R1 | When the response has an element with the form's `id`, that element replaces the form. |
+| F-R2 | Otherwise, for a 2xx, the content of the response's `<main>`, or of its `<body>` when it has no `<main>`, replaces the form. |
+| F-R3 | A response that is not a 2xx and does not contain the form is not rendered. |
+| F-R4 | The HTML is inserted as it is, without the sanitiser, and its scripts do not run. |
+| F-R5 | Focus then goes to the visible error summary; failing that the first control with `aria-invalid="true"`; failing that an element with `autofocus`; failing that the first heading or status region. |
+| F-R6 | A file input that had files keeps them in the new form. |
+| F-K1 | A `<form-field data-invalid>` with text in its error output, as a server renders it, shows that text as the server's message for the value sent. It goes when the user edits the field or submits again. |
+
+Rule F-R1 works when the server returns the whole page, so a server written for no script needs no change: it re-renders the page with its errors and the form finds itself in it. Nothing renders a whole document in place.
+
+The HTML is the application's own (F-O10), which is why it is not sanitised (F-R4). The form that is replaced is marked `data-success` first when the status is 2xx and the response was not reached by a redirect, so a saved draft is cleared on acceptance and kept otherwise.
+
+A server renders an error with the markup the client produces:
+
+```html
+<form id="profile" action="/profile" method="post" data-validate data-submit="fetch">
+  <section data-form-summary role="alert" tabindex="-1">
+    <h2 data-summary-heading>Please fix 1 error:</h2>
+    <ul data-summary-list><li><a href="#name">Name: Enter your name.</a></li></ul>
+  </section>
+  <form-field data-invalid>
+    <label for="name">Name</label>
+    <input id="name" name="name" aria-invalid="true" aria-describedby="name-error">
+    <output id="name-error" class="error" for="name">Enter your name.</output>
+  </form-field>
+  …
+</form>
+```
+
+A summary the server rendered stays as the server wrote it until the next submit.
+
+**Without JavaScript:** the browser loads the page the server sent. That is the same page.
+
+## 11. The server
+
+| Id | Rule |
+| --- | --- |
+| F-Z1 | A server reads the same data as urlencoded, multipart or JSON, and from the query for GET and DELETE. It treats a POST with `_method` as that method. |
+| F-Z2 | It refuses an unsafe request from another site (`Sec-Fetch-Site`, then `Origin`). |
+| F-Z3 | After a successful write it answers a navigation with 303 and a `fetch()` with 204 and `Location`. |
+| F-Z4 | For invalid data it answers 422: a page for a client that accepts HTML, problem JSON otherwise. |
+| F-Z5 | It trusts no method, type or value because the client sent it: `_method` counts on a POST only. |
+
+`functions/_lib/go/form.js` implements these on the Fetch API `Request` and `Response`, and the starter kits carry a copy:
+
+| Function | Does |
+| --- | --- |
+| `readForm(request, { limit })` | Reads any encoding into one structure by the rules of section 3, within a byte limit, and applies `_method` (F-Z1, F-Z5) |
+| `guard(request, env)` | The cross-site check (F-Z2), in `guard.js` |
+| `seeOther(request, url)` | 303 for a navigation, 204 with `Location` for a `fetch()` (F-Z3) |
+| `invalid(request, problem, { render })` | 422: the page `render` returns, a generated page for a navigation, or problem JSON (F-Z4) |
+| `refuse(request, status, detail)` | A generated page for a navigation, problem JSON otherwise |
+| `page(status, { title, messages })` | The generated page, for an endpoint that has none to redirect to |
+
+F-Z2 in detail: a safe method passes. An unsafe request passes when `Sec-Fetch-Site` is `same-origin` or `none`, and is refused when it is `same-site` or `cross-site` unless its origin is on a configured list, which is empty by default. When the header is absent, the host in `Origin` is compared with the request's own. When both are absent the request does not come from a browser, and passes.
+
+A static site has no template to re-render. For a navigation it answers an invalid post with a small generated page that lists the errors, and a valid one with a 303 to a page named in its own configuration, never by a field in the request.
+
+Never a 301 or 302 after a write: `fetch()` repeats a PUT, with its body, against the redirect target.
+
+## Where this differs from the design document
+
+The design document left some points to the builder, and the work narrowed others. These are the ones a reader of that document would not expect:
+
+- An index above 999, or a path of more than 8 segments, makes a name a literal key (F-N3). The design set no limit.
+- JSON values come from the form data set, not from the controls' properties (F-J12), so that a `formdata` listener counts.
+- `data-value-type` is checked whatever the encoding (F-J9).
+- `Content-Type` and `Accept` cannot be promoted headers (F-H3).
+- HTML is rendered only with `data-response="html"` (F-O3). The design's table had no such condition.
+- The `redirect` row applies only to a redirect that ends on a 2xx HTML page, and `content` is tried first (F-O2, F-O9). The design's amendment of 2026-12-04 says why.
+- A `busy` delay is at most 60 seconds (F-O7).
+- A problem's `title` is shown only when the problem has a `type` of its own (section 8).
+- A fragment and a full page are told apart by one rule: the content of `<main>`, else of `<body>` (F-R2).
+- A server answers a `fetch()` with 204 and `Location`, not 200 (F-Z3).
