@@ -19,7 +19,10 @@
  *     contract (admin/specs/form-submission-v1.md): method (with _method),
  *     address, encoding (JSON included), data-header and data-response. It
  *     honours the submitter's formaction, formmethod and formenctype; not
- *     formtarget: the response is handled in the page.
+ *     formtarget: the response is handled in the page. Before it is sent,
+ *     `vb:request` fires on the form with { form, submitter, request }: a
+ *     listener may change the Request, replace it, or cancel the event to
+ *     send nothing.
  *
  * A submitter with `formnovalidate` skips validation in every mode.
  *
@@ -639,6 +642,8 @@ async function fetchSubmit(form, submitter) {
   };
   PENDING.set(form, finish);
 
+  /** @type {Request} */
+  let request;
   try {
     // The form data set is built here, after vb:beforesubmit, so a field a
     // listener added (bot protection does) is part of the request.
@@ -649,8 +654,30 @@ async function fetchSubmit(form, submitter) {
       return;
     }
     for (const warning of plan.warnings) console.warn(`[form-coordinator] ${warning}`, form);
+    request = toRequest(plan);
+  } catch (error) {
+    finish();
+    refuseToSend(form, { error: `its request could not be built (${error instanceof Error ? error.message : error})`, on: form });
+    return;
+  }
 
-    const response = await fetch(toRequest(plan));
+  // vb:request: the place to add a header, or to replace what is sent.
+  // Cancelling it stops here. Nothing was sent, so nothing is reported.
+  const detail = { form, submitter, request };
+  const asking = new CustomEvent('vb:request', { bubbles: true, cancelable: true, detail });
+  form.dispatchEvent(asking);
+  if (asking.defaultPrevented) {
+    finish();
+    return;
+  }
+  if (!(detail.request instanceof Request)) {
+    finish();
+    refuseToSend(form, { error: 'a vb:request listener left something that is not a Request', on: form });
+    return;
+  }
+
+  try {
+    const response = await fetch(detail.request);
 
     // The server answered with a redirect, fetch has already followed it,
     // and it led to a page. Take the user to that page, as a native form
