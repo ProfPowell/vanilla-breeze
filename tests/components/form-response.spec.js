@@ -394,6 +394,28 @@ test('[F-L1] a request a vb:request listener put in place is under the time limi
   await expect(page.locator('#f [data-form-error]')).toHaveText('Something went wrong. Please try again.');
 });
 
+test('[F-X4] with data-submit alone the browser validates the form, and a server message still does not stop the next submit', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/invalid" method="post" data-submit="fetch">
+    <form-field><label for="email">Email</label><input id="email" name="email" value="a@example.com"><output class="error" for="email"></output></form-field>
+    <label for="code">Code</label><input id="code" name="code" value="1234">
+    <button id="go">Send</button></form>
+    <button id="out" form="f">Send from outside</button>`, 'form[data-vb-enhanced] form-field[data-upgraded]');
+  const sent = recordRequests(page);
+  await page.click('#go');
+  await expect(page.locator('output[for="email"]')).toHaveText('That address is already registered.');
+  await expect(page.locator('#code')).toHaveAttribute('aria-invalid', 'true');
+  expect(posts(sent)).toBe(1);
+  // The same values again: the server judges the new attempt, not the browser the old message.
+  await page.click('#go');
+  await expect.poll(() => posts(sent)).toBe(2);
+  await expect(page.locator('output[for="email"]')).toHaveText('That address is already registered.');
+  // Enter in a field, and a button outside the form, are submits as well.
+  await page.locator('#code').press('Enter');
+  await expect.poll(() => posts(sent)).toBe(3);
+  await page.click('#out');
+  await expect.poll(() => posts(sent)).toBe(4);
+});
+
 test('[F-X4] a server message goes when its field is edited, and all of them at the next submit', async ({ page }) => {
   await loadForm(page, PROFILE(answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
     type: 'about:blank', status: 422, detail: 'Not saved.',

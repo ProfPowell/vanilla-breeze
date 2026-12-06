@@ -1135,6 +1135,17 @@ function clearServerErrors(form) {
 }
 
 /**
+ * Take back every message about the last attempt: what the server said
+ * (F-X4), and what a field holds, whether the coordinator gave it the
+ * message or the server rendered it into the field (F-K1).
+ * @param {HTMLFormElement} form
+ */
+function forgetLastAttempt(form) {
+  clearServerErrors(form);
+  for (const ff of getFormFields(form)) if (ff.error) ff.clearError();
+}
+
+/**
  * @param {Element} control
  * @param {string} id
  * @param {boolean} on
@@ -1360,10 +1371,7 @@ function enhanceForm(form) {
 
     resetStatus(form);
     // What the server said was about the last attempt. This is a new one.
-    // A field holds such a message too: one the coordinator gave it, or one
-    // the server rendered into it.
-    clearServerErrors(form);
-    for (const ff of getFormFields(form)) if (ff.error) ff.clearError();
+    forgetLastAttempt(form);
 
     // formnovalidate on the submitter skips validation, as it does natively
     // (the form itself carries novalidate, so the browser can't do it).
@@ -1536,6 +1544,21 @@ export function initFormCoordinator() {
   // right. On the document too, for a control outside its form's subtree.
   document.addEventListener('input', unmarkIfValid);
   document.addEventListener('change', unmarkIfValid);
+
+  // Where the browser validates the form (data-submit without
+  // data-validate), it does so before any submit event, and a server's
+  // message is held as custom validity: the old message would stop the new
+  // attempt before the coordinator heard of it. So the messages are taken
+  // back at the click that starts the attempt. Enter in a field clicks the
+  // form's default button, and a button outside the form (form="") is
+  // found through its form owner.
+  document.addEventListener('click', (e) => {
+    const button = /** @type {any} */ (e.target instanceof Element ? e.target.closest('button, input') : null);
+    const form = button?.form;
+    if (!form || (button.type !== 'submit' && button.type !== 'image')) return;
+    if (!form.hasAttribute('data-vb-enhanced') || form.hasAttribute('novalidate') || button.hasAttribute('formnovalidate')) return;
+    forgetLastAttempt(form);
+  }, true);
 
   // A page restored from the back/forward cache comes back exactly as it
   // was left. For a form that was followed by a redirect, that is still in
