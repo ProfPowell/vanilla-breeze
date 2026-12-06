@@ -73,9 +73,9 @@ crumbLabel: Data Attributes
 <section>
   <h2>What the form shows</h2>
   <ul>
-    <li><strong>Sent:</strong> <code>[data-form-success]</code> is shown and focused. With none authored, a short status message is added (<code>data-message-success</code> sets its text). The form is reset unless <code>data-vb-email-no-reset</code> is present.</li>
-    <li><strong>A field the server refuses:</strong> its message appears at that field, and what was typed is kept. The server checks more than the browser does (an address needs a dot in its domain, a name cannot be only spaces), so give the fields the same <code>maxlength</code> values as the example: 200, 254, 200 and 10,000.</li>
-    <li><strong>Anything else</strong> (the service is closed, the network failed, no answer arrived): <code>[data-form-error]</code> is shown, with what you wrote in it, or <code>data-message-network</code> on the form, or a default. Nothing typed is lost.</li>
+    <li><strong>Sent:</strong> <code>[data-form-success]</code> is shown and focused; when it is a child of the form, it takes the place of the form&rsquo;s content. With none authored, a short status message is added at the end of the form, which stays as it is (<code>data-message-success</code> sets its text). The form is reset unless <code>data-vb-email-no-reset</code> is present.</li>
+    <li><strong>A field the server refuses:</strong> inside a <code>&lt;form-field&gt;</code> its message appears at the field. A control with no <code>&lt;form-field&gt;</code> is marked invalid and its message is listed, with its label, in <code>[data-form-error]</code>. What was typed is kept. The server checks more than the browser does (an address needs a dot in its domain, a name cannot be only spaces), so give the fields the same <code>maxlength</code> values as the example: 200, 254, 200 and 10,000.</li>
+    <li><strong>Anything else</strong> (the service is closed, the network failed, no answer arrived): <code>[data-form-error]</code> is shown. Its text is the form&rsquo;s attribute for what happened, when it has one (<code>data-message-network</code> for a request that failed or a server error, <code>data-message-timeout</code>, <code>data-message-denied</code>, <code>data-message-busy</code>); else what you wrote in the region; else a default. Nothing typed is lost.</li>
   </ul>
 </section>
 
@@ -105,7 +105,7 @@ crumbLabel: Data Attributes
     <tbody>
       <tr><td><code>[data-vb-email-status]</code></td><td><code>[data-form-success]</code> and <code>[data-form-error]</code>, or the messages the coordinator generates</td></tr>
       <tr><td><code>data-vb-email-success</code></td><td>The content of <code>[data-form-success]</code>, or <code>data-message-success</code></td></tr>
-      <tr><td><code>data-vb-email-error</code></td><td>The content of <code>[data-form-error]</code>, or <code>data-message-network</code></td></tr>
+      <tr><td><code>data-vb-email-error</code></td><td>The content of <code>[data-form-error]</code>, or <code>data-message-network</code> and its siblings on the form</td></tr>
       <tr><td><code>data-vb-email-loading-label</code></td><td><a href="/docs/attributes/data-loading/"><code>data-loading</code></a> on the submit button</td></tr>
       <tr><td><code>vb-email-form:error</code> with <code>{ error, status?, body? }</code></td><td><code>{ status, body, outcome }</code></td></tr>
       <tr><td>A checkbox sent as <code>true</code> or <code>false</code></td><td>Its value when checked, nothing otherwise, as a form sends it</td></tr>
