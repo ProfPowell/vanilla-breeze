@@ -255,6 +255,16 @@ function enhanceForm(form) {
   form.addEventListener('input', scheduleSave);
   form.addEventListener('change', scheduleSave);
 
+  // A submission that goes ahead: write the save that typing has scheduled
+  // now, before the request. The answer can arrive within the half second
+  // the save waits, and what is then in the store is all that survives a
+  // refusal or a redirect back: it has to hold the last words too.
+  form.addEventListener('vb:beforesubmit', () => {
+    if (saveTimer === undefined) return;
+    clearTimeout(saveTimer);
+    save();
+  });
+
   // Submit: the draft is dropped only once the submission is accepted. The
   // submit event alone says nothing: validation may stop it, the request
   // may fail, or the server may never answer, and then the draft is all

@@ -192,6 +192,18 @@ test('[F-O9 F-S3] a redirect back to the form page is not taken as acceptance: t
   expect(await stored()).toContain('Half a page of work');
 });
 
+test('[F-S3] type, then send at once: the draft that comes back after a redirect holds the last words too', async ({ page }) => {
+  await serveSource(page);
+  await page.goto('/__form/back?key=back-fast');
+  await page.waitForSelector('form[data-vb-enhanced][data-autosave-init]', { state: 'attached' });
+  await page.evaluate(() => { /** @type {any} */ (document.getElementById('f')).first = true; });
+  await page.fill('#note', 'Half a page of work');
+  // No pause: the save that follows typing by half a second has not happened yet.
+  await page.click('#go');
+  await expect.poll(() => page.evaluate(() => /** @type {any} */ (document.getElementById('f')).first)).toBeUndefined();
+  await expect(page.locator('#note')).toHaveValue('Half a page of work');
+});
+
 test('[F-S3] a 2xx re-render clears a saved draft; a 422 re-render keeps it', async ({ page }) => {
   const draft = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('rerender-draft')).length);
   const form = (status) => FORM(html('<form id="f"><p id="msg">Again</p></form>', status), 'data-autosave="rerender-draft"');
@@ -696,6 +708,49 @@ test('[F-R7] vb:rerender fires on what arrived, with the form that went and the 
   seen = watch();
   await page.click('#go');
   expect(await seen).toMatchObject({ target: 'h', inPage: true, old: true, oldInPage: false, replacement: null, status: 200 });
+});
+
+const PROTECTED = (action, extra = '') => `<form id="f" action="${action}" method="post" data-submit="fetch" data-bot-protection data-turnstile-sitekey="site-key">
+  ${extra}<label for="t">Title</label><input id="t" name="t"><button id="go">Send</button></form>`;
+
+test('[F-R7] bot protection takes what it learned to the form that arrives: a person who sends it at once is not taken for a bot', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, PROTECTED(html(PROTECTED('/__form/ok', '<p role="alert">Add a longer title.</p>'), '422')), 'form[data-vb-enhanced][data-bot-enhanced]');
+  await page.evaluate(() => {
+    /** @type {any} */ (window).blocked = 0;
+    document.addEventListener('vb:botblocked', () => { /** @type {any} */ (window).blocked += 1; });
+  });
+  await page.click('#t');
+  await page.keyboard.type('Hi');
+  await page.clock.fastForward(4000);
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  // The form that arrived, sent as soon as the message has been read.
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-success', '');
+  expect(await page.evaluate(() => /** @type {any} */ (window).blocked)).toBe(0);
+});
+
+test('[F-R7] a challenge the first form had is set up again in the form that arrives', async ({ page }) => {
+  await page.clock.install();
+  await loadForm(page, PROTECTED(html(PROTECTED('/__form/ok', '<p role="alert">Add a longer title.</p>'), '422')), 'form[data-vb-enhanced][data-bot-enhanced]');
+  await page.click('#t');
+  await page.keyboard.type('Hi');
+  await page.clock.fastForward(4000);
+  // As after an escalation: the script is in the page, and the form has its widget.
+  await page.evaluate(() => {
+    document.head.dataset.cfTurnstileLoaded = '';
+    /** @type {any} */ (window).rendered = [];
+    /** @type {any} */ (window).turnstile = { render: (el, options) => /** @type {any} */ (window).rendered.push([el.parentElement?.id, options.sitekey]) };
+    const widget = Object.assign(document.createElement('div'), { className: 'cf-turnstile' });
+    /** @type {HTMLElement} */ (document.getElementById('f')).append(widget);
+  });
+  await mark(page);
+  await page.click('#go');
+  await arrived(page);
+  await expect(page.locator('#f .cf-turnstile')).toHaveCount(1);
+  expect(await page.evaluate(() => /** @type {any} */ (window).rendered)).toEqual([['f', 'site-key']]);
 });
 
 test('[F-R5] an answer that is only text is shown as a status, and focus goes to it', async ({ page }) => {

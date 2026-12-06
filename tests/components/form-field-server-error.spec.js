@@ -147,3 +147,15 @@ test('a field marked invalid with no text holds nothing, and keeps its authored 
   await page.locator('#email').blur();
   await expect(field(page, 'email')).not.toHaveAttribute('data-invalid', /.*/);
 });
+
+test('[F-K1] a control that sets itself up when it joins the page has made no edit: the message stays (color-picker)', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="/__form/ok" method="post" data-validate data-submit="fetch">
+    <form-field data-invalid><label for="brand">Brand colour</label>
+      <color-picker><input type="color" id="brand" name="brand" value="#336699" aria-invalid="true"></color-picker>
+      <output id="brand-error" class="error" for="brand">That colour is taken by another team.</output></form-field>
+    <button id="go">Send</button></form>`, 'form-field[data-upgraded] color-picker[data-upgraded]');
+  await page.waitForTimeout(200);
+  await expect(page.locator('#brand-error')).toHaveText('That colour is taken by another team.');
+  await expect(field(page, 'brand')).toHaveAttribute('data-invalid', '');
+  expect(await held(page, 'brand')).toBe('That colour is taken by another team.');
+});

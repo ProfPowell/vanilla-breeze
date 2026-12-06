@@ -71,18 +71,26 @@ function loadScript(src) {
   });
 }
 
+/**
+ * Give a form its Turnstile widget. The script is loaded once for the
+ * page; each form that needs a challenge gets a widget of its own, which
+ * is rendered by name: the script only finds by itself the widgets that
+ * were in the page when it loaded.
+ */
 async function loadTurnstile(form, sitekey) {
-  if (document.querySelector('[data-cf-turnstile-loaded]')) return;
-
   try {
-    await loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js');
-    document.head.dataset.cfTurnstileLoaded = '';
+    if (!document.querySelector('[data-cf-turnstile-loaded]')) {
+      await loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js');
+      document.head.dataset.cfTurnstileLoaded = '';
+    }
+    if (form.querySelector('.cf-turnstile')) return;
 
     const widget = document.createElement('div');
     widget.className = 'cf-turnstile';
     widget.dataset.sitekey = sitekey;
     widget.dataset.size = 'invisible';
     form.appendChild(widget);
+    /** @type {any} */ (window).turnstile?.render?.(widget, { sitekey, size: 'invisible' });
   } catch {
     // Turnstile is optional — if it fails to load, proceed without it
   }
@@ -91,34 +99,47 @@ async function loadTurnstile(form, sitekey) {
 // ── Form enhancement ─────────────────────────────────────────────────
 
 /**
+ * What has been learned about the person at each protected form.
+ * @type {WeakMap<HTMLFormElement, any>}
+ */
+const SIGNALS = new WeakMap();
+
+/**
  * Attach bot protection to a single form.
  * Collects behavioural signals and scores on vb:beforesubmit.
+ *
+ * @param {HTMLFormElement} form
+ * @param {any} [learned] - Signals from the form this one takes the place
+ *   of: a form the server sent back in answer to a submission starts with
+ *   what was learned at the one the person filled in.
  */
-export function enhanceBotProtection(form) {
+export function enhanceBotProtection(form, learned) {
   if (form.hasAttribute('data-bot-enhanced')) return;
   form.setAttribute('data-bot-enhanced', '');
 
   /** @type {any} */
   const signals = {
-    fieldFocusCount: 0,
-    keyboardEventCount: 0,
-    mouseMovedInForm: false,
-    firstInteractionAt: null,
+    fieldFocusCount: learned?.fieldFocusCount ?? 0,
+    keyboardEventCount: learned?.keyboardEventCount ?? 0,
+    mouseMovedInForm: learned?.mouseMovedInForm ?? false,
+    firstInteractionAt: learned?.firstInteractionAt ?? null,
     submitAt: null,
   };
+  SIGNALS.set(form, signals);
 
   const isTouchPrimary = navigator.maxTouchPoints > 0;
 
   // Passive signal collection
   form.addEventListener('focusin', (e) => {
-    if (e.target.matches('input, textarea, select') && !('honeypot' in e.target.dataset)) {
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.matches('input, textarea, select') && !('honeypot' in target.dataset)) {
       signals.fieldFocusCount++;
       signals.firstInteractionAt ??= Date.now();
     }
   }, { capture: true });
 
   form.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea')) {
+    if (/** @type {HTMLElement} */ (e.target).matches('input, textarea')) {
       signals.keyboardEventCount++;
     }
   }, { capture: true });
@@ -135,7 +156,7 @@ export function enhanceBotProtection(form) {
     const score = scoreSignals(signals, form, isTouchPrimary);
 
     // Inject encoded score as hidden field
-    let scoreInput = form.querySelector('[data-bot-score-field]');
+    let scoreInput = /** @type {HTMLInputElement | null} */ (form.querySelector('[data-bot-score-field]'));
     if (!scoreInput) {
       scoreInput = document.createElement('input');
       scoreInput.type = 'hidden';
@@ -171,8 +192,24 @@ export function enhanceBotProtection(form) {
  */
 export function initBotProtection() {
   for (const form of document.querySelectorAll('form[data-bot-protection]')) {
-    enhanceBotProtection(form);
+    enhanceBotProtection(/** @type {HTMLFormElement} */ (form));
   }
+
+  // The form coordinator puts the form a server sent back in the place of
+  // the one that was submitted (vb:rerender). To this module that is a new
+  // form nobody has touched, and its first submit would score as a bot's:
+  // sent at once, with no field ever focused. It is the same person at the
+  // same task, so what was learned goes with them, and a challenge the
+  // first form had is set up again. The event comes before the observer
+  // below sees the new form.
+  document.addEventListener('vb:rerender', (event) => {
+    const { form, replacement } = /** @type {CustomEvent} */ (event).detail;
+    const learned = SIGNALS.get(form);
+    if (!learned || !replacement?.matches?.('form[data-bot-protection]')) return;
+    enhanceBotProtection(replacement, learned);
+    const sitekey = replacement.dataset.turnstileSitekey;
+    if (sitekey && form.querySelector('.cf-turnstile')) loadTurnstile(replacement, sitekey);
+  });
 
   const observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {

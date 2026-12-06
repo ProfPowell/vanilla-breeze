@@ -135,7 +135,7 @@ class ColorPicker extends VBElement {
     this.#buildTrigger();
     this.#buildPanel();
     this.#updateAll();
-    this.#syncFormValue();
+    this.#syncFormValue({ announce: false });
 
     this.#usePopover = supportsPopover;
     if (this.#usePopover) {
@@ -782,11 +782,17 @@ class ColorPicker extends VBElement {
 
   // --- Form Integration ---
 
-  #syncFormValue() {
+  /**
+   * @param {{ announce?: boolean }} [options] - announce: false sets the
+   *   value without an `input` event. Setting up is not an edit: an event
+   *   then would tell a <form-field> that the user had changed the value,
+   *   and take away a message a server rendered for it.
+   */
+  #syncFormValue({ announce = true } = {}) {
     const hex = hslToHex(this.#h, this.#s, this.#l);
     this.#internals.setFormValue(hex);
     this.#input.value = hex;
-    this.#input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (announce) this.#input.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   formResetCallback() {
