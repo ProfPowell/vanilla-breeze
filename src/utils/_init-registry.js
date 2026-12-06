@@ -10,6 +10,8 @@
  * registerInit('input[data-mask]', enhanceMask);
  */
 
+import { listedElements } from '../lib/listed-elements.js';
+
 /** @type {Map<string, Function>} */
 const registry = new Map();
 let observer = null;
@@ -103,7 +105,7 @@ export function onFormReset(el, fn) {
     setTimeout(() => {
       if (event.defaultPrevented) return;
       const seen = new Set();
-      const candidates = [...form.querySelectorAll('*'), ...Array.from(form.elements)];
+      const candidates = [...form.querySelectorAll('*'), ...listedElements(form)];
       for (const node of candidates) {
         if (seen.has(node)) continue;
         seen.add(node);

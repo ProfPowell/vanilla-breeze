@@ -32,6 +32,7 @@
 
 import { registerInit } from './_init-registry.js';
 import { isCoordinated } from '../lib/form-coordinated.js';
+import { listedElements } from '../lib/listed-elements.js';
 
 const SELECTOR = 'button[data-loading]';
 const ENHANCED = new WeakSet();
@@ -130,7 +131,7 @@ function enhance(btn) {
 /** The button that submits: the event's submitter, else the default button. */
 function submitterOf(form, submitter) {
   if (submitter) return submitter;
-  return [...form.elements].find(el =>
+  return listedElements(form).find(el =>
     (el instanceof HTMLButtonElement && el.type === 'submit')
     || (el instanceof HTMLInputElement && el.type === 'submit')) ?? null;
 }

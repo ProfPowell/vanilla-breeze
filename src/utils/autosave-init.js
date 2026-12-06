@@ -37,6 +37,7 @@
 import { VBStore } from '../lib/vb-store.js';
 import { registerInit } from './_init-registry.js';
 import { isPersistable } from './_persist-filter.js';
+import { listedElements } from '../lib/listed-elements.js';
 
 const SELECTOR = 'form[data-autosave]';
 const STORAGE_NS = 'autosave';
@@ -96,7 +97,7 @@ function enhanceForm(form) {
    * @returns {any[]}
    */
   function fields() {
-    return Array.from(form.elements).filter((el) => {
+    return listedElements(form).filter((el) => {
       const name = /** @type {any} */ (el).name;
       return name && (retain === null || retain.has(name)) && isPersistable(el);
     });

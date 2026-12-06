@@ -26,6 +26,8 @@
  * and only when no hidden conditional ancestor remains.
  */
 
+import { listedElements } from './listed-elements.js';
+
 /** Buttons never carry a field value for conditions. */
 const BUTTON_TYPES = new Set(['button', 'submit', 'reset', 'image']);
 
@@ -90,7 +92,7 @@ export function controlValues(el) {
  */
 export function fieldsNamed(scope, name) {
   if (scope instanceof HTMLFormElement) {
-    return Array.from(scope.elements).filter((el) => controlName(el) === name);
+    return listedElements(scope).filter((el) => controlName(el) === name);
   }
   return [...scope.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
 }

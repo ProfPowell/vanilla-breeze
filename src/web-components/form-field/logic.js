@@ -28,6 +28,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { listedElements } from '../../lib/listed-elements.js';
 
 // ValidityState keys in priority order
 const VALIDITY_KEYS = [
@@ -260,7 +261,7 @@ class FormField extends VBElement {
   #radioGroup(radio) {
     if (!radio.name) return [radio];
     const pool = radio.form
-      ? [...radio.form.elements]
+      ? listedElements(radio.form)
       : [.../** @type {Document | ShadowRoot} */ (radio.getRootNode()).querySelectorAll('input[type="radio"]')]
         .filter(r => !(/** @type {HTMLInputElement} */ (r)).form);
     return /** @type {HTMLInputElement[]} */ (pool.filter(el =>

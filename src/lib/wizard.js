@@ -41,6 +41,7 @@ import {
 import { isPersistable } from '../utils/_persist-filter.js';
 import { registerInit } from '../utils/_init-registry.js';
 import { isCoordinated } from './form-coordinated.js';
+import { listedElements } from './listed-elements.js';
 
 const STORE_NS = 'wizard';
 const SESSION_KEY = 'vb:wizard-session';
@@ -289,7 +290,7 @@ class WizardController {
   #collect() {
     /** @type {Record<string, string[]>} */
     const data = {};
-    for (const el of this.#form.elements) {
+    for (const el of listedElements(this.#form)) {
       const name = controlName(el);
       if (!name || !isPersistable(el)) continue;
       (data[name] ??= []).push(...controlValues(el));
@@ -356,7 +357,7 @@ class WizardController {
     /** @type {Element[]} */
     const touched = [];
 
-    for (const el of this.#form.elements) {
+    for (const el of listedElements(this.#form)) {
       const name = controlName(el);
       if (!name || !Object.hasOwn(data, name) || !isPersistable(el)) continue;
       if (el.hasAttribute('readonly')) continue;
@@ -452,7 +453,7 @@ class WizardController {
    */
   #routeToInvalidStep() {
     const visible = this.#getVisibleSteps();
-    for (const el of this.#form.elements) {
+    for (const el of listedElements(this.#form)) {
       if (el.matches(':disabled')) continue;
       const step = /** @type {HTMLFieldSetElement|null} */ (el.closest('fieldset[data-wizard-step]'));
       if (!step || !visible.includes(step)) continue;
@@ -850,7 +851,7 @@ class WizardController {
     const currentStep = this.#getCurrentStep();
     if (!currentStep || currentStep.hasAttribute('data-wizard-optional')) return true;
 
-    for (const el of this.#form.elements) {
+    for (const el of listedElements(this.#form)) {
       if (!currentStep.contains(el) || el.matches(':disabled')) continue;
       if (!isValid(el)) {
         report(el);
@@ -959,7 +960,7 @@ class WizardController {
     dl.replaceChildren();
 
     const seen = new Set();
-    for (const el of this.#form.elements) {
+    for (const el of listedElements(this.#form)) {
       const step = el.closest('fieldset[data-wizard-step]');
       if (!step || step === currentStep || step.hasAttribute('data-wizard-hidden')) continue;
       if (el instanceof HTMLInputElement && (el.type === 'hidden' || el.type === 'password')) continue;
