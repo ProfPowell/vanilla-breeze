@@ -89,9 +89,9 @@ test.describe('data-vb-email-form', () => {
       seen = { url: route.request().url(), app: headers['x-app'], accept: headers.accept, type: headers['content-type'] };
       return route.fulfill({ status: 202, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":"queued","id":"m2"}' });
     });
-    await page.route('https://api.example/**', (route) => (route.request().method() === 'OPTIONS'
-      ? route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } })
-      : route.fallback()));
+    // A route answers the request itself, and the browser asks it no
+    // preflight: what a real preflight is told is tested with the servers
+    // (tests/unit/go-guard.test.js, go-reference.test.js).
     await loadForm(page, CONTACT('data-vb-email-no-reset'), EMAIL_READY);
     await page.evaluate(() => /** @type {any} */ (window).VB.service.configure({ headers: { 'X-App': 'vb' }, services: { contact: 'https://api.example/contact' } }));
     await fillContact(page);
@@ -101,8 +101,11 @@ test.describe('data-vb-email-form', () => {
     await expect(page.locator('#m')).toHaveValue('A note.');
   });
 
-  test('a password and a file stay in the page; a name sent twice is a list; the pressed button\'s value goes too', async ({ page }) => {
+  test('a password stays in the page; of a chosen file the name is sent, as a urlencoded form sends it, and the console says so; a name sent twice is a list; the pressed button\'s value goes too', async ({ page }) => {
     const sent = recordRequests(page);
+    /** @type {string[]} */
+    const warned = [];
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
     await accept(page);
     await loadForm(page, CONTACT().replace('<button type="submit" id="go">', `<label for="pw">Password</label><input id="pw" name="secret" type="password" value="hunter2">
       <label for="doc">File</label><input id="doc" name="doc" type="file">
@@ -113,20 +116,131 @@ test.describe('data-vb-email-form', () => {
     await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
     await page.click('#go');
     await expect(page.locator('form')).toHaveAttribute('data-success', '');
-    expect(JSON.parse(/** @type {string} */ (sent[0].body))).toEqual({ name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', topics: ['a', 'b'], via: 'form' });
+    expect(JSON.parse(/** @type {string} */ (sent[0].body))).toEqual({ name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', doc: 'note.txt', topics: ['a', 'b'], via: 'form' });
+    // The service takes text, whatever the form's encoding: said once, by the utility.
+    expect(warned.filter((line) => /\[email-form\]/.test(line) && /file/.test(line) && /name/.test(line)).length).toBe(1);
+  });
+
+  test('[F-H1 F-H2] a data-header field goes to the site\'s own service as a header and leaves the body; to a service on another origin it stays in the body', async ({ page }) => {
+    /** @type {{ token: string | undefined, body: any }[]} */
+    const seen = [];
+    const take = (/** @type {import('playwright/test').Route} */ route) => {
+      seen.push({ token: route.request().headers()['x-csrf-token'], body: JSON.parse(route.request().postData() ?? '{}') });
+      return route.fulfill({ status: 202, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":"queued","id":"m"}' });
+    };
+    await page.route('**/go/**', take);
+    await page.route('https://api.example/**', take);
+    await loadForm(page, CONTACT('data-vb-email-no-reset').replace('<button', '<input type="hidden" name="csrf" value="tok-1" data-header="X-CSRF-Token"><button'), EMAIL_READY);
+    await fillContact(page);
+    await page.click('#go');
+    await expect.poll(() => seen.length).toBe(1);
+    expect(seen[0]).toEqual({ token: 'tok-1', body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.' } });
+
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    await page.evaluate(() => /** @type {any} */ (window).VB.service.configure({ services: { contact: 'https://api.example/contact' } }));
+    await page.click('#go');
+    await expect.poll(() => seen.length).toBe(2);
+    expect(seen[1]).toEqual({ token: undefined, body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', csrf: 'tok-1' } });
+  });
+
+  test('a form with no method is posted, and the console says what the browser alone would do, not that a GET is sent', async ({ page }) => {
+    const sent = recordRequests(page);
+    /** @type {string[]} */
+    const lines = [];
+    page.on('console', (m) => lines.push(m.text()));
+    await accept(page);
+    await loadForm(page, CONTACT('data-validate').replace(' method="post"', ''), `${EMAIL_READY}[data-vb-enhanced]`);
+    await expect(page.locator('form')).toHaveAttribute('method', 'post');
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => `${r.method} ${r.path}${r.search}`)).toEqual(['POST /go/contact']);
+    expect(lines.filter((line) => /is sent as a GET/.test(line))).toEqual([]);
+    expect(lines.filter((line) => /\[email-form\]/.test(line) && /no method/.test(line)).length).toBe(1);
+  });
+
+  test('an authored method="get" is replaced: the service takes a POST, and the console says so', async ({ page }) => {
+    const sent = recordRequests(page);
+    /** @type {string[]} */
+    const warned = [];
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+    await accept(page);
+    await loadForm(page, CONTACT().replace('method="post"', 'method="get"'), EMAIL_READY);
+    await expect(page.locator('form')).toHaveAttribute('method', 'post');
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => `${r.method} ${r.path}${r.search}`)).toEqual(['POST /go/contact']);
+    expect(warned.some((line) => /method="get"/.test(line) && /data-vb-email-form/.test(line))).toBe(true);
+  });
+
+  test('what an earlier version read is named in the console with what replaces it, not dropped without a word', async ({ page }) => {
+    /** @type {string[]} */
+    const warned = [];
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+    await loadForm(page, CONTACT('data-vb-email-success="Danke!" data-vb-email-error="Fehler." data-vb-email-loading-label="Sendet"')
+      .replace('<button', '<output data-vb-email-status></output><button'), EMAIL_READY);
+    for (const [gone, now] of [
+      ['data-vb-email-success', 'data-message-success'], ['data-vb-email-error', 'data-message-network'],
+      ['data-vb-email-loading-label', 'data-loading'], ['[data-vb-email-status]', '[data-form-success]'],
+    ]) {
+      expect(warned.filter((line) => line.includes(gone) && line.includes(now)).length, gone).toBe(1);
+    }
+  });
+
+  test('a form that reads none of it is told nothing', async ({ page }) => {
+    /** @type {string[]} */
+    const warned = [];
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+    await loadForm(page, CONTACT('data-validate'), `${EMAIL_READY}[data-vb-enhanced]`);
+    expect(warned.filter((line) => /\[email-form\]/.test(line))).toEqual([]);
   });
 
   test('the events tell a refusal from a failure, and a time limit from both', async ({ page }) => {
-    await page.route('**/go/**', (route) => route.abort());
-    await loadForm(page, CONTACT(), EMAIL_READY);
-    await fillContact(page);
-    const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-email-form:error', (e) => {
+    const failure = () => page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-email-form:error', (e) => {
       const d = /** @type {CustomEvent} */ (e).detail;
-      resolve({ status: d.status, outcome: d.outcome, body: d.body });
+      resolve({ status: d.status, outcome: d.outcome, body: d.body, timedOut: d.timedOut });
     }, { once: true })));
+
+    await page.route('**/go/**', (route) => route.abort());
+    await loadForm(page, CONTACT('data-timeout="400"'), EMAIL_READY);
+    await fillContact(page);
+    const aborted = failure();
     await page.click('#go');
-    expect(await detail).toEqual({ status: 0, outcome: 'failure', body: '' });
+    expect(await aborted).toEqual({ status: 0, outcome: 'failure', body: '', timedOut: false });
     await expect(page.locator('#m')).toHaveValue('A note.');
+
+    // No answer at all within the form's limit.
+    await page.unroute('**/go/**');
+    await page.route('**/go/**', () => {});
+    const late = failure();
+    await page.click('#go');
+    expect(await late).toEqual({ status: 0, outcome: 'failure', body: '', timedOut: true });
+
+    // A refusal has a status and the server's own words.
+    await page.unroute('**/go/**');
+    await page.route('**/go/**', (route) => route.fulfill({ status: 403, contentType: 'application/problem+json', body: '{"type":"about:blank","title":"Forbidden","status":403,"detail":"No."}' }));
+    const refused = failure();
+    await page.click('#go');
+    expect(await refused).toEqual({ status: 403, outcome: 'denied', body: { type: 'about:blank', title: 'Forbidden', status: 403, detail: 'No.' }, timedOut: false });
+  });
+
+  test('a copy of an adapted form is adapted too: its request goes to the service as JSON, and the utility\'s events fire', async ({ page }) => {
+    const sent = recordRequests(page);
+    await accept(page);
+    await loadForm(page, CONTACT(), EMAIL_READY);
+    await page.evaluate(() => {
+      const form = /** @type {HTMLFormElement} */ (document.querySelector('form'));
+      const copy = /** @type {HTMLFormElement} */ (form.cloneNode(true));
+      form.replaceWith(copy);
+    });
+    await fillContact(page);
+    const fired = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-email-form:success', (e) => resolve(/** @type {CustomEvent} */ (e).detail.id), { once: true })));
+    await page.click('#go');
+    expect(await fired).toBe('msg_test');
+    expect(sent.map((r) => ({ path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
+      { path: '/go/contact', body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.' } },
+    ]);
   });
 });
 
@@ -330,9 +444,6 @@ test('newsletter: data-vb-newsletter-no-reset keeps the fields, and the service 
     url = route.request().url();
     return route.fulfill({ status: 201, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":"subscribed","lists":["weekly-digest"]}' });
   });
-  await page.route('https://api.example/**', (route) => (route.request().method() === 'OPTIONS'
-    ? route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } })
-    : route.fallback()));
   await loadForm(page, NEWSLETTER('', 'data-vb-newsletter-no-reset'), NEWSLETTER_READY);
   await page.evaluate(() => /** @type {any} */ (window).VB.service.configure({ services: { newsletter: 'https://api.example/news/' } }));
   await page.fill('#ne', 'ada@example.com');
@@ -340,6 +451,39 @@ test('newsletter: data-vb-newsletter-no-reset keeps the fields, and the service 
   await expect(page.locator('form')).toHaveAttribute('data-success', '');
   expect(url).toBe('https://api.example/news/subscribe');
   await expect(page.locator('#ne')).toHaveValue('ada@example.com');
+});
+
+test('newsletter: what an earlier version read is named in the console for the two modes that no longer read it, and not for preferences', async ({ page }) => {
+  /** @type {string[]} */
+  const warned = [];
+  page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+  const old = 'data-vb-newsletter-subscribed="Willkommen" data-vb-newsletter-unsubscribed="Abgemeldet" data-vb-newsletter-error="Fehler." data-vb-newsletter-loading-label="Sendet"';
+  await loadForm(page, NEWSLETTER('', old).replace('</fieldset>', '</fieldset><output data-vb-newsletter-status></output>'), NEWSLETTER_READY);
+  for (const [gone, now] of [
+    ['data-vb-newsletter-subscribed', 'data-message-success'], ['data-vb-newsletter-unsubscribed', 'data-message-success'],
+    ['data-vb-newsletter-error', 'data-message-network'], ['data-vb-newsletter-loading-label', 'data-loading'],
+    ['[data-vb-newsletter-status]', '[data-form-success]'],
+  ]) {
+    expect(warned.filter((line) => line.includes(gone) && line.includes(now)).length, gone).toBe(1);
+  }
+
+  // Preferences mode still reads its status element and its texts.
+  warned.length = 0;
+  await loadForm(page, NEWSLETTER('preferences', 'data-vb-newsletter-saved="Gespeichert" data-vb-newsletter-error="Fehler." data-vb-newsletter-loading-label="Sendet"')
+    .replace('</fieldset>', '</fieldset><output data-vb-newsletter-status></output>'), NEWSLETTER_READY);
+  expect(warned.filter((line) => /\[newsletter-form\]/.test(line))).toEqual([]);
+});
+
+test('newsletter: the error event says when the time limit passed', async ({ page }) => {
+  await page.route('**/go/**', () => {});
+  await loadForm(page, NEWSLETTER('', 'data-timeout="400"'), NEWSLETTER_READY);
+  await page.fill('#ne', 'ada@example.com');
+  const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-newsletter-form:error', (e) => {
+    const d = /** @type {CustomEvent} */ (e).detail;
+    resolve({ mode: d.mode, status: d.status, outcome: d.outcome, timedOut: d.timedOut });
+  }, { once: true })));
+  await page.click('#go');
+  expect(await detail).toEqual({ mode: 'subscribe', status: 0, outcome: 'failure', timedOut: true });
 });
 
 test('newsletter preferences keep their own sender: a change of lists is two requests, and the status is the form\'s own', async ({ page }) => {

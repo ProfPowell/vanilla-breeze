@@ -19,14 +19,16 @@
  * Subscribe and unsubscribe run on the form coordinator. Give the form
  * the service route as its `action` (`/go/newsletter/subscribe`): without
  * script the browser posts it there, and the service answers with a page.
- * With script this utility is an adapter. It sets `data-submit="fetch"`
- * and `data-response="json"`, replaces the request on `vb:request` with a
- * JSON POST of `{ email, lists }` to the service, and the coordinator does
- * the rest: validation (with `data-validate`), the one request, the
- * success message (`[data-form-success]` or a generated one), and the
- * server's messages at the email field and the list group. A subscribe
- * form is reset after a success unless `data-vb-newsletter-no-reset` is
- * present.
+ * With script this utility is an adapter. It sets `method="post"`,
+ * `data-submit="fetch"` and `data-response="json"`, replaces the request
+ * on `vb:request` with a JSON POST of `{ email, lists }` to the service
+ * (with the configured service headers, and a `data-header` the form
+ * promotes when the service is on the page's own origin), and the
+ * coordinator does the rest: validation (with `data-validate`), the one
+ * request, the success message (`[data-form-success]` or a generated
+ * one), and the server's messages about the address and the lists. A
+ * subscribe form is reset after a success unless
+ * `data-vb-newsletter-no-reset` is present.
  *
  * Preferences mode sends two requests of its own (what was newly checked,
  * what was newly unchecked) and reports in `[data-vb-newsletter-status]`,
@@ -35,7 +37,7 @@
  * Events:
  *   vb-newsletter-form:submitting      { mode }
  *   vb-newsletter-form:success         { mode, lists, response }
- *   vb-newsletter-form:error           { mode, status, body, outcome }
+ *   vb-newsletter-form:error           { mode, status, body, outcome, timedOut }
  *                                      (preferences mode: { mode, error, status?, body? })
  *   vb-newsletter-form:preferences     { email, subscriptions, available }
  *
@@ -43,7 +45,7 @@
  */
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
-import { claim, textFields, serviceRequest } from '../lib/service-form.js';
+import { claim, claimPost, warnRetired, toService } from '../lib/service-form.js';
 
 const SELECTOR = 'form[data-vb-newsletter-form]';
 const NAME = 'newsletter-form';
@@ -80,9 +82,20 @@ function emit(form, type, detail) {
  * @param {'subscribe' | 'unsubscribe'} mode
  */
 function adapt(form, mode) {
+  // What an earlier version read in these two modes, each with what the
+  // coordinator reads now. The names are put together here so that the
+  // list of attributes the library knows does not go on naming them.
+  warnRetired(form, NAME, 'data-vb-newsletter-', {
+    subscribed: 'the text of [data-form-success] in the form, or data-message-success on the form',
+    unsubscribed: 'the text of [data-form-success] in the form, or data-message-success on the form',
+    error: 'the text of [data-form-error] in the form, or data-message-network on the form',
+    'loading-label': 'data-loading on the submit button',
+  }, '[data-form-success] and [data-form-error] in the form');
+
   // The coordinator is the one sender. Fetch mode sends, and the service
   // answers with JSON: its errors are RFC 9457 problems, which the
-  // coordinator puts at the email field and the list group.
+  // coordinator shows with the address and the lists.
+  claimPost(form, 'the newsletter service', NAME, MARKER);
   claim(form, 'data-submit', 'fetch', 'the form coordinator sends its fields to the newsletter service.', NAME, MARKER);
   claim(form, 'data-response', 'json', 'the newsletter service answers with JSON.', NAME, MARKER);
 
@@ -93,18 +106,19 @@ function adapt(form, mode) {
   form.addEventListener('vb:request', (event) => {
     const detail = /** @type {CustomEvent} */ (event).detail;
     if (detail.form !== form) return;
-    const fields = textFields(form, detail.submitter);
+    const sending = toService(detail, `${VBService.resolve('newsletter')}/${mode}`, NAME);
+    const { fields } = sending;
     const email = typeof fields.email === 'string' ? fields.email.trim() : '';
     const checked = /** @type {string[]} */ ([]).concat(fields.lists ?? []);
     asked = checked.length ? checked : defaultLists(form);
     // An empty address, and no list, are for the service to refuse: it
     // says which field is wrong, and the coordinator shows it there.
-    detail.request = serviceRequest(detail.request, `${VBService.resolve('newsletter')}/${mode}`, { email, lists: asked });
+    detail.request = sending.request({ email, lists: asked });
     emit(form, 'vb-newsletter-form:submitting', { mode });
   });
 
   form.addEventListener('vb:response', (event) => {
-    const { form: target, response, outcome, data, text } = /** @type {CustomEvent} */ (event).detail;
+    const { form: target, response, outcome, data, text, timedOut } = /** @type {CustomEvent} */ (event).detail;
     if (target !== form) return;
     if (outcome === 'success' || outcome === 'redirect') {
       emit(form, 'vb-newsletter-form:success', { mode, lists: asked, response: data ?? null });
@@ -113,7 +127,7 @@ function adapt(form, mode) {
       if (outcome === 'success' && mode === 'subscribe' && !form.hasAttribute('data-vb-newsletter-no-reset')) form.reset();
       return;
     }
-    emit(form, 'vb-newsletter-form:error', { mode, status: response?.status ?? 0, body: data ?? text, outcome });
+    emit(form, 'vb-newsletter-form:error', { mode, status: response?.status ?? 0, body: data ?? text, outcome, timedOut: timedOut === true });
   });
 }
 
@@ -273,8 +287,18 @@ function preferences(form) {
   }
 }
 
+/**
+ * Forms this utility has set up. Known by element, not by the marker
+ * attribute: a copy of such a form carries the attribute and none of the
+ * listeners.
+ * @type {WeakSet<HTMLFormElement>}
+ */
+const ADAPTED = new WeakSet();
+
+/** @param {HTMLFormElement} form */
 function enhance(form) {
-  if (form.hasAttribute('data-vb-newsletter-form-init')) return;
+  if (ADAPTED.has(form)) return;
+  ADAPTED.add(form);
   form.setAttribute('data-vb-newsletter-form-init', '');
 
   const mode = getMode(form);

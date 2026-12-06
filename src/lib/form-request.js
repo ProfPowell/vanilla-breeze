@@ -840,6 +840,36 @@ export function checkForm(form, submitter = null) {
 }
 
 /**
+ * Take one control's entry out of a form data set, and return it: null
+ * when the control has no entry there (a box that is not checked, a
+ * disabled control). Where the name is shared (another control, the
+ * pressed button), the entry is told apart by its value.
+ *
+ * This is how a control with `data-header` leaves the body (F-H1).
+ *
+ * @param {FormData} data - Changed in place
+ * @param {HTMLFormElement} form
+ * @param {Element} el - A named control of the form, or its pressed button
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @returns {FormDataEntryValue | null}
+ */
+export function takeEntry(data, form, el, submitter = null) {
+  const name = controlName(el);
+  const kind = kindOf(el);
+  const own = String(/** @type {any} */ (el).value ?? '');
+  const entries = data.getAll(name);
+  const sharers = liveControls(form).filter((other) => controlName(other) === name).length
+    + (submitter && submitter !== el && controlName(submitter) === name ? 1 : 0);
+  const alone = sharers === 1 && el !== submitter && kind !== 'checkbox' && kind !== 'radio';
+  const at = alone ? (entries.length > 0 ? 0 : -1) : entries.indexOf(own);
+  if (at === -1) return null;
+  const [value] = entries.splice(at, 1);
+  data.delete(name);
+  for (const entry of entries) data.append(name, entry);
+  return value;
+}
+
+/**
  * @typedef {object} RequestPlan
  * @property {string} method - In upper case
  * @property {string} url - Absolute
@@ -947,20 +977,9 @@ export function planRequest(form, submitter = null) {
         value = own; // a header and nothing else (F-H4)
       } else {
         // Its entry leaves the data set and becomes the header's value, so
-        // what a formdata listener set is what is sent. Where the name is
-        // shared (another control, the pressed button), the entry is told
-        // apart by its value.
-        const entries = data.getAll(name);
-        const sharers = controls.filter((other) => controlName(other) === name).length
-          + (submitter && submitter !== el && controlName(submitter) === name ? 1 : 0);
-        const alone = sharers === 1 && el !== submitter && kind !== 'checkbox' && kind !== 'radio';
-        const at = alone ? (entries.length > 0 ? 0 : -1) : entries.indexOf(own);
-        if (at !== -1) {
-          [value] = entries.splice(at, 1);
-          data.delete(name);
-          for (const entry of entries) data.append(name, entry);
-          taken.push(el);
-        }
+        // what a formdata listener set is what is sent.
+        value = takeEntry(data, form, el, submitter);
+        if (value !== null) taken.push(el);
       }
       if (value === null) continue;
       if (typeof value !== 'string') value = value.name;
