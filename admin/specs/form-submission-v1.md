@@ -116,7 +116,7 @@ The shape of a value is decided by the controls in the form, never by how many v
 
 A custom element is the one control the form cannot see inside, so its shape follows its entries (F-J8), as it does in the form data set: a component with nothing chosen leaves its key out. An author who wants a fixed shape states it with what the other rules already give:
 
-- A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group. `<combo-box name="tags[]" multiple>` gives `[]`, `["a"]` and `["a", "b"]`.
+- A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group. A `<combo-box multiple>` whose input is named `tags[]` gives `[]`, `["a"]` and `["a", "b"]`.
 - `data-value-type` on the element gives its type: `<star-rating name="stars" data-value-type="integer">` gives `4`, not `"4"`.
 
 `data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` (default "Enter a valid value.").

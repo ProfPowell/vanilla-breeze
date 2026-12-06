@@ -117,6 +117,26 @@ test('[F-J13] a value no person typed is read as it is written, whatever the pag
   expect((await toJSON(page)).value).toEqual({ total: 1234.56, qty: 1.5, rate: 0.075, stars: 4.5, typed: 1234.5 });
 });
 
+test('[F-J8 F-J9] the components take the same two statements: a list for combo-box multiple, a number for star-rating and stepper-wc', async ({ page }) => {
+  await loadForm(page, `<form id="f">
+    <label for="cm">Tags</label><combo-box multiple><input id="cm" name="tags[]"><ul><li data-value="js">JavaScript</li><li data-value="css">CSS</li></ul></combo-box>
+    <star-rating name="stars" label="Rating" data-value-type="integer"></star-rating>
+    <stepper-wc name="size" aria-label="Size" data-min="0" data-max="100" value="12" data-value-type="number"></stepper-wc>
+    <star-rating name="plain" label="Plain"></star-rating>
+  </form>`, 'combo-box[data-upgraded]');
+  await page.waitForSelector('stepper-wc[data-upgraded]', { state: 'attached' });
+  await page.waitForSelector('star-rating[data-upgraded]', { state: 'attached' });
+  expect((await toJSON(page)).value).toEqual({ tags: [], size: 12 });
+
+  await page.locator('#cm').fill('Java');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => {
+    for (const rating of document.querySelectorAll('star-rating')) /** @type {any} */ (rating).value = 4;
+  });
+  expect((await toJSON(page)).value).toEqual({ tags: ['js'], stars: 4, size: 12, plain: '4' });
+});
+
 test('[F-J9] a value that cannot be coerced is reported and kept as text', async ({ page }) => {
   await loadForm(page, '<form id="f"><input name="n" data-value-type="number" value="abc"><input name="i" data-value-type="integer" value="1.5"></form>', '#f');
   expect(await toJSON(page)).toEqual({ value: { n: 'abc', i: '1.5' }, failed: ['n:number', 'i:integer'] });
