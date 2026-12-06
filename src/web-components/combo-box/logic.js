@@ -581,9 +581,12 @@ class ComboBox extends VBElement {
 
   #syncFormValue() {
     if (this.#isMultiple) {
-      if (this.#selectedTags.length > 0) {
+      // One entry per tag, under the element's name. With no name it
+      // submits nothing, as a control with no name does: entries handed
+      // over as FormData are submitted whatever the element is called.
+      const name = this.getAttribute('name');
+      if (name && this.#selectedTags.length > 0) {
         const formData = new FormData();
-        const name = this.getAttribute('name') || '';
         for (const tag of this.#selectedTags) formData.append(name, tag.value);
         this.#internals.setFormValue(formData);
       } else {
@@ -667,18 +670,25 @@ class ComboBox extends VBElement {
    * @param {string | File | FormData | null} state
    */
   formStateRestoreCallback(state) {
-    if (!state) return;
     if (this.#isMultiple) {
       if (!(state instanceof FormData)) return;
+      const typed = this.hasAttribute('custom');
       for (const [, value] of state) {
         if (typeof value !== 'string') continue;
         const option = this.#options.find(o => o.getAttribute('data-value') === value);
-        // A typed entry (the `custom` attribute) has no option: its value is its label.
+        // A value with no option is a typed entry: kept only where typed
+        // entries are allowed. Its value is its label.
+        if (!option && !typed) continue;
         this.#addTag(value, option ? (option.textContent ?? '').trim() : value, { silent: true });
       }
       return;
     }
     if (typeof state !== 'string') return;
+    // An empty value counts: the user had cleared the selection.
+    if (state === '') {
+      this.#clearSelection();
+      return;
+    }
     this.#selectByValue(state, false);
     this.#syncFormValue();
     this.#validate();
