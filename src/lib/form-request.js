@@ -150,3 +150,352 @@ export function toStructure(entries) {
   for (const [name, value] of entries) place(root, parsePath(name) ?? [name], 0, value);
   return root;
 }
+
+// ── Typed values (contract section 4, F-J9 and F-J13) ────────────────
+
+/** A number as code writes it: digits, one full stop, an optional exponent. */
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+/** Marks that set the direction of text and are not part of a number. */
+const DIRECTION_MARKS = /[؜‎‏]/g;
+const TRUE_WORDS = new Set(['true', '1', 'on', 'yes']);
+const FALSE_WORDS = new Set(['false', '0', 'off', 'no', '']);
+
+/**
+ * A number as code writes it, or null when the text is not one.
+ * @param {string} text
+ * @returns {number | null}
+ */
+function readNumber(text) {
+  const trimmed = text.trim();
+  const number = PLAIN_NUMBER.test(trimmed) ? Number(trimmed) : NaN;
+  return Number.isFinite(number) ? number : null;
+}
+
+/**
+ * How a locale writes numbers: its group and decimal separators and its
+ * ten digits. `latin` asks for the same locale written with 0 to 9.
+ * @type {Map<string, { group: string, decimal: string, digits: string } | null>}
+ */
+const NUMBER_STYLES = new Map();
+
+/**
+ * @param {string} locale
+ * @param {boolean} latin
+ */
+function numberStyle(locale, latin) {
+  const key = `${latin ? 'latn' : ''}:${locale}`;
+  let style = NUMBER_STYLES.get(key);
+  if (style === undefined) {
+    try {
+      const options = latin ? { numberingSystem: 'latn' } : {};
+      const parts = new Intl.NumberFormat(locale, options).formatToParts(1234567.5);
+      const part = (/** @type {string} */ type) => parts.find((p) => p.type === type)?.value;
+      // 9876543210 written out and reversed: the character at index n is the digit n.
+      const digits = [...new Intl.NumberFormat(locale, { ...options, useGrouping: false }).format(9876543210)].reverse().join('');
+      style = { group: part('group') ?? ',', decimal: part('decimal') ?? '.', digits };
+    } catch {
+      style = null; // not a locale Intl knows
+    }
+    NUMBER_STYLES.set(key, style);
+  }
+  return style;
+}
+
+/**
+ * A number as a person writes it in a locale, or null when the text is not
+ * one. Group separators are accepted only where that locale puts them: in
+ * the whole part, with three digits after the last one. So "1.5" in a
+ * German page and "1,5" in an English one are refused, where reading the
+ * mark as a group separator would give 15.
+ *
+ * @param {string} text
+ * @param {string} locale
+ * @returns {number | null}
+ */
+function readLocalNumber(text, locale) {
+  let rest = text.replace(DIRECTION_MARKS, '').trim();
+  let style = numberStyle(locale, false);
+  if (style === null) return readNumber(text);
+  // Digits typed as 0 to 9 in a locale with digits of its own come with that
+  // locale's Latin separators.
+  if (style.digits !== '0123456789' && /\d/.test(rest)) style = numberStyle(locale, true) ?? style;
+  const { group, decimal, digits } = style;
+
+  let sign = '';
+  if (/^[+\-−]/.test(rest)) {
+    sign = rest[0] === '+' ? '' : '-';
+    rest = rest.slice(1);
+  }
+  if (digits !== '0123456789') {
+    rest = [...rest].map((c) => (digits.includes(c) ? String(digits.indexOf(c)) : c)).join('');
+  }
+
+  const [whole, fraction = '', ...more] = rest.split(decimal);
+  if (more.length > 0 || !/^\d*$/.test(fraction)) return null;
+
+  // A space of any kind stands for a space, and either apostrophe for the other.
+  const separator = /\s/.test(group) ? /\s/ : /['’]/.test(group) ? /['’]/ : group;
+  const groups = whole.split(separator);
+  const last = groups.length - 1;
+  const grouped = groups.every((part, i) => (
+    last === 0 ? /^\d*$/.test(part)
+      : i === 0 ? /^\d+$/.test(part)
+        : i === last ? /^\d{3}$/.test(part)
+          : /^\d{2,3}$/.test(part) // two digits, as lakh and crore are written
+  ));
+  const joined = groups.join('');
+  if (!grouped || (joined === '' && fraction === '')) return null;
+
+  const number = Number(`${sign}${joined || '0'}.${fraction || '0'}`);
+  return Number.isFinite(number) ? number : null;
+}
+
+/**
+ * Turn text into the type a control's `data-value-type` names (F-J9).
+ *
+ * `number` and `integer` give null for empty text. With `locale` they are
+ * read as a person writes them there (F-J13); without, as code writes
+ * them. An integer must be whole and small enough for a JSON number to
+ * hold exactly. `boolean` takes true, 1, on, yes and false, 0, off, no in
+ * any case, and empty text is false. `json` takes any JSON text, and empty
+ * text is null.
+ *
+ * @param {string} text
+ * @param {'string' | 'number' | 'integer' | 'boolean' | 'json'} type
+ * @param {string} [locale] - Read numbers with this locale's separators and digits
+ * @returns {{ ok: true, value: unknown } | { ok: false }}
+ */
+export function coerceValue(text, type, locale) {
+  switch (type) {
+    case 'string':
+      return { ok: true, value: text };
+    case 'number':
+    case 'integer': {
+      if (text.trim() === '') return { ok: true, value: null };
+      const number = locale === undefined ? readNumber(text) : readLocalNumber(text, locale);
+      if (number === null || (type === 'integer' && !Number.isSafeInteger(number))) return { ok: false };
+      return { ok: true, value: number };
+    }
+    case 'boolean': {
+      const word = text.trim().toLowerCase();
+      if (TRUE_WORDS.has(word)) return { ok: true, value: true };
+      return FALSE_WORDS.has(word) ? { ok: true, value: false } : { ok: false };
+    }
+    case 'json': {
+      if (text.trim() === '') return { ok: true, value: null };
+      try {
+        return { ok: true, value: JSON.parse(text) };
+      } catch {
+        return { ok: false };
+      }
+    }
+    default:
+      return { ok: false };
+  }
+}
+
+// ── A form as JSON (contract section 4) ──────────────────────────────
+
+/** The types `data-value-type` may name. */
+const VALUE_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'json']);
+/** Input types that send a value only as the button that was pressed. */
+const BUTTON_TYPES = new Set(['submit', 'reset', 'button', 'image']);
+/** Input types whose value has a format of its own, which no person types. */
+const FORMATTED_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'color']);
+
+/**
+ * The form's controls. They are read with the getter of the prototype,
+ * because a control named "elements" takes the place of the form's own
+ * property.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {Element[]}
+ */
+export function listedElements(form) {
+  const getter = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements')?.get;
+  return Array.from(getter ? getter.call(form) : form.elements);
+}
+
+/**
+ * A control's name: the property when it is a string, else the attribute
+ * (a custom element need not have the property).
+ *
+ * @param {Element} el
+ * @returns {string}
+ */
+export function controlName(el) {
+  const name = /** @type {any} */ (el).name;
+  return typeof name === 'string' ? name : el.getAttribute('name') ?? '';
+}
+
+/**
+ * The language a control's text is written in: the nearest `lang`, else
+ * the browser's.
+ *
+ * @param {Element} el
+ * @returns {string}
+ */
+export function localeOf(el) {
+  return el.closest('[lang]')?.getAttribute('lang') || navigator.language;
+}
+
+/**
+ * What a control is, for deciding the shape of its value.
+ *  - text: a person types it (numbers follow the locale)
+ *  - value: text in a format of its own (hidden, date, time, colour)
+ *  - none: listed in the form but never submitted (output, fieldset, object)
+ *
+ * @param {Element} el
+ * @returns {'text' | 'value' | 'number' | 'checkbox' | 'radio' | 'hidden' | 'file' | 'select' | 'select-multiple' | 'custom' | 'button' | 'none'}
+ */
+function kindOf(el) {
+  const tag = el.localName;
+  if (tag === 'input') {
+    const type = /** @type {HTMLInputElement} */ (el).type;
+    if (type === 'checkbox' || type === 'radio' || type === 'hidden' || type === 'file') return type;
+    if (type === 'number' || type === 'range') return 'number';
+    if (BUTTON_TYPES.has(type)) return 'button';
+    return FORMATTED_TYPES.has(type) ? 'value' : 'text';
+  }
+  if (tag === 'textarea') return 'text';
+  if (tag === 'select') return /** @type {HTMLSelectElement} */ (el).multiple ? 'select-multiple' : 'select';
+  if (tag === 'button') return 'button';
+  return tag.includes('-') ? 'custom' : 'none';
+}
+
+/** No key at all. */
+const NO_VALUE = Symbol('no value');
+
+/**
+ * The shape the controls of one name give its value (F-J1 to F-J12): no
+ * key, one value, or a list. The values are the name's entries in the
+ * form data set, so the shape never depends on how many happen to be set
+ * where the controls say what it is.
+ *
+ * @param {(string | number)[] | null} path - The name as a path
+ * @param {Element[]} controls - The controls of that name that can submit
+ * @param {string[]} texts - The name's text entries
+ * @returns {typeof NO_VALUE | { one: string | boolean | null } | { list: string[] }}
+ */
+function shapeOf(path, controls, texts) {
+  const byCount = () => (texts.length > 1 ? { list: texts } : texts.length === 1 ? { one: texts[0] } : NO_VALUE);
+
+  // A name ending [] says it is a list, whatever carries it (F-J5).
+  if (path !== null && path[path.length - 1] === '') return { list: texts };
+  // A name only the data set has (F-J12).
+  if (controls.length === 0) return byCount();
+
+  const kinds = controls.map(kindOf);
+  if (kinds.every((kind) => kind === 'checkbox')) {
+    if (controls.length > 1) return { list: texts }; // F-J5
+    if (controls[0].hasAttribute('value')) return texts.length ? { one: texts[0] } : NO_VALUE; // F-J4
+    return { one: texts.length > 0 }; // F-J3
+  }
+  if (kinds.every((kind) => kind === 'radio')) return { one: texts[0] ?? null }; // F-J6
+  if (controls.length === 1) {
+    if (kinds[0] === 'select-multiple') return { list: texts }; // F-J7
+    if (kinds[0] === 'select') return { one: texts[0] ?? null }; // F-J7
+    return byCount(); // F-J1, F-J2, F-J8
+  }
+  if (controls.length === 2 && kinds.includes('hidden') && kinds.includes('checkbox')) { // F-J11
+    if (texts.length === 0) return NO_VALUE;
+    return { one: texts.length > 1 ? texts[kinds.indexOf('checkbox')] : texts[0] };
+  }
+  return { list: texts }; // F-J10
+}
+
+/**
+ * Is there a value at this path already?
+ * @param {any} root
+ * @param {(string | number)[]} path
+ */
+function hasPlace(root, path) {
+  let holder = root;
+  for (const segment of path) {
+    if (!CONTAINERS.has(holder)) return false;
+    const held = Array.isArray(holder) ? typeof segment === 'number' && segment in holder : String(segment) in holder;
+    if (!held) return false;
+    holder = holder[segment];
+  }
+  return true;
+}
+
+/**
+ * A form as one JSON value (F-J1 to F-J13).
+ *
+ * The names give the structure, by the name path rules. The values are
+ * the entries of the form data set, so a custom element's value, a
+ * `dirname` entry, the pressed button and anything a `formdata` listener
+ * changes are all what is sent. The controls decide each value's type and
+ * whether it is one value or a list. A file is left out: JSON cannot
+ * carry one.
+ *
+ * `data-value-type` on a control coerces its value. A value that does not
+ * fit is kept as text and reported in `failed`, for the caller to treat
+ * the control as invalid.
+ *
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} [submitter] - The button that was pressed
+ * @param {FormData} [data] - The form data set, when the caller has built it
+ * @returns {{ value: Record<string, unknown>, failed: { control: Element, type: string }[] }}
+ */
+export function formToJSON(form, submitter = null, data = new FormData(form, submitter)) {
+  /** @type {Map<string, Element[]>} */
+  const groups = new Map();
+  for (const el of listedElements(form)) {
+    const kind = kindOf(el);
+    const name = controlName(el);
+    if (name === '' || kind === 'button' || kind === 'none' || el.matches(':disabled')) continue;
+    const group = groups.get(name);
+    if (group) group.push(el);
+    else groups.set(name, [el]);
+  }
+
+  const root = container('key');
+  /** @type {{ control: Element, type: string }[]} */
+  const failed = [];
+
+  // The controls' names in tree order, then the names only the data set has.
+  for (const name of new Set([...groups.keys(), ...data.keys()])) {
+    const controls = groups.get(name) ?? [];
+    const texts = /** @type {string[]} */ (data.getAll(name).filter((entry) => typeof entry === 'string'));
+    const path = parsePath(name);
+    const shape = shapeOf(path, controls, texts);
+    if (shape === NO_VALUE) continue;
+
+    // The type: what a control of this name states, else a number for
+    // number and range inputs. Only text a person typed follows the locale.
+    const typed = controls.find((el) => VALUE_TYPES.has(el.getAttribute('data-value-type') ?? ''));
+    const type = /** @type {Parameters<typeof coerceValue>[1] | null} */ (
+      typed?.getAttribute('data-value-type')
+        ?? (controls.length > 0 && controls.every((el) => kindOf(el) === 'number') ? 'number' : null)
+    );
+    const locale = typed && kindOf(typed) === 'text' ? localeOf(typed) : undefined;
+    let fits = true;
+    const typedValue = (/** @type {string | boolean | null} */ text) => {
+      if (type === null || typeof text !== 'string') return text;
+      const coerced = coerceValue(text, type, locale);
+      if (coerced.ok) return coerced.value;
+      fits = false;
+      return text;
+    };
+
+    if ('one' in shape) {
+      place(root, path ?? [name], 0, typedValue(shape.one));
+    } else {
+      const values = shape.list.map(typedValue);
+      const appends = path !== null && path[path.length - 1] === '';
+      if (!appends) {
+        LISTS.add(values);
+        place(root, path ?? [name], 0, values);
+      } else if (values.length > 0) {
+        for (const value of values) place(root, path, 0, value);
+      } else if (!hasPlace(root, path.slice(0, -1))) {
+        place(root, path.slice(0, -1), 0, container(''));
+      }
+    }
+    if (!fits && typed) failed.push({ control: typed, type: /** @type {string} */ (type) });
+  }
+
+  return { value: root, failed };
+}

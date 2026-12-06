@@ -114,15 +114,24 @@ These rules apply when the encoding is `application/json`.
 
 The shape of a value is decided by the controls in the form, never by how many values happen to be submitted: a group with one box checked is still an array.
 
+A custom element is the one control the form cannot see inside, so its shape follows its entries (F-J8), as it does in the form data set: a component with nothing chosen leaves its key out. An author who wants a fixed shape states it with what the other rules already give:
+
+- A name ending `[]` is always an array, possibly empty, whatever carries it: a custom element, one checkbox, a radio group. `<combo-box name="tags[]" multiple>` gives `[]`, `["a"]` and `["a", "b"]`.
+- `data-value-type` on the element gives its type: `<star-rating name="stars" data-value-type="integer">` gives `4`, not `"4"`.
+
 `data-value-type` coerces like this. It is checked when the form is submitted, whatever the encoding, and its message is `data-message-value-type` (default "Enter a valid value.").
 
 | Type | Accepts | Empty text |
 | --- | --- | --- |
 | `string` | anything | `""` |
-| `number` | a number, written with the separators of the nearest `[lang]` | `null` |
-| `integer` | a whole number, written the same way | `null` |
+| `number` | a number | `null` |
+| `integer` | a whole number that a JSON number holds exactly (up to 9007199254740991) | `null` |
 | `boolean` | `true`, `1`, `on`, `yes` and `false`, `0`, `off`, `no`, in any case | `false` |
 | `json` | any JSON text | `null` |
+
+How a number is read depends on who wrote it (F-J13). Text a person typed, in a text-like `input` or a `textarea`, is read with the separators and digits of the nearest `[lang]`: `1.234,56` in a German page and `1,234.56` in an English one are both 1234.56. Every other value was written by code (a hidden input, a `select`, a number input, a custom element) and is read as code writes a number, whatever the page's language.
+
+A typed number that could be read two ways is refused, not guessed. A group separator is accepted only in the whole part and only with three digits after the last one, so `1.5` in a German page, where the full stop separates thousands, is invalid and never 15.
 
 **Without JavaScript:** the server receives the same structure with text values and applies its own schema. An unchecked box is absent from a native post and `false` in JSON, so a server treats "absent" as `false` for the fields its schema marks as boolean.
 
@@ -342,6 +351,8 @@ The design document left some points to the builder, and the work narrowed other
 - An index above 999, or a path of more than 8 segments, makes a name a literal key (F-N3). The design set no limit.
 - JSON values come from the form data set, not from the controls' properties (F-J12), so that a `formdata` listener counts.
 - `data-value-type` is checked whatever the encoding (F-J9).
+- A name ending `[]` gives an array for any control, a custom element included, not only for checkboxes (F-J5, F-J8).
+- Only text a person typed is read with the page's locale, and a number that could be read two ways is refused (F-J13). An integer must fit a JSON number exactly.
 - `Content-Type` and `Accept` cannot be promoted headers (F-H3).
 - HTML is rendered only with `data-response="html"` (F-O3). The design's table had no such condition.
 - The `redirect` row applies only to a redirect that ends on a 2xx HTML page, and `content` is tried first (F-O2, F-O9). The design's amendment of 2026-12-04 says why.

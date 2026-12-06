@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePath, toStructure } from '../../src/lib/form-request.js';
+import { parsePath, toStructure, coerceValue } from '../../src/lib/form-request.js';
 
 const VECTORS = JSON.parse(readFileSync('tests/fixtures/form-contract/paths.json', 'utf8'));
 /** Compare as JSON: the structure has no prototypes, the expectation has. */
@@ -20,5 +20,94 @@ describe('name paths (client)', () => {
     assert.deepEqual(parsePath('tags[]'), ['tags', '']);
     assert.equal(parsePath('a[b'), null);
     assert.equal(parsePath('a[1000]'), null);
+  });
+});
+
+describe('coerceValue', () => {
+  const ok = (value) => ({ ok: true, value });
+  const FAIL = { ok: false };
+  const NBSP = ' ';
+  const NARROW = ' ';
+
+  it('[F-J9] string keeps the text, empty included', () => {
+    assert.deepEqual(coerceValue(' a ', 'string'), ok(' a '));
+    assert.deepEqual(coerceValue('', 'string'), ok(''));
+  });
+
+  it('[F-J9] number: a number as it is written in code, and null for empty text', () => {
+    /** @type {[string, number | null][]} */
+    const read = [['3.5', 3.5], ['-2', -2], ['+7', 7], [' 42 ', 42], ['.5', 0.5], ['1e3', 1000], ['0', 0], ['', null], ['   ', null]];
+    for (const [text, value] of read) {
+      assert.deepEqual(coerceValue(text, 'number'), ok(value), JSON.stringify(text));
+    }
+    for (const text of ['abc', '1,5', '1.2.3', '0x10', 'Infinity', 'NaN', '1e999', '--1', '1 000', '٣']) {
+      assert.deepEqual(coerceValue(text, 'number'), FAIL, JSON.stringify(text));
+    }
+  });
+
+  it('[F-J9] integer: a whole number that a JSON number can hold exactly', () => {
+    /** @type {[string, number | null][]} */
+    const read = [['7', 7], ['-3', -3], ['7.0', 7], ['', null], ['9007199254740991', 9007199254740991]];
+    for (const [text, value] of read) {
+      assert.deepEqual(coerceValue(text, 'integer'), ok(value), JSON.stringify(text));
+    }
+    for (const text of ['1.5', 'abc', '9007199254740993', '12345678901234567890']) {
+      assert.deepEqual(coerceValue(text, 'integer'), FAIL, JSON.stringify(text));
+    }
+  });
+
+  it('[F-J9] boolean: four words for each, in any case; empty is false', () => {
+    for (const text of ['true', '1', 'on', 'yes', 'TRUE', ' Yes ']) assert.deepEqual(coerceValue(text, 'boolean'), ok(true), text);
+    for (const text of ['false', '0', 'off', 'no', 'No', '']) assert.deepEqual(coerceValue(text, 'boolean'), ok(false), text);
+    for (const text of ['maybe', '2', 'y']) assert.deepEqual(coerceValue(text, 'boolean'), FAIL, text);
+  });
+
+  it('[F-J9] json: any JSON text, and null for empty text', () => {
+    assert.deepEqual(coerceValue('{"a":[1,true,null]}', 'json'), ok({ a: [1, true, null] }));
+    assert.deepEqual(coerceValue('"text"', 'json'), ok('text'));
+    assert.deepEqual(coerceValue('', 'json'), ok(null));
+    assert.deepEqual(coerceValue('{a:1}', 'json'), FAIL);
+  });
+
+  it('a type it does not know cannot be coerced', () => {
+    assert.deepEqual(coerceValue('1', /** @type {any} */ ('float')), FAIL);
+    assert.deepEqual(coerceValue('1', /** @type {any} */ ('constructor')), FAIL);
+  });
+
+  it('[F-J13] with a locale, a number is read with that locale\'s separators', () => {
+    /** @type {[string, string, number | null][]} */
+    const read = [
+      ['1,234.56', 'en', 1234.56],
+      ['1.234,56', 'de', 1234.56],
+      ['1234,5', 'de', 1234.5],
+      [`1${NARROW}234,56`, 'fr', 1234.56],
+      [`1${NBSP}234,56`, 'fr', 1234.56],
+      ['1 234,56', 'fr', 1234.56],
+      ['12,34,567.5', 'en-IN', 1234567.5],
+      ['1’234.5', 'de-CH', 1234.5],
+      ["1'234.5", 'de-CH', 1234.5],
+      ['١٬٢٣٤٫٥', 'ar-EG', 1234.5],
+      ['−5', 'en', -5],
+      ['-1.234', 'de', -1234],
+      ['1234', 'de', 1234],
+      ['', 'de', null],
+    ];
+    for (const [text, locale, value] of read) {
+      assert.deepEqual(coerceValue(text, 'number', locale), ok(value), `${JSON.stringify(text)} in ${locale}`);
+    }
+  });
+
+  it('[F-J13] a number that could be read two ways is refused, not guessed', () => {
+    // A full stop in a German page, a comma in an English one: the writer
+    // most likely meant a decimal, and the locale would read thousands.
+    for (const [text, locale] of [['1234.56', 'de'], ['1.5', 'de'], ['1,5', 'en'], ['1.234,56', 'en'], ['1,234.56', 'de'], ['1,23', 'en'], ['1e3', 'en'], ['12abc', 'en'], [',5,', 'en']]) {
+      assert.deepEqual(coerceValue(text, 'number', locale), FAIL, `${JSON.stringify(text)} in ${locale}`);
+    }
+  });
+
+  it('[F-J13] integer follows the locale too, and a locale it cannot use is read as code', () => {
+    assert.deepEqual(coerceValue('1.234', 'integer', 'de'), ok(1234));
+    assert.deepEqual(coerceValue('1,5', 'integer', 'de'), FAIL);
+    assert.deepEqual(coerceValue('1234.5', 'number', 'not_a_locale'), ok(1234.5));
   });
 });
