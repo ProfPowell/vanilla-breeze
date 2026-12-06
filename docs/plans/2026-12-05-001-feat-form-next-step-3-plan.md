@@ -2707,3 +2707,213 @@ git commit -m "docs(forms): first-party forms without script; a test for every r
 bd close bv9q9 --reason="Form Next step 3, Part D: docs/plans/2026-12-05-001-feat-form-next-step-3-plan.md"
 bd update to4b9 --notes="Steps 1 to 3 shipped. Step 4 (attribute pages, patterns, lint rules, demo endpoints: ctagb) is next."
 ```
+
+## Decisions made while this plan was carried out
+
+The plan was carried out on 2026-12-06, in one session, with an independent review of each part before its push. Where a task's text above and the code differ, the code and its tests are right, and the task text is the record of the first intent. This section is the list of every call that was made where the plan was silent, wrong, or overtaken by a review: what was decided, then what it costs if the call was wrong. Where a later line reverses an earlier one, the earlier one says so.
+
+`T` and a number is a task. "Final(A)" to "Final(D)" are the fix passes that followed the four reviews. "declined" marks a behaviour a reviewer set aside as outside the plan, which was then ruled on here.
+
+### Setup
+
+1. Worked in the existing checkout on `work/next`, no separate worktree — the owner's five untracked files share the tree (never staged).
+2. Tasks tracked in the ledger and beads, not harness todos — none.
+3. One independent review per part, before that part's push (four in all) — three extra reviews.
+4. Findings graded Minor were fixed in each part's fix pass too (the owner's standing "just do them"); design-dependent ones became beads — time on polish.
+5. `readBody` written in `form.js` at task 6; `contact.js`'s copy removed at task 23 — two copies for a while.
+
+### Part A (tasks 1 to 3)
+
+6. T1: `calendar-wc` sets its form value at set-up; `data-selection="none"` still submits nothing — none.
+7. T2: `calendar-wc`'s value setter moves the view to the first selected date and is strict about dates — a script-set far date makes the calendar jump there.
+8. T2: six tests beyond the brief, each mutation-checked — none.
+9. T3: also corrected `time-picker.html` and `combobox.html` statements made untrue by tasks 1 and 2 — none.
+10. Final(A): the real fix for I1 (the name on the inner input as the one submitting control) not done; bead `hqqle` — with the documented no-script markup, Chromium and WebKit still do not restore date-picker, time-picker, color-picker and combo-box after Back.
+11. Final(A): `calendar-wc` ignores a value naming a day the user could not pick — a script cannot show an existing booking on a now-disabled day.
+12. Final(A): a form reset clears `calendar-wc` (the plan: return to its set-up value) — a calendar a script pre-selects is emptied by Reset.
+13. Final(A): VBElement's early-property fix applies to every component — a component whose setter now runs with an early value behaves differently at load.
+14. Part A: the tracker export closing `nklgk` rode with Part B's next commit — the bead showed closed on the remote one part later.
+
+### Part B (tasks 4 to 14)
+
+15. T6: the empty-file test writes the multipart body by hand with `filename=""` (Node's FormData cannot produce what a browser sends) — none.
+16. T6: the generated page says to use Back and offers "open the form again, empty" — wording.
+17. T7: 14 unit tests where the brief names three — about 100 lines of test.
+18. T7: the test-server adapter builds the Request on the Host the client used — none.
+19. T8: an unknown `data-value-type` blames no control in `formToJSON`; `checkForm` reports it as an authoring error — none while `checkForm` runs first.
+20. T8: 27 browser tests where the brief has 19, and 9 unit tests — test time.
+21. T9: 47 tests where the brief has 28 — test time.
+22. T9: a promoted header's value is the control's form-data entry; a value with a line break or beyond Latin-1 is an authoring error — a form whose typed header value has such a character cannot be sent until it changes.
+23. T9: encoding checked whenever the method is not GET; `method="dialog"` is an authoring error in fetch mode; a GET or DELETE with a file puts the file's name in the query and warns — a console message an author did not expect.
+24. T9: `formToJSON` gained a fourth parameter (controls to leave out) — none.
+25. T10: one added conformance case and stricter checks on three — none.
+26. T11: three tests beyond the brief; "nothing is sent" asserts no request of any kind leaves the page — none.
+27. T12: `form-request.js` exports `valueFits(control)` and the gate calls it — one more export.
+28. T12: the recheck on input is one capture-phase listener on the form — a control tied by `form=""` from outside is checked on submit only.
+29. T12: the type check runs after `data-match` and never touches another check's custom validity — a field with both shows the match message first.
+30. T12: a custom element in a form-field failing its type is listed in the summary and stops the submission — none.
+31. Final(B): reverses part of T8: "1.5" in a German page and "1,5" in an English one are read as one and a half (never 15) — none found; the one two-way shape is still refused.
+
+### Part C (tasks 15 to 22)
+
+32. T15: a JSON Pointer is percent-decoded only in its fragment form — a server that percent-encodes a plain pointer gets its message in the form-level region.
+33. T15: `Retry-After` is whole seconds or a date starting with a weekday name — an unusual date format means the form can be sent again at once.
+34. T16: ten tests beyond the brief's fourteen — test time.
+35. T16: a `Location` is followed only to an `http` or `https` address (never `javascript:`) — a server that names an app scheme after a write is shown as a plain success.
+36. T16: an `aria-busy` the author had on the form is given back when the request ends — none.
+37. T16: every outcome that is not an acceptance shows the server's own `detail`, a 500's too — SUPERSEDED by the Part C review (see Final(C)): only a 4xx shows the server's words.
+38. T17: two tests and one assertion beyond the brief — test time.
+39. T18: the brief's "an hour is cut to a minute" test passed for the wrong reason; it now waits for the busy state and checks 59 s and 61 s — none.
+40. T18: a request with a file has no time limit even with `data-timeout` — SUPERSEDED by the Part C review: an explicit numeric `data-timeout` applies to uploads too.
+41. T18: `data-timeout` is plain digits; "", "soon", "-5", "30s" leave the default; a huge number is cut to the timer's maximum — an author who writes `data-timeout=""` for "none" gets 30 s (0 means none).
+42. T18: a submit that closes a dialog is not dropped during a busy wait — none seen.
+43. T18: during the wait a MutationObserver keeps `aria-disabled` on the submit control — one observer per busy wait.
+44. T18: the "still sending" announcement goes into the open dialog; an empty `data-message-sending` announces nothing — none seen.
+45. T18: a time limit writes one `console.warn` naming the limit and `data-timeout` — console noise on slow servers.
+46. T19: five tests beyond the brief's five — test time.
+47. T19: a cancelled `vb:response` for a busy answer leaves no wait, and a cancelled 205 resets nothing — an application that cancels and sends again at once reaches the server before the delay it asked for.
+48. T19: `vb:response` also fires when `fetch()` refused the request outright: one `vb:response` per submission that got past `vb:request` — none seen.
+49. T20: a server-rendered message is held as `setError()` holds one but is not the control's custom validity — it does not show as `:invalid` in CSS keyed on the pseudo-class (`data-invalid` and `aria-invalid` are set).
+50. T20: seven tests beyond the brief's four — test time.
+51. T20: the coordinator takes back every message a field holds at the next submit, an application's own `setError()` included — an application that used `setError()` as a standing rule must use `setCustomValidity` (in the changelog).
+52. Part C: the last attempt's messages are taken back at the click on a submit control when the browser will validate the form — a click the browser then stops for another field has already taken the server's messages away; `requestSubmit()` from script is still stopped by a held message until the field is edited. REPLACED by no. 83.
+53. T21: `replaceForm` takes the nodes, not the parsed document — none.
+54. T21: a 2xx HTML answer with nothing in it is `success`, not `content` (F-O3 amended) — a server that means "remove the form" by an empty page gets the success message.
+55. T21: files go to the arriving form only after a refusal (F-R6 amended) — REFINED by the Part C review: "refused" is a non-2xx, or a 2xx re-render that says something is wrong.
+56. T21: what an answer holds in `<noscript>` is turned back into text before insertion (F-R4 amended) — none seen.
+57. T21: when nothing in F-R5's list arrived, focus goes to the first element that arrived (F-R5 amended) — a confirmation paragraph gets a focus outline.
+58. T21: "status region" in F-R5 means `role="status"` or `role="alert"`, laid out; a bare `<output>` is not one — a re-rendered form whose only status is a bare `<output>` gets focus on its first element.
+59. T21: a summary the server rendered is shown and left as it is until the next submit — after a correction it still lists the field until they submit, as with script off.
+60. T21: the CSS that shows a server-rendered summary needs errors in `[data-summary-list]` — a summary without the list markup stays collapsed.
+61. T21: one `console.warn` per page when a form with no id is sent back by the server — console noise.
+62. T21: relative addresses in an answer are not rewritten — REVISED by the Part C review: addresses are resolved against the address that answered (see Final(C)).
+63. T21: the "no action" test now ends with the page's own answer in the form's place — none.
+64. Part C: a form the server rendered in direct answer carries `data-vb-rerendered`, and autosave restores nothing into it — a field the server's template does not refill is empty after an invalid post, as with script off; the draft comes back at the next visit.
+65. Part C: an autosave restore leaves alone a control that already matches the draft (no events, no "Draft restored") — code that waited for `autosave:restore` to learn a draft exists is not told about one that changes nothing.
+66. T22: the re-render case also asserts the server's summary can be seen in both modes — test time.
+
+### Part C: the end of the build, and the review's fix pass
+
+67. T22: the form page's autosave summary says a draft is cleared "when a submission is accepted" — none.
+68. Part C: a dialog's Cancel during a busy wait leaves the wait and its message (F-O7 amended) — a page that expects Cancel to clear the busy message keeps it until the next real submit or a reset.
+69. Part C: the fetch demo's form and the copyable docs samples carry an id — moot for the two one-line samples, which were later replaced.
+70. Final(C), C1 (b): what arrives showing an error in the form's own markup (`aria-invalid="true"`, `data-invalid`, a filled summary, a shown `[data-form-error]`) is a refusal at any status: no `data-success`, the draft is kept, files are carried (F-R6, F-S3 amended) — a server that marks a field invalid on a page it means as an acceptance keeps the draft and the files.
+71. Final(C), C1 (a): a 2xx page that takes the form's place, does not hold the form and has a password field is not taken as acceptance (rendered; draft kept), and is not called "denied"; the same for a followed redirect that ends on such a page — a sign-up that rightly ends on a sign-in form keeps its draft until the next accepted submission.
+72. Final(C), I7: a fourth event, `vb:rerender` (bubbles, not cancelable, `{ form, replacement, response }`), fires on what arrived; the contract gains F-R7 (69 rules) — one more public event name to keep.
+73. Final(C), I6: a submit that closes a dialog passes the in-flight guard; the request is not stopped, and its outcome is shown when it arrives — a user who cancels expects the request to stop; it may still be accepted.
+74. Final(C), M7: during a busy wait every submit control is `aria-disabled` (not a dialog-closing one, not one the author marked); a reset leaves the busy message; when the wait is over the region says so with a new text, `data-message-retry` ("You can try again now.") — one more message attribute.
+75. Final(C) (declined 10): a 2xx with `Location` and a JSON body is `success`, not `redirect` (F-O2 amended) — a server that sends 2xx, Location and JSON and means "go there" gets the success message.
+76. Final(C) (declined 15): an opaque origin ("null") is never the page's own — a sandboxed page's own `data:` answers are not rendered.
+77. Final(C) (T16 reversed): the server's own words are shown for a 4xx only; a 5xx shows the form's own text — a server whose 5xx `detail` was meant for the visitor no longer shows it.
+78. Final(C) (declined 14): the default text for "denied" is "This was refused. You may need to sign in again." — wording; `data-message-denied` sets it.
+79. Final(C) (T18 reversed): a `data-timeout` the author wrote limits a request with a file too; with none written an upload has no limit — a form that sets `data-timeout` for its text fields and takes a large file abandons a slow upload at that limit.
+80. Final(C), M15 (declined 17): an answer the page's policy does not let script parse (Trusted Types) is not rendered; its status decides, and the console says so — on such a page a 200 that holds the form again with errors is shown as a success.
+81. Final(C) (T21 reversed): `action` and `formaction` in a form that arrives are read against the answer's base (its `<base href>`, else the address that answered) — other relative addresses in what arrives (links, images) are still read against the page's address.
+82. Final(C) (declined 12): the coordinator knows its forms by element (a WeakSet), so a copy of an enhanced form is enhanced when it joins the page — none known.
+83. Final(C), M8 (the "taken back at the click" ruling replaced): where the browser validates the form, a message from a JSON answer is shown and held and is not custom validity; `setError(message, { blocking: false })`; the document-level click listener is gone — such a message does not make the control `:invalid`, so the next submit is not stopped by it.
+84. Final(C), I1 (declined 5): bot-protection signals pass to the form that arrives on `vb:rerender`, and a Turnstile widget is set up again there; each form gets its own widget — one more widget render per re-render.
+85. Final(C), M16: the Task 22 ruling about sample ids is moot (samples replaced); the 30-second limit and the Location navigation are listed as breaking — none.
+86. Final(C) (declined 3): docs and contract say a PUT, PATCH or DELETE is answered with 303 or 204 with Location, never 301 or 302 — none.
+87. Final(C) (declined 8): F-R1 stands (the element with the form's id replaces it); docs say to give the form an id nothing else uses — a form with a generic id can be replaced by an unrelated element of an error page that reuses the id.
+88. Final(C) (declined 9): F-R2 stands; the docs have "When not to use fetch mode" — a small form whose answer is a whole page gets that page's `<main>` in its place.
+89. Final(C) (declined 11): a script inside a `<template>` in the answer stays, and runs if the page stamps the template — none beyond what the application's own HTML can already do.
+90. Final(C) (declined 2): after a redirect back to the form page the draft is kept and put back — where the server normalised a value, the field shows the user's own writing again until the next save.
+91. Final(C) (declined 4): the wizard's saved state is cleared at `vb:beforesubmit` even when the post is refused; recorded on bead `34zk4` — a wizard loses its step after a refusal until that bead is done.
+92. Final(C) (declined 6): the contract's error shapes stand (problem JSON, a map under `errors`, a plain list); bead `xrzdy` proposes letting a `vb:response` listener hand back a translated problem — a site with another backend's shape writes more code than it should.
+93. Final(C) (declined 7): what a screen reader says after a re-render needs a person with one — in the open questions.
+94. Final(C) (declined 13): no limit on the size of an answer — a very large page is parsed on the main thread.
+95. Final(C) (declined 16): forms inside shadow roots are not coordinated, as before — none new.
+96. Final(C) (declined 18): the once-only input listener `mapServerErrors` adds per message stays — a few idle closures on a field refused repeatedly and never edited.
+97. Final(C) (declined 19): the 30-second default is the design's number, not confirmed by the owner — an open question; the changelog lists it as breaking.
+
+### Part A, the reviewer's set-aside lines
+
+98. `data-show-when` does not re-evaluate when a date-picker, combo-box or calendar-wc changes (older; bead `5f6yp`) — a condition on such a component updates only at load and when a native control changes.
+99. Without script six components submit nothing: the rule is about the upgraded component, and the docs now say so — none.
+100. `calendar-wc` loses `data-tentative` on reconnect while a range is half picked (older, cosmetic) — none.
+101. No `calendar:navigate` when the setter moves the view (keyboard paging does not fire it either) — none.
+102. Draft autosave skips components with no `name` property (older; bead `hf5no`) — a draft does not hold those components' values.
+103. date-picker's restore accepts a disabled date its setter refuses (older; noted in `hqqle`) — none new.
+104. `calendar-wc.value` is `null` when empty where the others give `''` (older public API) — none; the form value is `''` either way.
+105. A multi calendar submits one string of dates (the plan's choice) — one entry per date would change a documented format.
+106. Whether a screen reader announces the month when a restore moves the view needs a manual check — a silent view change for a screen-reader user after Back.
+
+### Part B, contract readings and the reviewer's set-aside lines
+
+107. T8 (F-J8): a custom element gives the entries it set, so nothing chosen leaves the key out; a fixed shape comes from `data-value-type` or a name ending `[]` — an API that wants a key for an empty custom element needs one of those two.
+108. T8 (F-J13): only text a person typed is read with the page's locale; a hidden input, a select, a number input and a custom element are read as code writes a number — a component that submits a localised number must submit a plain one.
+109. T8 (F-J13): a typed number that could be read two ways is refused — PARTLY REVERSED by the Part B review (no. 31): a lone separator is the decimal point.
+110. Final(B), C1: "1.234" in a German page stays 1234 and "1,234" in an English one stays 1234 — someone who types a full stop for the decimal in a German page with exactly three decimals is read as 1234.
+111. Final(B), I1: the index limit stays 999; the defence is the two budgets — a form that really leaves more than 10,000 gaps is refused.
+112. Final(B) (declined 5): a control named after a method of the form itself (`setAttribute`, `querySelector` …) still stops the coordinator for that form, which is left to the browser with a console error — such a form submits natively, unvalidated by the library.
+113. Final(B), Minor 8: the gate judges the control's own value, not the entry a `formdata` listener sets (bead `7vim5`) — a field with `data-value-type` and a third-party normaliser is refused although what would be sent fits.
+114. Final(B), Minor 14: the helper returns form data in objects with no prototype and an ordinary `__proto__` key; handlers read fields by name — a careless handler copies a hostile `__proto__` onto its own object.
+115. Final(B) (declined 1): an authored `novalidate` with `data-submit` alone still validates (bead `37u1l`) — a design question beside `data-validate`.
+116. Final(B) (declined 2): fetch mode always sends UTF-8 and ignores `accept-charset` — a form on a non-UTF-8 page sends different bytes with script than without.
+117. Final(B) (declined 6): `Authorization` may be promoted from markup — none the library adds.
+118. Final(B) (declined 7): `readForm` hands any JSON shape to the handler and reads a body of unknown type as JSON — a handler that trusts a shape.
+119. Final(B) (declined 8): a DELETE is read from the query only (F-M6, F-Z1) — none.
+120. Final(B) (declined 9): whether the generated page is localised was left to tasks 23 and 24 — done there (no. 134).
+121. Final(B) (declined 11): a summary link to a custom element that cannot take focus does nothing (older; bead `8m1zf`) — none new.
+122. Final(B) (declined 14): `data-value-type` holds native-mode and event-mode forms too (the plan's call) — none.
+123. Final(B) (declined 15): the catch around response handling in `fetchSubmit` stayed until task 16 rewrote it — none.
+124. Final(B) (declined 16): the core bundle's budget is raised when a pass puts it over, with a dated comment — a larger bundle until `v6qb`.
+125. Final(B) (declined 17): the 28 rules of Parts C and D were cited by no test at that point, by scope — closed by task 28's coverage test.
+
+### Part D (tasks 23 to 28)
+
+126. T23: `CONTACT_DONE_URL` is held to more than the plan's rule: `/\host`, white space and control characters are refused too; the check is `donePath()`, shared with the newsletter and the kits — a done page whose path holds a space or a backslash cannot be named.
+127. T23: an empty urlencoded or multipart body is an invalid form (422), not a 400; an empty body that says it is JSON stays a 400 — none known.
+128. T23: tests beyond the brief (mistyped done-URLs, the listed origin named, a 413 page, an empty form, names written to hurt) — test time.
+129. T24: "closed without storage" is checked inside the handlers, after the cross-site check; the newsletter answers 503 "The newsletter is not set up on this site." and tells the operator why in the log — none.
+130. T24: a subscription that names no list the site offers is a 422 (it used to answer 201 and store nothing); unsubscribe takes any list id — a client that relied on the silent 201.
+131. T24: `guard()` names a listed origin on a safe request too — a listed origin can read the GET answers of guarded routes, which is what listing it means.
+132. T24: a missing address and a malformed one get one message; the two POST routes read at most 32 KB; preferences keeps the `/go` envelope for its own errors — wording.
+133. T25: the Cloudflare kit's `notify.js` is the kit's own, not the live module (the live one also serves this site's release notes); it has the same checks, tested — one file to keep in step by hand.
+134. T23 (from Final(B) declined 9): `page()`, `invalid()` and `refuse()` take the generated page's own sentences from the caller (`text: { title, back, again, lang }`) — four options nobody may use.
+135. T25: the Express routes read the body with `express.raw()` and hand the bytes to `readForm()` — the body is buffered up to the limit before it is read.
+136. T25: the development stub uses `CONTACT_DONE_URL` and `NEWSLETTER_DONE_URL`, not the plan's one `GO_DONE_URL`, and reads multipart; flat field names only — none.
+137. T26: the adapter builds its body from a second FormData of the form inside `vb:request` — a page's own `formdata` listener runs twice for one submission of these two forms.
+138. T26: the body is the text entries as one flat object, a repeated name is a list, the pressed button's entry is in it; passwords and files are left out (for files, REVERSED by no. 155) — a service that wanted a checkbox as true or false now gets its value, or nothing.
+139. T26: what the two adapters share is in `src/lib/service-form.js` — one more small module.
+140. T26: an authored `data-response` that is not "json" is replaced too, with a warning; a `redirect` outcome counts as success for the utility's events; the error event carries status 0 and the body text when no answer arrived — none known.
+141. T27: an unsubscribe form is not reset after a success, and the success event's lists are the ones sent — an unsubscribe form keeps the address in view.
+142. T27: preferences mode always claims `data-submit="event"`; its sender, status element and text attributes stay — none.
+143. Part D: tasks 26 and 27 are one commit (they share a spec file) — a larger commit.
+144. T28: the coverage test expects 69 rules, checks no id is used twice, and reads the name-path fixture — none; the count is the contract's own.
+145. T28: each utility page has a "Changed in this version" table and says where a server's message appears as the code has it — wording.
+146. T28: the unsubscribe example uses `data-message-success`, so its form stays in view — an author who copies it gets the generated status line, not a panel of their own.
+147. T28: the preferences example keeps an `action` of the site's own and says that route is the author's to write — an example names a route no kit serves.
+148. T28: the docs name the routes that refuse another site one by one; the preferences read is unreadable from another site, not refused — wording.
+149. T28 (my own finding, outside the plan): `GET /go/notify/subscribe`, a list for every origin, no longer returns the email stored with a subscription (live and the three kits) — a deployment that read addresses from the public list reads its store instead.
+150. T28: `preflight()` takes the methods of a path that are for every origin and answers by the method asked about; task 24 had closed the open list's preflight — a preflight about GET on that one path tells any origin GET is allowed, which it is.
+151. T28: besides the plan's two curl checks, the live check is a GET-only browser script that answers each form's request in the page — none; deleted after the run.
+
+### Part D, the review's fix pass (Final(D))
+
+152. I2: a preflight for a listed origin allows `Content-Type`, `Authorization` and the headers the request asks about; the open list's preflight does the same — a listed origin may send any header to a guarded route; the handlers read none of them.
+153. M1: the form handlers answer anything but a POST with 405, by one check after the body is read (a second, earlier check was removed when a mutation showed it changed nothing) — a GET to a closed endpoint is told 503, not 405.
+154. M2: on the two adapters a `data-header` field goes as its header to a service on the page's own origin and stays in the body for another origin; `takeEntry()` is shared with `planRequest` — where the form's action is on another origin and the service is not, the value stays in the body.
+155. M3 (b): of a chosen file the name is sent in the JSON body, as a urlencoded form sends it (reverses part of no. 138) — a file's name reaches a service that did not get it before.
+156. M4: the two utility error events carry `timedOut` — one more key in two event details.
+157. M7: the endpoint's own confirmation page links back to the page the form came from; a reload of it still re-sends, and the docs say to name a done page — one more sentence on the page; another language sets `text.onward`.
+158. M8: an address too long for a storage key is a 422 on the POST routes and "no subscriptions" on the preferences read — a caller of preferences cannot tell "none" from "cannot be stored".
+159. M9: the Express kit's README says to set `trust proxy`; the kit does not set it — an operator who skips the README loses the link back on the kit's pages.
+160. (declined 1): an `http` origin for an `https` host is still let through when `Sec-Fetch-Site` is absent — in a browser without that header, a page over plain http on the same host can post to the https endpoint.
+161. (declined 3, 4): no proof of ownership for a newsletter address, no credentials for notify subscriptions — bead `vocmi`, open question.
+162. (declined 5): the form-level region's lines are block elements; no defect — none seen.
+163. Part C: its build commit was made without switching branches (the tree of `work/next` plus the 27 build files, by git plumbing), because the working tree held Part D's fix pass — none seen; the pushed tree is the one that was tested.
+
+### Open questions for the owner
+
+1. The 30-second default time limit is the design's number and was never confirmed (no. 97). It is listed as a breaking change.
+2. Should a dialog's Cancel stop a request that is on its way? Today the request goes on, and its outcome is shown when it arrives (no. 73).
+3. The wording of `data-message-retry` ("You can try again now.") and of the default for "denied" (nos. 74, 78).
+4. A 2xx page with a password field that takes the form's place is not treated as an acceptance (no. 71). It is a guess at "you have been signed out".
+5. What a screen reader says after a re-render, and when a restore moves the calendar's view, needs a person with a screen reader (nos. 93, 106).
+6. `/go/notify`, `/go/feed` and `/go/email` keep the `/go` error envelope; only the three form routes answer with RFC 9457 problems.
+7. Bot protection has no documentation page.
+8. A wizard loses its saved step after a refused post (bead `34zk4`), and server-rendered errors inside a wizard are untested.
+9. The two adapters build a second form data set, so a page's own `formdata` listener runs twice for one submission of those forms (no. 137).
+10. Who may list and remove notify subscriptions, and proof of ownership for a newsletter address (bead `vocmi`, no. 161). Nothing here sends mail to an address a visitor typed; that still waits for a confirmed opt-in.
+11. From step 2, still open: when html-star's H1 to H4 happen.
