@@ -7,12 +7,6 @@
   <link rel="stylesheet" href="/src/main.css"/>
   <style>
     body { padding: var(--size-l); }
-    [data-vb-email-status] {
-      font-size: var(--font-size-s);
-      color: var(--color-text-muted);
-    }
-    [data-vb-email-status][data-state="success"] { color: var(--color-success, oklch(50% 0.15 145)); }
-    [data-vb-email-status][data-state="error"]   { color: var(--color-error, oklch(60% 0.2 20)); }
   </style>
 </head>
 <body>
@@ -21,12 +15,10 @@
   <layout-center data-layout-max="narrow">
     <layout-card>
       <h1>Get in touch</h1>
-      <p>This form posts its fields to <code>/go/contact</code> via <code>VBService('contact')</code>. The server decides who receives the message: the page sends no recipient. Without JavaScript it falls back to the native <code>action="/contact"</code> endpoint. In this demo the request is answered in the page, because this site has no contact inbox.</p>
+      <p>This form posts its fields to <code>/go/contact</code>. The server decides who receives the message: the page sends no recipient. Without JavaScript the browser posts the form to that same address, and the service answers with a page. With it, the form coordinator sends the form and shows the result here. In this demo the request is answered in the page, because this site has no contact inbox.</p>
 
-      <form action="/contact" method="POST"
-            data-vb-email-form
-            data-vb-email-success="Thanks — we'll be in touch."
-            data-vb-email-loading-label="Sending…"
+      <form id="contact" action="/go/contact" method="post"
+            data-vb-email-form data-validate
             data-layout="stack" data-layout-gap="m">
         <form-field>
           <label for="name">Name</label>
@@ -44,10 +36,11 @@
           <label for="message">Message</label>
           <textarea id="message" name="message" rows="5" required maxlength="10000"></textarea>
         </form-field>
-        <layout-cluster data-layout-justify="between" data-layout-align="center">
-          <output data-vb-email-status aria-live="polite"></output>
-          <button type="submit">Send</button>
+        <p data-form-error role="alert" hidden>We could not send your message. Try again.</p>
+        <layout-cluster data-layout-justify="end" data-layout-align="center">
+          <button type="submit" data-loading="Sending">Send</button>
         </layout-cluster>
+        <p data-form-success role="status" tabindex="-1" hidden>Thanks. We will be in touch.</p>
       </form>
     </layout-card>
   </layout-center>

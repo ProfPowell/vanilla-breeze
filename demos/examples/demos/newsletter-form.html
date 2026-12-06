@@ -31,10 +31,8 @@
         <h1>Subscribe</h1>
         <p>Pick the lists you want updates from. Posts <code>POST /go/newsletter/subscribe</code>.</p>
 
-        <form action="/newsletter/subscribe" method="POST"
+        <form id="signup" action="/go/newsletter/subscribe" method="post"
               data-vb-newsletter-form="subscribe"
-              data-vb-newsletter-loading-label="Subscribing…"
-              data-vb-newsletter-subscribed="You're in. Welcome aboard."
               data-layout="stack" data-layout-gap="m">
           <form-field>
             <label for="sub-email">Email</label>
@@ -46,10 +44,11 @@
             <label><input type="checkbox" name="lists" value="release-notes"/> Release notes</label>
             <label><input type="checkbox" name="lists" value="security-alerts"/> Security alerts</label>
           </fieldset>
-          <layout-cluster data-layout-justify="between" data-layout-align="center">
-            <output data-vb-newsletter-status aria-live="polite"></output>
-            <button type="submit">Subscribe</button>
+          <p data-form-error role="alert" hidden>That did not work. Try again.</p>
+          <layout-cluster data-layout-justify="end" data-layout-align="center">
+            <button type="submit" data-loading="Subscribing">Subscribe</button>
           </layout-cluster>
+          <p data-form-success role="status" tabindex="-1" hidden>You are in. Welcome aboard.</p>
         </form>
       </layout-card>
 

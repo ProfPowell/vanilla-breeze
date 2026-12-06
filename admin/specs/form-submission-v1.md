@@ -9,7 +9,7 @@ This is the contract between a form in a page, the script that may send it, and 
 
 Every rule has an id, and a test that pins a rule names the id in its title, in square brackets.
 
-**What is built (2026-12-06).** Sections 1 to 10, and the reading and answering functions of section 11, are built, and their rules are pinned by tests. There are 69 rules. What is left of Form Next step 3 (its Part D) moves the library's own endpoints and form utilities onto the helper of section 11, and adds a test that fails when any rule is named by no test.
+**What is built (2026-12-06).** All of it. There are 69 rules, and `tests/unit/form-spec-coverage.test.js` fails when one of them is named by no test. The library's own endpoints follow section 11: `/go/contact` and the two `/go/newsletter` POST routes read a form however it was sent and answer a navigation with a page, and every `/go` route that changes something refuses another site. The contact and newsletter form utilities are adapters on fetch mode: they replace the request in `vb:request` and report from `vb:response`.
 
 Five ground rules stand behind the rules below:
 
@@ -378,9 +378,10 @@ A summary the server rendered stays as the server wrote it until the next submit
 | `readForm(request, { limit, maxFields })` | Reads any encoding into one structure by the rules of section 3, within a byte limit (1 MB) and a field limit (1000), and applies `_method` (F-Z1, F-Z5) |
 | `guard(request, env)` | The cross-site check (F-Z2), in `guard.js` |
 | `seeOther(request, url)` | 303 for a navigation, 204 with `Location` for a `fetch()` (F-Z3) |
-| `invalid(request, problem, { render })` | 422: the page `render` returns, a generated page for a navigation, or problem JSON (F-Z4) |
-| `refuse(request, status, detail)` | A generated page for a navigation, problem JSON otherwise |
-| `page(status, { title, messages })` | The generated page, for an endpoint that has none to redirect to |
+| `donePath(value, name)` | A configured page to send the visitor to, when it is a path on this site (one leading `/`, no `//`, `/\`, white space or control character); else null, and a line in the log |
+| `invalid(request, problem, { render, text })` | 422: the page `render` returns, a generated page for a navigation, or problem JSON (F-Z4) |
+| `refuse(request, status, detail, headers, { text })` | A generated page for a navigation, problem JSON otherwise |
+| `page(status, { title, messages, text })` | The generated page, for an endpoint that has none to redirect to. `text` gives its own sentences (`title`, `back`, `again`, `lang`) for a site that is not in English |
 
 F-Z2 in detail: a safe method passes. An unsafe request passes when `Sec-Fetch-Site` is `same-origin` or `none`, and is refused when it is `same-site` or `cross-site` unless its origin is on a configured list, which is empty by default. When the header is absent, the host in `Origin` is compared with the request's own. When both are absent the request does not come from a browser, and passes.
 

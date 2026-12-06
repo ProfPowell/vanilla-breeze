@@ -20,7 +20,8 @@ currentPath: /docs/extensibility/service-contracts/
 <section>
   <h2>Common conventions</h2>
   <ul>
-    <li><strong>Content type</strong> &mdash; all requests and responses are <code>application/json</code>. <a href="/docs/extensibility/vb-service/"><code>VBService</code></a> sets the request <code>content-type</code> automatically and parses JSON responses.</li>
+    <li><strong>Content type</strong> &mdash; requests and responses are <code>application/json</code>. <a href="/docs/extensibility/vb-service/"><code>VBService</code></a> sets the request <code>content-type</code> automatically and parses JSON responses. The routes a form posts to (<code>/go/contact</code>, <code>/go/newsletter/subscribe</code> and <code>/unsubscribe</code>) also read what a browser sends on its own, and answer it with a page: see <a href="#forms">Forms, with and without script</a>.</li>
+    <li><strong>First party</strong> &mdash; every route that changes something, or holds a visitor&rsquo;s data, refuses a request from another site with <code>403</code>: <code>/go/contact</code>, everything under <code>/go/newsletter</code>, <code>PATCH /go/notify/messages/:id</code>, and <code>POST</code> and <code>DELETE /go/notify/subscribe</code>. An origin listed in the backend&rsquo;s <code>GO_ALLOWED_ORIGINS</code> (comma-separated, empty by default) is let through, is named in the answer&rsquo;s CORS header, and gets an answer to its preflight. The lists anyone may read still answer every origin: <code>GET /go/notify/messages</code>, <code>GET /go/notify/subscribe</code> and <code>GET /go/feed</code>. The check reads <code>Sec-Fetch-Site</code>, then <code>Origin</code>; a request with neither does not come from a browser, and passes.</li>
     <li><strong>Authentication</strong> &mdash; out of scope for the contract. Inject auth via <code>VB.service.configure({ headers: { Authorization: '…' } })</code> and validate server-side however you like. <code>/go/email</code> is the exception: it requires a server secret, which never goes in a page or in <code>VB.service.configure()</code>.</li>
     <li><strong>HTTP status codes</strong> &mdash; standard. <code>200</code> on read success, <code>201</code> on create, <code>202</code> on async accept, <code>204</code> when there is no body, <code>4xx/5xx</code> on errors.</li>
     <li><strong>Pagination</strong> &mdash; query params <code>limit</code>, <code>since</code> where listed. Beyond v1, add cursor-based pagination as needed.</li>
@@ -29,18 +30,36 @@ currentPath: /docs/extensibility/service-contracts/
 
 <section>
   <h2>Error response</h2>
-  <p>Every <code>/go/</code> endpoint except <code>/go/contact</code> uses a single error envelope on non-2xx responses. <a href="/docs/extensibility/vb-service/">VBService</a> wraps this in a <code>VBServiceError</code> with <code>{ status, body, role, path }</code> for consistent client-side handling.</p>
+  <p>Every <code>/go/</code> endpoint except the three a form posts to uses a single error envelope on non-2xx responses. <a href="/docs/extensibility/vb-service/">VBService</a> wraps this in a <code>VBServiceError</code> with <code>{ status, body, role, path }</code> for consistent client-side handling.</p>
   <code-block language="json" label="Error response shape" data-escape>{
   "error": "not_found",
   "message": "Subscription sub_abc123 not found",
   "status": 404
 }</code-block>
   <ul>
-    <li><code>error</code> &mdash; short snake_case code (<code>not_found</code>, <code>invalid_input</code>, <code>rate_limited</code>, <code>unauthorized</code>, <code>internal</code>)</li>
+    <li><code>error</code> &mdash; short snake_case code (<code>not_found</code>, <code>invalid_input</code>, <code>forbidden</code>, <code>rate_limited</code>, <code>unauthorized</code>, <code>internal</code>)</li>
     <li><code>message</code> &mdash; human-readable detail; safe to show in dev consoles, not necessarily user-facing</li>
     <li><code>status</code> &mdash; mirrors the HTTP status code for clients that don&rsquo;t plumb the response status through their wrapper</li>
   </ul>
-  <p><code>/go/contact</code> answers a form, so its errors are <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem details (<code>application/problem+json</code>) with one entry per invalid field. <code>VBService</code> parses them the same way.</p>
+  <p><code>/go/contact</code> and the two newsletter POST routes answer a form, so their errors are <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a> problem details (<code>application/problem+json</code>) with one entry per invalid field. <code>VBService</code> parses them the same way, and <code>data-submit="fetch"</code> puts each message at its field.</p>
+</section>
+
+<section>
+  <h2 id="forms">Forms, with and without script</h2>
+  <p><code>POST /go/contact</code>, <code>POST /go/newsletter/subscribe</code> and <code>POST /go/newsletter/unsubscribe</code> follow the <a href="https://github.com/ProfPowell/vanilla-breeze/blob/main/admin/specs/form-submission-v1.md">form submission contract</a>. A form whose <code>action</code> is one of them works with no script at all, and the same endpoint answers a script.</p>
+  <ul>
+    <li><strong>They read three encodings:</strong> <code>application/x-www-form-urlencoded</code> and <code>multipart/form-data</code>, which a browser sends on its own, and <code>application/json</code>. The fields are the same in each.</li>
+    <li><strong>They answer by who is asking:</strong></li>
+  </ul>
+  <table class="props-table">
+    <thead><tr><th>The request</th><th>Taken</th><th>Fields invalid</th><th>Refused (another site, closed, too large)</th></tr></thead>
+    <tbody>
+      <tr><td>A browser navigating: a form with no script</td><td><code>303</code> to the page the server names, or a small page of the endpoint&rsquo;s own (<code>200</code>)</td><td><code>422</code>, a page that lists what is wrong and says how to go back</td><td>A page, with the status</td></tr>
+      <tr><td>A script that accepts HTML: <code>data-submit="fetch"</code> with <code>data-response="html"</code></td><td><code>204</code> with <code>Location</code>, or that small page</td><td><code>422</code>, problem JSON</td><td>Problem JSON</td></tr>
+      <tr><td>Any other client: <code>VBService</code>, <code>data-response="json"</code>, <code>curl</code></td><td>The JSON shown under each route</td><td><code>422</code>, problem JSON</td><td>Problem JSON</td></tr>
+    </tbody>
+  </table>
+  <p><strong>The page to go to is the server&rsquo;s to name.</strong> <code>CONTACT_DONE_URL</code> and <code>NEWSLETTER_DONE_URL</code> are settings of the backend: a path on your own site, starting with one <code>/</code>. Nothing in a request can choose it. Any other value (a full address, <code>//host</code>) is not used, and the log says so. With none set the endpoint answers with a small page: a heading and one sentence.</p>
 </section>
 
 <section>
@@ -77,7 +96,7 @@ currentPath: /docs/extensibility/service-contracts/
 }</code-block>
 
   <h3>PATCH /go/notify/messages/:id</h3>
-  <p>Mark a notification as read or dismissed.</p>
+  <p>Mark a notification as read or dismissed. First party: a request from another site gets <code>403</code> with the code <code>forbidden</code>, as do the two subscription routes below that change something.</p>
   <code-block language="json" label="Request" data-escape>{ "read": true }
 // or
 { "dismissed": true }</code-block>
@@ -140,13 +159,25 @@ currentPath: /docs/extensibility/service-contracts/
 
 <section>
   <h2>/go/newsletter &mdash; Newsletter subscriptions</h2>
+  <p><a href="/docs/attributes/data-vb-newsletter-form/"><code>data-vb-newsletter-form</code></a> posts here. Who is subscribed to what is a visitor&rsquo;s data: these routes are <strong>first party</strong>, and none of their answers is for every origin. That is not a login: anyone who knows an address can still ask about it from a script that is not a browser, so a real product puts confirmation or authentication in front.</p>
 
   <h3>POST /go/newsletter/subscribe</h3>
   <code-block language="json" label="Request" data-escape>{
   "email": "user@example.com",
   "lists": ["weekly-digest", "release-notes"]
 }</code-block>
+  <p>From a form, <code>lists</code> is one value or several: <code>lists=weekly-digest&amp;lists=release-notes</code>, or <code>lists[]=…</code>. Only lists the backend offers (<code>NEWSLETTER_LISTS</code>) are taken.</p>
   <code-block language="json" label="Response (201)" data-escape>{ "status": "subscribed", "lists": ["weekly-digest", "release-notes"] }</code-block>
+  <code-block language="json" label="Response (422, application/problem+json)" data-escape>{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "You were not subscribed.",
+  "errors": [
+    { "detail": "Enter an email address like name@example.com.", "pointer": "#/email" },
+    { "detail": "Choose at least one list.", "pointer": "#/lists" }
+  ]
+}</code-block>
 
   <h3>POST /go/newsletter/unsubscribe</h3>
   <code-block language="json" label="Request" data-escape>{
@@ -154,9 +185,20 @@ currentPath: /docs/extensibility/service-contracts/
   "lists": ["weekly-digest"]
 }</code-block>
   <code-block language="json" label="Response (200)" data-escape>{ "status": "unsubscribed", "lists": ["weekly-digest"] }</code-block>
+  <p>The same two errors, with <code>detail</code> &ldquo;Nothing was changed.&rdquo; Any list id can be left, including one that is no longer offered.</p>
+  <table class="props-table">
+    <thead><tr><th>Status</th><th>When (both POST routes)</th></tr></thead>
+    <tbody>
+      <tr><td><code>400</code></td><td>The body cannot be read: it says it is JSON and is not a JSON object</td></tr>
+      <tr><td><code>403</code></td><td>The request comes from another site whose origin is not listed in <code>GO_ALLOWED_ORIGINS</code></td></tr>
+      <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
+      <tr><td><code>422</code></td><td><code>#/email</code> is not one email address, or <code>#/lists</code> names no list that can be chosen</td></tr>
+      <tr><td><code>503</code></td><td>The backend has no storage. Nothing is stored</td></tr>
+    </tbody>
+  </table>
 
   <h3>GET /go/newsletter/preferences</h3>
-  <p>Required query param: <code>email</code>.</p>
+  <p>Required query param: <code>email</code>. Readable by the backend&rsquo;s own origin and by a listed one; its errors use the error envelope.</p>
   <code-block language="json" label="Response (200)" data-escape>{
   "subscriptions": ["release-notes"],
   "available": ["weekly-digest", "release-notes", "security-alerts"]
@@ -184,8 +226,8 @@ currentPath: /docs/extensibility/service-contracts/
       <tr><td><code>message</code></td><td>yes</td><td>10,000 characters</td></tr>
     </tbody>
   </table>
-  <p>Any other field is ignored. The whole request may be at most 32 KB.</p>
-  <code-block language="json" label="Response (202)" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
+  <p>Any other field is ignored. The whole request may be at most 32 KB. A form sends the same four names, urlencoded or multipart: see <a href="#forms">Forms, with and without script</a> for what it gets back.</p>
+  <code-block language="json" label="Response (202), to a client that does not accept HTML" data-escape>{ "status": "queued", "id": "msg_xyz" }</code-block>
   <code-block language="json" label="Response (422, application/problem+json)" data-escape>{
   "type": "about:blank",
   "title": "Unprocessable Content",
@@ -199,10 +241,10 @@ currentPath: /docs/extensibility/service-contracts/
   <table class="props-table">
     <thead><tr><th>Status</th><th>When</th></tr></thead>
     <tbody>
-      <tr><td><code>400</code></td><td>The body is not a JSON object</td></tr>
+      <tr><td><code>400</code></td><td>The body cannot be read: it says it is JSON and is not a JSON object, or it is a multipart form that is broken</td></tr>
       <tr><td><code>403</code></td><td>The request comes from another site whose origin is not listed in <code>GO_ALLOWED_ORIGINS</code></td></tr>
       <tr><td><code>413</code></td><td>The request is larger than 32 KB</td></tr>
-      <tr><td><code>422</code></td><td>A field is missing or invalid; <code>errors</code> names each one</td></tr>
+      <tr><td><code>422</code></td><td>A field is missing or invalid; <code>errors</code> names each one. An empty form is this, not a 400</td></tr>
       <tr><td><code>502</code></td><td>The mail provider refused the message</td></tr>
       <tr><td><code>503</code></td><td>The endpoint cannot deliver: it has no <code>CONTACT_TO</code>, or no mail transport. It is closed and stores nothing</td></tr>
     </tbody>
@@ -248,7 +290,7 @@ currentPath: /docs/extensibility/service-contracts/
   <h2>Reference implementations</h2>
   <p>None are required &mdash; the JSON shapes above are enough to write your own backend in any language. VB ships starter kits at <a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations"><code>admin/reference-implementations/</code></a>:</p>
   <ul>
-    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/dev-stub">Dev stub</a></strong> &mdash; single Node.js script with in-memory storage, seeded with sample notifications and feed entries. Run it with <code>node admin/reference-implementations/dev-stub/server.mjs</code> and point <code>VBService.configure({ baseUrl: 'http://localhost:3010/go' })</code> at it. Its read endpoints accept any origin, and it accepts contact posts from <code>https://vb.test</code> by default. <em>Available now.</em></li>
+    <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/dev-stub">Dev stub</a></strong> &mdash; single Node.js script with in-memory storage, seeded with sample notifications and feed entries. Run it with <code>node admin/reference-implementations/dev-stub/server.mjs</code> and point <code>VBService.configure({ baseUrl: 'http://localhost:3010/go' })</code> at it. Its read-only lists accept any origin, and its first-party routes accept <code>https://vb.test</code> by default. <em>Available now.</em></li>
     <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/cloudflare">Cloudflare Worker</a></strong> &mdash; one Worker, one KV namespace for storage, optional <a href="https://resend.com">Resend</a> transport for email. <code>wrangler deploy</code> after replacing the KV id. <em>Available now.</em></li>
     <li><strong><a href="https://github.com/profpowell/vanilla-breeze/tree/main/admin/reference-implementations/express">Express middleware</a></strong> &mdash; one app, five routers, pluggable storage adapter (in-memory default, Postgres example in the README), optional Nodemailer SMTP transport. <code>npm start</code>. <em>Available now.</em></li>
   </ul>

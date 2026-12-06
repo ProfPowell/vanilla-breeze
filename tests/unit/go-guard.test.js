@@ -7,7 +7,7 @@ import { problem } from '../../functions/_lib/go/problem.js';
 const req = (method, headers = {}) => ({ method, url: 'https://site.test/go/contact', headers: new Headers(headers) });
 const LIST = { GO_ALLOWED_ORIGINS: 'https://app.example.com, https://two.example.com' };
 
-describe('guard (server contract rule 2)', () => {
+describe('[F-Z2] guard (server contract rule 2)', () => {
   const cases = [
     ['a safe method passes from anywhere', req('GET', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }), {}, true],
     ['same-origin passes', req('POST', { 'sec-fetch-site': 'same-origin' }), {}, true],

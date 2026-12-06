@@ -1,7 +1,7 @@
 ---
 layout: attribute
 title: "data-vb-newsletter-form"
-description: "Newsletter signup, unsubscribe, and preferences forms wired through VBService('newsletter'). Progressive enhancement on top of native form action."
+description: "Newsletter signup, unsubscribe and preferences forms on the newsletter service. Signup and unsubscribe work without script; with script the form coordinator sends them and shows the result."
 attributeName: data-vb-newsletter-form
 category: form-controls
 attributeType: data
@@ -13,14 +13,15 @@ crumbLabel: Data Attributes
 
 <section>
   <h2>Overview</h2>
-  <p>Add <code>data-vb-newsletter-form</code> to a <code>&lt;form&gt;</code> to wire it through <code>VBService('newsletter')</code> against the <a href="/docs/extensibility/service-contracts/">/go/newsletter/*</a> endpoints. Three modes share the same attribute &mdash; subscribe (default), unsubscribe, and preferences. Without JS the form falls back to its native <code>action</code>, so the same markup works as a server-side post.</p>
-  <p><strong>With validation.</strong> With <code>data-validate</code> or <code>data-submit</code> on the same form, the <a href="/docs/elements/native/form/">form coordinator</a> validates first and nothing is sent until the form is valid. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and loading buttons work.</p>
-  <p><strong>One sender.</strong> The fields go to the newsletter service, and nowhere else. On a coordinated form this utility sets <code>data-submit="event"</code>, so the coordinator hands a valid submission over as <code>vb:submit</code> and sends nothing itself. A <code>data-submit</code> value you wrote is replaced: <code>data-submit="fetch"</code> would post the form to its <code>action</code> as well, so it is not used, and the console says so. A listener of your own for <code>vb:submit</code> on the form sees these submissions too. While a send is pending, a second submit is ignored.</p>
+  <p>Add <code>data-vb-newsletter-form</code> to a <code>&lt;form&gt;</code> to connect it to the <a href="/docs/extensibility/service-contracts/">/go/newsletter/*</a> endpoints. Three modes share the attribute: subscribe (the default), unsubscribe, and preferences.</p>
+  <p><strong>Without JavaScript</strong> a subscribe or unsubscribe form whose <code>action</code> is the service route is posted there by the browser, and the service answers with a page: a redirect to the page named in its <code>NEWSLETTER_DONE_URL</code> setting, a small confirmation of its own, or a page that lists what is wrong. Preferences mode needs script.</p>
+  <p><strong>With JavaScript</strong> the <a href="/docs/elements/native/form/">form coordinator</a> sends a subscribe or unsubscribe form and shows the result in place: the success message, the server&rsquo;s messages at the email field and the list group, or the form-level error. This attribute is an adapter. It tells the coordinator where the service is (<code>VBService.resolve('newsletter')</code>) and sends <code>{ email, lists }</code> as JSON.</p>
+  <p><strong>One sender.</strong> In those two modes the utility sets <code>data-submit="fetch"</code> and <code>data-response="json"</code> on the form; a value you wrote for either is replaced, and the console says so. With <code>data-validate</code> the coordinator validates first; without it the browser does. <code>vb:beforesubmit</code> fires as on any coordinated form, so bot protection and a loading button work, and while a request is pending every further submit is dropped.</p>
 </section>
 
 <section>
   <h2>Subscribe</h2>
-  <p>The default mode. Reads list ids from any <code>&lt;input type="checkbox" name="lists"&gt;</code> children that are checked, or from <code>data-vb-newsletter-lists</code> as a comma-separated default. POSTs <code>{ email, lists }</code> to <code>/go/newsletter/subscribe</code>.</p>
+  <p>The default mode. The lists are the checked <code>&lt;input type="checkbox" name="lists"&gt;</code> boxes, or the ids in <code>data-vb-newsletter-lists</code> when none is checked. One request goes to <code>/go/newsletter/subscribe</code>.</p>
 
   <browser-window
     src="/docs/examples/demos/newsletter-form.html"
@@ -30,62 +31,73 @@ crumbLabel: Data Attributes
     shadow>
   </browser-window>
 
-  <code-block language="html" label="Subscribe form" data-escape><form action="/newsletter/subscribe" method="POST"
-      data-vb-newsletter-form="subscribe"
-      data-vb-newsletter-subscribed="Welcome aboard.">
-  <p>
+  <code-block language="html" label="Subscribe form" data-escape><form id="signup" action="/go/newsletter/subscribe" method="post"
+      data-vb-newsletter-form="subscribe">
+  <form-field>
     <label for="email">Email</label>
     <input type="email" id="email" name="email" required autocomplete="email"/>
-  </p>
+    <output class="error" for="email"></output>
+  </form-field>
   <fieldset>
     <legend>Lists</legend>
     <label><input type="checkbox" name="lists" value="weekly-digest" checked> Weekly digest</label>
     <label><input type="checkbox" name="lists" value="release-notes"> Release notes</label>
   </fieldset>
-  <output data-vb-newsletter-status aria-live="polite"></output>
-  <button type="submit">Subscribe</button>
+  <p data-form-error role="alert" hidden>That did not work. Try again.</p>
+  <button type="submit" data-loading="Subscribing">Subscribe</button>
+  <p data-form-success role="status" tabindex="-1" hidden>Welcome aboard.</p>
 </form></code-block>
 
-  <p>For a single-list signup, drop the checkboxes and pass the list via the data attribute:</p>
+  <p>For a single-list signup, drop the checkboxes and name the list in the attribute. Without script the attribute is not read, so give the list a hidden field as well:</p>
 
-  <code-block language="html" label="Single-list signup" data-escape><form data-vb-newsletter-form
-      data-vb-newsletter-lists="release-notes"
-      action="/newsletter/subscribe" method="POST">
-  <input type="email" name="email" required autocomplete="email"/>
+  <code-block language="html" label="Single-list signup" data-escape><form id="notes" action="/go/newsletter/subscribe" method="post"
+      data-vb-newsletter-form data-vb-newsletter-lists="release-notes">
+  <input type="hidden" name="lists" value="release-notes"/>
+  <label for="notes-email">Email</label>
+  <input type="email" id="notes-email" name="email" required autocomplete="email"/>
   <button type="submit">Get release notes</button>
 </form></code-block>
 </section>
 
 <section>
   <h2>Unsubscribe</h2>
-  <p>Same shape, different endpoint. POSTs <code>{ email, lists }</code> to <code>/go/newsletter/unsubscribe</code>.</p>
+  <p>The same shape, sent to <code>/go/newsletter/unsubscribe</code>. The form keeps what it holds after a success: someone who is leaving lists may have more to leave.</p>
 
-  <code-block language="html" label="Unsubscribe form" data-escape><form data-vb-newsletter-form="unsubscribe"
-      action="/newsletter/unsubscribe" method="POST">
+  <code-block language="html" label="Unsubscribe form" data-escape><form id="leave" action="/go/newsletter/unsubscribe" method="post"
+      data-vb-newsletter-form="unsubscribe">
   <p>
-    <label for="email">Email</label>
-    <input type="email" id="email" name="email" required/>
+    <label for="leave-email">Email</label>
+    <input type="email" id="leave-email" name="email" required/>
   </p>
   <fieldset>
     <legend>Stop sending</legend>
     <label><input type="checkbox" name="lists" value="weekly-digest" checked> Weekly digest</label>
     <label><input type="checkbox" name="lists" value="release-notes"> Release notes</label>
   </fieldset>
-  <output data-vb-newsletter-status aria-live="polite"></output>
   <button type="submit">Unsubscribe</button>
+  <p data-form-success role="status" tabindex="-1" hidden>You are unsubscribed.</p>
 </form></code-block>
 </section>
 
 <section>
+  <h2>What the form shows</h2>
+  <p>For subscribe and unsubscribe, everything is the coordinator&rsquo;s, set as on any <a href="/docs/elements/native/form/#outcomes">fetch-mode form</a>.</p>
+  <ul>
+    <li><strong>Taken:</strong> <code>[data-form-success]</code> is shown and focused. With none authored, a short status message is added (<code>data-message-success</code> sets its text). A subscribe form is reset unless <code>data-vb-newsletter-no-reset</code> is present.</li>
+    <li><strong>Refused:</strong> the service says which field is wrong (&ldquo;Enter an email address like name@example.com.&rdquo;, &ldquo;Choose at least one list.&rdquo;) and each message appears at its field: the email field, and the list group under its legend. The utility no longer checks these itself.</li>
+    <li><strong>Anything else:</strong> <code>[data-form-error]</code> is shown, with what you wrote in it, or <code>data-message-network</code>, or a default.</li>
+  </ul>
+</section>
+
+<section>
   <h2>Preferences</h2>
-  <p>Loads existing subscriptions for the email on commit (blur or change of the email field) and fills in the checkboxes. Submitting computes the diff and posts <code>subscribe</code> + <code>unsubscribe</code> in parallel, then re-snapshots the new state. Useful as a per-user &ldquo;manage your subscriptions&rdquo; surface.</p>
+  <p>Loads the subscriptions for the address when the email field is left, and checks the boxes to match. Submitting sends what changed: one request for the lists newly checked, one for those newly unchecked. This mode keeps a sender of its own, and reports in <code>[data-vb-newsletter-status]</code>, which gets the message and <code>data-state="success"</code> or <code>"error"</code>.</p>
 
   <code-block language="html" label="Preferences form" data-escape><form data-vb-newsletter-form="preferences"
-      action="/newsletter/preferences" method="POST"
       data-vb-newsletter-saved="Preferences saved.">
   <p>
-    <label for="email">Email</label>
-    <input type="email" id="email" name="email" required autocomplete="email"/>
+    <label for="prefs-email">Email</label>
+    <input type="email" id="prefs-email" name="email" required autocomplete="email"/>
   </p>
   <fieldset>
     <legend>Lists</legend>
@@ -97,7 +109,7 @@ crumbLabel: Data Attributes
   <button type="submit">Save</button>
 </form></code-block>
 
-  <p>The <code>vb-newsletter-form:preferences</code> event fires when the load completes, with detail <code>{ email, subscriptions, available }</code> &mdash; useful for syncing parent UI (e.g., disabling lists not exposed by the backend).</p>
+  <p>The <code>vb-newsletter-form:preferences</code> event fires when the load completes, with detail <code>{ email, subscriptions, available }</code> &mdash; useful for syncing parent UI (e.g., disabling lists not exposed by the backend). The service answers this read for its own origin and for the origins it lists, not for every site.</p>
 </section>
 
 <section>
@@ -106,13 +118,12 @@ crumbLabel: Data Attributes
     <thead><tr><th>Attribute</th><th>Required</th><th>Purpose</th></tr></thead>
     <tbody>
       <tr><td><code>data-vb-newsletter-form</code></td><td>yes</td><td><code>subscribe</code> (default), <code>unsubscribe</code>, or <code>preferences</code></td></tr>
-      <tr><td><code>data-vb-newsletter-lists</code></td><td>no</td><td>Comma-separated default list ids when the form has no checkboxes (e.g. single-list signup).</td></tr>
-      <tr><td><code>data-vb-newsletter-loading-label</code></td><td>no</td><td>Replaces the submit button label while in flight.</td></tr>
-      <tr><td><code>data-vb-newsletter-subscribed</code></td><td>no</td><td>Success message for subscribe mode (default: &ldquo;Subscribed. Check your inbox.&rdquo;)</td></tr>
-      <tr><td><code>data-vb-newsletter-unsubscribed</code></td><td>no</td><td>Success message for unsubscribe mode (default: &ldquo;Unsubscribed.&rdquo;)</td></tr>
-      <tr><td><code>data-vb-newsletter-saved</code></td><td>no</td><td>Success message for preferences mode (default: &ldquo;Preferences saved.&rdquo;)</td></tr>
-      <tr><td><code>data-vb-newsletter-error</code></td><td>no</td><td>Error message (default: &ldquo;Sorry, that did not work. Try again.&rdquo;)</td></tr>
-      <tr><td><code>data-vb-newsletter-no-reset</code></td><td>no</td><td>Skip the auto <code>form.reset()</code> on subscribe success.</td></tr>
+      <tr><td><code>action</code></td><td>subscribe, unsubscribe</td><td>The service route (<code>/go/newsletter/subscribe</code> or <code>/unsubscribe</code>): where the browser posts the form when script has not run.</td></tr>
+      <tr><td><code>data-vb-newsletter-lists</code></td><td>no</td><td>Comma-separated list ids sent when no <code>lists</code> box is checked (a single-list signup).</td></tr>
+      <tr><td><code>data-vb-newsletter-no-reset</code></td><td>no</td><td>Skip the automatic <code>form.reset()</code> after a subscribe.</td></tr>
+      <tr><td><code>data-vb-newsletter-saved</code></td><td>no</td><td>Preferences mode: the success message (default: &ldquo;Preferences saved.&rdquo;)</td></tr>
+      <tr><td><code>data-vb-newsletter-error</code></td><td>no</td><td>Preferences mode: the error message (default: &ldquo;Sorry, that did not work. Try again.&rdquo;)</td></tr>
+      <tr><td><code>data-vb-newsletter-loading-label</code></td><td>no</td><td>Preferences mode: replaces the submit button label while saving.</td></tr>
     </tbody>
   </table>
 </section>
@@ -122,19 +133,36 @@ crumbLabel: Data Attributes
   <table class="props-table">
     <thead><tr><th>Event</th><th>Detail</th><th>When</th></tr></thead>
     <tbody>
-      <tr><td><code>vb-newsletter-form:submitting</code></td><td><code>{ mode }</code></td><td>Just before the request goes out</td></tr>
-      <tr><td><code>vb-newsletter-form:success</code></td><td><code>{ mode, lists, response }</code></td><td>2xx response</td></tr>
-      <tr><td><code>vb-newsletter-form:error</code></td><td><code>{ mode, error, status?, body? }</code></td><td>Network failure or non-2xx</td></tr>
+      <tr><td><code>vb-newsletter-form:submitting</code></td><td><code>{ mode }</code></td><td>The request is about to go out</td></tr>
+      <tr><td><code>vb-newsletter-form:success</code></td><td><code>{ mode, lists, response }</code></td><td>The service took it. <code>lists</code> is what was sent</td></tr>
+      <tr><td><code>vb-newsletter-form:error</code></td><td><code>{ mode, status, body, outcome }</code></td><td>Anything else. <code>status</code> is <code>0</code> when no answer arrived; <code>outcome</code> is the coordinator&rsquo;s name for what happened. In preferences mode the detail is <code>{ mode, error, status?, body? }</code></td></tr>
       <tr><td><code>vb-newsletter-form:preferences</code></td><td><code>{ email, subscriptions, available }</code></td><td>Preferences mode finished loading existing subscriptions</td></tr>
     </tbody>
   </table>
-  <p>All events bubble + composed.</p>
+  <p>All events bubble and cross shadow boundaries.</p>
+</section>
+
+<section>
+  <h2>Changed in this version</h2>
+  <p>Subscribe and unsubscribe used to be sent by the utility itself. For those two modes these are gone, each with what replaces it:</p>
+  <table class="props-table">
+    <thead><tr><th>Was</th><th>Now</th></tr></thead>
+    <tbody>
+      <tr><td><code>[data-vb-newsletter-status]</code></td><td><code>[data-form-success]</code> and <code>[data-form-error]</code>, or the messages the coordinator generates</td></tr>
+      <tr><td><code>data-vb-newsletter-subscribed</code>, <code>-unsubscribed</code></td><td>The content of <code>[data-form-success]</code>, or <code>data-message-success</code></td></tr>
+      <tr><td><code>data-vb-newsletter-error</code></td><td>The content of <code>[data-form-error]</code>, or <code>data-message-network</code></td></tr>
+      <tr><td><code>data-vb-newsletter-loading-label</code></td><td><a href="/docs/attributes/data-loading/"><code>data-loading</code></a> on the submit button</td></tr>
+      <tr><td>&ldquo;Email is required.&rdquo; and &ldquo;Pick at least one list.&rdquo;, checked in the page</td><td>The service&rsquo;s own messages, shown at the field</td></tr>
+      <tr><td><code>vb-newsletter-form:error</code> with <code>{ mode, error, status?, body? }</code></td><td><code>{ mode, status, body, outcome }</code></td></tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
   <h2>Related</h2>
   <ul>
-    <li><a href="/docs/extensibility/service-contracts/">Service contracts &rsaquo; /go/newsletter</a> &mdash; the JSON shapes this attribute submits</li>
+    <li><a href="/docs/extensibility/service-contracts/">Service contracts &rsaquo; /go/newsletter</a> &mdash; what the service reads and answers, with and without script</li>
+    <li><a href="/docs/elements/native/form/#outcomes">form &rsaquo; What the answer means</a> &mdash; how the coordinator shows each outcome</li>
     <li><a href="/docs/attributes/data-vb-email-form/"><code>data-vb-email-form</code></a> &mdash; sibling enhancement for contact forms</li>
     <li><a href="/docs/extensibility/go-convention/">/go/ convention</a> &mdash; the namespace and the lock-in problem it solves</li>
   </ul>
