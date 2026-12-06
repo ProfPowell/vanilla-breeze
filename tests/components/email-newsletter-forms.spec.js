@@ -1,18 +1,18 @@
 /**
- * data-vb-email-form and data-vb-newsletter-form: what they send, and that
- * they wait for the form coordinator when the form has data-validate.
- * Tests the working tree: /src is served from disk, not the build.
+ * data-vb-email-form and data-vb-newsletter-form run on the form
+ * coordinator: the coordinator validates, sends and shows the result, and
+ * each utility supplies the service address and its own events. Tests the
+ * working tree: /src is served from disk, not the build.
  */
 import { test, expect } from 'playwright/test';
 import { loadForm, recordRequests } from '../support/form-page.js';
 
 const EMAIL_READY = 'form[data-vb-email-form-init]';
-const CONTACT = (attrs = '') => `<form action="/contact" method="post" data-vb-email-form ${attrs}>
+const CONTACT = (attrs = '') => `<form action="/go/contact" method="post" data-vb-email-form ${attrs}>
   <label for="n">Name</label><input id="n" name="name" required>
   <label for="e">Email</label><input id="e" name="email" type="email" required>
   <label for="s">Subject</label><input id="s" name="subject">
   <label for="m">Message</label><textarea id="m" name="message" required></textarea>
-  <output data-vb-email-status aria-live="polite"></output>
   <button type="submit" id="go">Send</button>
 </form>`;
 
@@ -28,60 +28,116 @@ const accept = (page) => page.route('**/go/**', (route) => route.fulfill({
 }));
 
 test.describe('data-vb-email-form', () => {
-  test('posts the fields to /go/contact and never a recipient', async ({ page }) => {
+  test('posts the fields to /go/contact as JSON, never a recipient, and says so', async ({ page }) => {
     const sent = recordRequests(page);
     await accept(page);
     await loadForm(page, CONTACT('data-vb-email-to="victim@example.com"'), EMAIL_READY);
     await fillContact(page);
+    const events = page.evaluate(() => new Promise((resolve) => {
+      /** @type {string[]} */
+      const seen = [];
+      document.addEventListener('vb-email-form:submitting', () => seen.push('submitting'));
+      document.addEventListener('vb-email-form:success', (e) => { seen.push(`success:${/** @type {CustomEvent} */ (e).detail.id}`); resolve(seen); });
+    }));
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
-    expect(sent.map((r) => ({ path: r.path, body: JSON.parse(r.body) }))).toEqual([
-      { path: '/go/contact', body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.' } },
+    expect(await events).toEqual(['submitting', 'success:msg_test']);
+    await expect(page.locator('form [data-form-success]')).toHaveText('Sent. Thank you.');
+    await expect(page.locator('#m')).toHaveValue('');
+    expect(sent.map((r) => ({ method: r.method, path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
+      { method: 'POST', path: '/go/contact', body: { name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.' } },
     ]);
   });
 
-  test('a refused send keeps what was typed and shows the server\'s field messages', async ({ page }) => {
+  test('a refused send keeps what was typed and shows each message at its field', async ({ page }) => {
     await page.route('**/go/**', (route) => route.fulfill({
       status: 422, contentType: 'application/problem+json',
-      body: JSON.stringify({
-        type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'The message was not sent.',
-        errors: [
-          { detail: 'Enter an email address like name@example.com.', pointer: '#/email' },
-          { detail: 'Enter a message.', pointer: '#/message' },
-        ],
-      }),
+      body: JSON.stringify({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'The message was not sent.',
+        errors: [{ detail: 'Enter an email address like name@example.com.', pointer: '#/email' }, { detail: 'Enter a message.', pointer: '#/message' }] }),
     }));
     await loadForm(page, CONTACT(), EMAIL_READY);
     await fillContact(page);
-    const detail = page.evaluate(() => new Promise((resolve) => {
-      document.addEventListener('vb-email-form:error', (e) => resolve({ status: e.detail.status, title: e.detail.body.title }), { once: true });
-    }));
+    const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-email-form:error', (e) => {
+      const d = /** @type {CustomEvent} */ (e).detail;
+      resolve({ status: d.status, outcome: d.outcome, title: d.body.title });
+    }, { once: true })));
     await page.click('#go');
-    expect(await detail).toEqual({ status: 422, title: 'Unprocessable Content' });
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'error');
-    await expect(page.locator('[data-vb-email-status]')).toHaveText('Enter an email address like name@example.com. Enter a message.');
+    expect(await detail).toEqual({ status: 422, outcome: 'invalid', title: 'Unprocessable Content' });
+    const region = page.locator('form [data-form-error]');
+    await expect(region).toContainText('Email: Enter an email address like name@example.com.');
+    await expect(region).toContainText('Message: Enter a message.');
+    await expect(region).toContainText('The message was not sent.');
+    await expect(page.locator('#e')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('#m')).toHaveValue('A note.');
   });
 
-  test('a failure with no field messages shows the form\'s own error text', async ({ page }) => {
-    await page.route('**/go/**', (route) => route.fulfill({
-      status: 503, contentType: 'application/problem+json',
-      body: '{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"The contact form is not set up on this site."}',
-    }));
-    await loadForm(page, CONTACT('data-vb-email-error="We could not send that. Please try later."'), EMAIL_READY);
+  test('a 503 shows the server\'s reason nowhere and the form\'s own failure text', async ({ page }) => {
+    await page.route('**/go/**', (route) => route.fulfill({ status: 503, contentType: 'application/problem+json',
+      body: '{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"The contact form is not set up on this site."}' }));
+    await loadForm(page, CONTACT('data-message-network="We could not send that. Please try later."'), EMAIL_READY);
     await fillContact(page);
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveText('We could not send that. Please try later.');
+    await expect(page.locator('form [data-form-error]')).toHaveText('We could not send that. Please try later.');
+    await expect(page.locator('form')).toHaveAttribute('data-error', 'failure');
+    await expect(page.locator('#m')).toHaveValue('A note.');
+  });
+
+  test('data-vb-email-no-reset keeps the fields; the service address and headers come from VBService', async ({ page }) => {
+    /** @type {{ url: string, app: string | undefined, accept: string | undefined, type: string | undefined } | null} */
+    let seen = null;
+    await page.route('https://api.example/**', (route) => {
+      const headers = route.request().headers();
+      seen = { url: route.request().url(), app: headers['x-app'], accept: headers.accept, type: headers['content-type'] };
+      return route.fulfill({ status: 202, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":"queued","id":"m2"}' });
+    });
+    await page.route('https://api.example/**', (route) => (route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } })
+      : route.fallback()));
+    await loadForm(page, CONTACT('data-vb-email-no-reset'), EMAIL_READY);
+    await page.evaluate(() => /** @type {any} */ (window).VB.service.configure({ headers: { 'X-App': 'vb' }, services: { contact: 'https://api.example/contact' } }));
+    await fillContact(page);
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(seen).toEqual({ url: 'https://api.example/contact', app: 'vb', accept: 'application/json, application/problem+json', type: 'application/json' });
+    await expect(page.locator('#m')).toHaveValue('A note.');
+  });
+
+  test('a password and a file stay in the page; a name sent twice is a list; the pressed button\'s value goes too', async ({ page }) => {
+    const sent = recordRequests(page);
+    await accept(page);
+    await loadForm(page, CONTACT().replace('<button type="submit" id="go">', `<label for="pw">Password</label><input id="pw" name="secret" type="password" value="hunter2">
+      <label for="doc">File</label><input id="doc" name="doc" type="file">
+      <label><input type="checkbox" name="topics" value="a" checked> A</label><label><input type="checkbox" name="topics" value="b" checked> B</label>
+      <label><input type="checkbox" name="news" value="yes"> News</label>
+      <button type="submit" id="go" name="via" value="form">`), EMAIL_READY);
+    await fillContact(page);
+    await page.setInputFiles('#doc', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+    await page.click('#go');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(JSON.parse(/** @type {string} */ (sent[0].body))).toEqual({ name: 'Ada', email: 'ada@example.com', subject: 'Hello', message: 'A note.', topics: ['a', 'b'], via: 'form' });
+  });
+
+  test('the events tell a refusal from a failure, and a time limit from both', async ({ page }) => {
+    await page.route('**/go/**', (route) => route.abort());
+    await loadForm(page, CONTACT(), EMAIL_READY);
+    await fillContact(page);
+    const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-email-form:error', (e) => {
+      const d = /** @type {CustomEvent} */ (e).detail;
+      resolve({ status: d.status, outcome: d.outcome, body: d.body });
+    }, { once: true })));
+    await page.click('#go');
+    expect(await detail).toEqual({ status: 0, outcome: 'failure', body: '' });
     await expect(page.locator('#m')).toHaveValue('A note.');
   });
 });
 
 const NEWS_READY = 'form[data-vb-newsletter-form-init]';
-const NEWSLETTER = (attrs = '') => `<form action="/subscribe" method="post" data-vb-newsletter-form data-vb-newsletter-lists="release-notes" ${attrs}>
+const SIGNUP = (attrs = '') => `<form action="/go/newsletter/subscribe" method="post" data-vb-newsletter-form data-vb-newsletter-lists="release-notes" ${attrs}>
   <form-field><label for="e">Email</label><input id="e" name="email" type="email" required><output class="error"></output></form-field>
-  <output data-vb-newsletter-status aria-live="polite"></output>
   <button type="submit" id="go">Subscribe</button>
 </form>`;
+const subscribed = (page, lists = ['release-notes']) => page.route('**/go/**', (route) => route.fulfill({
+  status: 201, contentType: 'application/json', body: JSON.stringify({ status: 'subscribed', lists }),
+}));
 
 test.describe('V8: with data-validate, nothing is sent until the form is valid', () => {
   test('email form: an invalid form sends nothing, a valid one sends once', async ({ page }) => {
@@ -94,16 +150,14 @@ test.describe('V8: with data-validate, nothing is sent until the form is valid',
     expect(sent).toEqual([]);
     await fillContact(page);
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
   });
 
   test('newsletter form: an invalid form sends nothing, a valid one sends once', async ({ page }) => {
     const sent = recordRequests(page);
-    await page.route('**/go/**', (route) => route.fulfill({
-      status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
-    }));
-    await loadForm(page, NEWSLETTER('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
+    await subscribed(page);
+    await loadForm(page, SIGNUP('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
     await page.fill('#e', 'not-an-address');
     await page.click('#go');
     await expect(page.locator('#e')).toHaveAttribute('aria-invalid', 'true');
@@ -111,21 +165,19 @@ test.describe('V8: with data-validate, nothing is sent until the form is valid',
     expect(sent).toEqual([]);
     await page.fill('#e', 'ada@example.com');
     await page.click('#go');
-    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
-    expect(sent.map((r) => ({ path: r.path, body: JSON.parse(r.body) }))).toEqual([
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => ({ path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
       { path: '/go/newsletter/subscribe', body: { email: 'ada@example.com', lists: ['release-notes'] } },
     ]);
   });
 
   test('newsletter form without data-validate still sends once', async ({ page }) => {
     const sent = recordRequests(page);
-    await page.route('**/go/**', (route) => route.fulfill({
-      status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
-    }));
-    await loadForm(page, NEWSLETTER(), NEWS_READY);
+    await subscribed(page);
+    await loadForm(page, SIGNUP(), NEWS_READY);
     await page.fill('#e', 'ada@example.com');
     await page.click('#go');
-    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.length).toBe(1);
   });
 });
@@ -136,9 +188,8 @@ test.describe('the utilities and the coordinator: one sender, one request', () =
     await route.fulfill({ status: 202, contentType: 'application/json', body: '{"status":"queued","id":"msg_test"}' });
   });
 
-  // The button is disabled while sending, which already stops a second
-  // Enter. A scripted submit gets past a disabled button, so it is what
-  // shows that the utility's own guard is there.
+  // While a request is pending the coordinator drops every further submit,
+  // however it arrives: Enter, another click, a script.
   test('email form: Enter twice and a scripted submit send one request', async ({ page }) => {
     const sent = recordRequests(page);
     await slowAccept(page);
@@ -147,8 +198,8 @@ test.describe('the utilities and the coordinator: one sender, one request', () =
     await page.focus('#n');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
-    await page.evaluate(() => document.querySelector('form').requestSubmit());
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await page.evaluate(() => /** @type {HTMLFormElement} */ (document.querySelector('form')).requestSubmit());
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.length).toBe(1);
   });
 
@@ -158,13 +209,13 @@ test.describe('the utilities and the coordinator: one sender, one request', () =
       await new Promise((resolve) => setTimeout(resolve, 600));
       await route.fulfill({ status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}' });
     });
-    await loadForm(page, NEWSLETTER('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
+    await loadForm(page, SIGNUP('data-validate'), `${NEWS_READY}[data-vb-enhanced] form-field[data-upgraded]`);
     await page.fill('#e', 'ada@example.com');
     await page.focus('#e');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
-    await page.evaluate(() => document.querySelector('form').requestSubmit());
-    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    await page.evaluate(() => /** @type {HTMLFormElement} */ (document.querySelector('form')).requestSubmit());
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.length).toBe(1);
   });
 
@@ -177,21 +228,136 @@ test.describe('the utilities and the coordinator: one sender, one request', () =
     expect(sent).toEqual([]);
     await fillContact(page);
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
   });
 
-  test('an authored data-submit="fetch" does not make a second sender, and the console says so', async ({ page }) => {
+  test('an authored data-submit="event" or data-response="html" is replaced: the coordinator sends, and reads JSON, and the console says so', async ({ page }) => {
     const sent = recordRequests(page);
+    /** @type {string[]} */
     const warned = [];
     page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
     await accept(page);
-    await loadForm(page, CONTACT('data-validate data-submit="fetch"').replace('action="/contact"', 'action="/__form/ok"'),
-      `${EMAIL_READY}[data-vb-enhanced]`);
+    await loadForm(page, CONTACT('data-validate data-submit="event" data-response="html"'), `${EMAIL_READY}[data-vb-enhanced]`);
+    await expect(page.locator('form')).toHaveAttribute('data-submit', 'fetch');
+    await expect(page.locator('form')).toHaveAttribute('data-response', 'json');
     await fillContact(page);
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
-    expect(warned.some((line) => /data-submit="fetch"/.test(line) && /data-vb-email-form/.test(line))).toBe(true);
+    expect(warned.some((line) => /data-submit="event"/.test(line) && /data-vb-email-form/.test(line))).toBe(true);
+    expect(warned.some((line) => /data-response="html"/.test(line) && /data-vb-email-form/.test(line))).toBe(true);
   });
+
+  test('a form with neither data-validate nor data-submit is the coordinator\'s too: an invalid one is stopped by the browser, a valid one sent once', async ({ page }) => {
+    const sent = recordRequests(page);
+    await accept(page);
+    await loadForm(page, CONTACT(), `${EMAIL_READY}[data-vb-enhanced]`);
+    await page.click('#go');
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
+    await fillContact(page);
+    await page.locator('#s').press('Enter');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
+    expect(sent.map((r) => r.path)).toEqual(['/go/contact']);
+  });
+});
+
+const NEWSLETTER = (mode = '', attrs = '') => `<form action="/go/newsletter/${mode || 'subscribe'}" method="post" data-vb-newsletter-form${mode ? `="${mode}"` : ''} ${attrs}>
+  <label for="ne">Email</label><input id="ne" name="email" type="email">
+  <fieldset><legend>Lists</legend>
+    <label><input type="checkbox" name="lists" value="weekly-digest" checked> Weekly</label>
+    <label><input type="checkbox" name="lists" value="release-notes"> Releases</label></fieldset>
+  <button type="submit" id="go">Subscribe</button></form>`;
+const NEWSLETTER_READY = 'form[data-vb-newsletter-form-init]';
+
+test('newsletter: one JSON request with the email and the checked lists, and the coordinator says it worked', async ({ page }) => {
+  const sent = recordRequests(page);
+  await page.route('**/go/**', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["weekly-digest"]}' }));
+  await loadForm(page, NEWSLETTER(), NEWSLETTER_READY);
+  await page.fill('#ne', 'ada@example.com');
+  const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-newsletter-form:success', (e) => resolve(/** @type {CustomEvent} */ (e).detail), { once: true })));
+  await page.click('#go');
+  expect(await detail).toEqual({ mode: 'subscribe', lists: ['weekly-digest'], response: { status: 'subscribed', lists: ['weekly-digest'] } });
+  await expect(page.locator('form [data-form-success]')).toHaveText('Sent. Thank you.');
+  await expect(page.locator('#ne')).toHaveValue('');
+  expect(sent.map((r) => ({ path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
+    { path: '/go/newsletter/subscribe', body: { email: 'ada@example.com', lists: ['weekly-digest'] } },
+  ]);
+});
+
+test('newsletter: the server\'s messages appear at the email field and the list group', async ({ page }) => {
+  await page.route('**/go/**', (route) => route.fulfill({ status: 422, contentType: 'application/problem+json',
+    body: JSON.stringify({ type: 'about:blank', title: 'Unprocessable Content', status: 422,
+      errors: [{ detail: 'Enter an email address like name@example.com.', pointer: '#/email' }, { detail: 'Choose at least one list.', pointer: '#/lists' }] }) }));
+  await loadForm(page, NEWSLETTER(), NEWSLETTER_READY);
+  const detail = page.evaluate(() => new Promise((resolve) => document.addEventListener('vb-newsletter-form:error', (e) => {
+    const d = /** @type {CustomEvent} */ (e).detail;
+    resolve({ mode: d.mode, status: d.status, outcome: d.outcome, errors: d.body.errors.length });
+  }, { once: true })));
+  await page.click('#go');
+  expect(await detail).toEqual({ mode: 'subscribe', status: 422, outcome: 'invalid', errors: 2 });
+  const region = page.locator('form [data-form-error]');
+  await expect(region).toContainText('Email: Enter an email address like name@example.com.');
+  await expect(region).toContainText('Lists: Choose at least one list.');
+});
+
+test('newsletter: with no list checked the default lists are sent; unsubscribe goes to its own route', async ({ page }) => {
+  const sent = recordRequests(page);
+  await page.route('**/go/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"unsubscribed","lists":["release-notes"]}' }));
+  await loadForm(page, NEWSLETTER('unsubscribe', 'data-vb-newsletter-lists="release-notes"').replace(' checked', ''), NEWSLETTER_READY);
+  await page.fill('#ne', 'ada@example.com');
+  const events = page.evaluate(() => new Promise((resolve) => {
+    /** @type {unknown[]} */
+    const seen = [];
+    document.addEventListener('vb-newsletter-form:submitting', (e) => seen.push(/** @type {CustomEvent} */ (e).detail));
+    document.addEventListener('vb-newsletter-form:success', (e) => { seen.push(/** @type {CustomEvent} */ (e).detail.mode); resolve(seen); });
+  }));
+  await page.click('#go');
+  await expect(page.locator('form')).toHaveAttribute('data-success', '');
+  expect(await events).toEqual([{ mode: 'unsubscribe' }, 'unsubscribe']);
+  // An unsubscribe form keeps what was typed: there may be more to leave.
+  await expect(page.locator('#ne')).toHaveValue('ada@example.com');
+  expect(sent.map((r) => ({ path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
+    { path: '/go/newsletter/unsubscribe', body: { email: 'ada@example.com', lists: ['release-notes'] } },
+  ]);
+});
+
+test('newsletter: data-vb-newsletter-no-reset keeps the fields, and the service address comes from VBService', async ({ page }) => {
+  /** @type {string | null} */
+  let url = null;
+  await page.route('https://api.example/**', (route) => {
+    url = route.request().url();
+    return route.fulfill({ status: 201, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":"subscribed","lists":["weekly-digest"]}' });
+  });
+  await page.route('https://api.example/**', (route) => (route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } })
+    : route.fallback()));
+  await loadForm(page, NEWSLETTER('', 'data-vb-newsletter-no-reset'), NEWSLETTER_READY);
+  await page.evaluate(() => /** @type {any} */ (window).VB.service.configure({ services: { newsletter: 'https://api.example/news/' } }));
+  await page.fill('#ne', 'ada@example.com');
+  await page.click('#go');
+  await expect(page.locator('form')).toHaveAttribute('data-success', '');
+  expect(url).toBe('https://api.example/news/subscribe');
+  await expect(page.locator('#ne')).toHaveValue('ada@example.com');
+});
+
+test('newsletter preferences keep their own sender: a change of lists is two requests, and the status is the form\'s own', async ({ page }) => {
+  const sent = recordRequests(page);
+  await page.route('**/go/newsletter/preferences**', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: '{"subscriptions":["weekly-digest"],"available":["weekly-digest","release-notes"]}' }));
+  await page.route('**/go/newsletter/subscribe', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}' }));
+  await page.route('**/go/newsletter/unsubscribe', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"unsubscribed","lists":["weekly-digest"]}' }));
+  await loadForm(page, NEWSLETTER('preferences').replace('</fieldset>', '</fieldset><output data-vb-newsletter-status aria-live="polite"></output>'), `${NEWSLETTER_READY}[data-vb-enhanced]`);
+  await page.fill('#ne', 'ada@example.com');
+  await page.locator('#ne').blur();
+  await expect(page.locator('[name="lists"][value="weekly-digest"]')).toBeChecked();
+  await page.uncheck('[name="lists"][value="weekly-digest"]');
+  await page.check('[name="lists"][value="release-notes"]');
+  await page.click('#go');
+  await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+  expect(sent.filter((r) => r.method === 'POST').map((r) => ({ path: r.path, body: JSON.parse(/** @type {string} */ (r.body)) }))).toEqual([
+    { path: '/go/newsletter/subscribe', body: { email: 'ada@example.com', lists: ['release-notes'] } },
+    { path: '/go/newsletter/unsubscribe', body: { email: 'ada@example.com', lists: ['weekly-digest'] } },
+  ]);
 });

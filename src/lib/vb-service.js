@@ -127,6 +127,16 @@ export class VBService {
   }
 
   /**
+   * The headers every service request carries, for code that sends a
+   * request of its own to a service address (the form adapters do, through
+   * the form coordinator). A copy: changing it changes nothing here.
+   * @returns {Record<string, string>}
+   */
+  static headers() {
+    return { ...getConfig().headers };
+  }
+
+  /**
    * Reset to defaults. Testing helper.
    */
   static _reset() {

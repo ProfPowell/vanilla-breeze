@@ -9,12 +9,19 @@
  * button, a wizard, a sender) uses this to know that the raw `submit`
  * event is not the whole story for that form.
  *
+ * The email and newsletter forms (`data-vb-email-form`,
+ * `data-vb-newsletter-form`) are the coordinator's too: their utilities
+ * are adapters that give the coordinator a service address and leave the
+ * sending and the showing to it. They are gated from the start, whichever
+ * script loads first; until its utility has loaded, such a form is
+ * submitted natively to its `action`, as it is without script.
+ *
  * This module imports nothing, so a lazily loaded utility can use it
  * without pulling the coordinator into its chunk.
  */
 
 /** Selector for forms the coordinator gates. */
-export const COORDINATED = 'form[data-validate], form[data-submit]';
+export const COORDINATED = 'form[data-validate], form[data-submit], form[data-vb-email-form], form[data-vb-newsletter-form]';
 
 /**
  * @param {Element|null|undefined} form

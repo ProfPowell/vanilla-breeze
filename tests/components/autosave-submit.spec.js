@@ -111,14 +111,15 @@ test.describe('the draft is deleted when the submission worked', () => {
     await page.route('**/go/**', (route) => route.fulfill({
       status: 202, contentType: 'application/json', body: '{"status":"queued","id":"msg_test"}',
     }));
-    await loadForm(page, `<form data-autosave="draft-test" data-vb-email-form data-vb-email-no-reset action="/contact" method="post">
+    await loadForm(page, `<form data-autosave="draft-test" data-vb-email-form data-vb-email-no-reset action="/go/contact" method="post">
       <label for="note">Message</label><textarea id="note" name="message"></textarea>
-      <output data-vb-email-status></output><button type="submit" id="go">Send</button></form>`,
+      <button type="submit" id="go">Send</button></form>`,
     'form[data-autosave-init][data-vb-email-form-init]');
     await typeNote(page);
     await page.click('#go');
-    await expect(page.locator('[data-vb-email-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     await expect.poll(() => draft(page)).toBeNull();
+    await expect(page.locator('#note')).toHaveValue('Something worth keeping');
   });
 });
 
@@ -128,13 +129,14 @@ test.describe('the newsletter form', () => {
       status: 201, contentType: 'application/json', body: '{"status":"subscribed","lists":["release-notes"]}',
     }));
     await loadForm(page, `<form data-autosave="draft-test" data-vb-newsletter-form data-vb-newsletter-lists="release-notes"
-        data-vb-newsletter-no-reset action="/subscribe" method="post">
+        data-vb-newsletter-no-reset action="/go/newsletter/subscribe" method="post">
       <label for="note">Email</label><input id="note" name="email" type="email">
-      <output data-vb-newsletter-status></output><button type="submit" id="go">Subscribe</button></form>`,
+      <button type="submit" id="go">Subscribe</button></form>`,
     'form[data-autosave-init][data-vb-newsletter-form-init]');
     await typeNote(page, 'ada@example.com');
     await page.click('#go');
-    await expect(page.locator('[data-vb-newsletter-status]')).toHaveAttribute('data-state', 'success');
+    await expect(page.locator('form')).toHaveAttribute('data-success', '');
     await expect.poll(() => draft(page)).toBeNull();
+    await expect(page.locator('#note')).toHaveValue('ada@example.com');
   });
 });

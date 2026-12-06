@@ -188,6 +188,17 @@ describe('Global headers', () => {
     const headers = /** @type {Record<string, string>} */ (calls[0].init.headers);
     assert.equal(headers['X-Auth'], 'token');
   });
+
+  it('headers() gives the configured headers to a caller that sends its own request, as a copy', () => {
+    assert.deepEqual(VBService.headers(), {});
+    VBService.configure({ headers: { 'X-Auth': 'token', 'X-App': 'vb' } });
+    const headers = VBService.headers();
+    assert.deepEqual(headers, { 'X-Auth': 'token', 'X-App': 'vb' });
+    // Changing what it returned changes nothing for anyone else.
+    headers['X-Auth'] = 'stolen';
+    delete headers['X-App'];
+    assert.deepEqual(VBService.headers(), { 'X-Auth': 'token', 'X-App': 'vb' });
+  });
 });
 
 describe('A global that something else has put in the configuration\'s place', () => {

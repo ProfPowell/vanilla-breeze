@@ -1,177 +1,91 @@
 /**
  * email-form-init: Send a contact form to the site's own inbox.
  *
- * Add `data-vb-email-form` to a form to intercept its submit and POST the
- * form's fields to /go/contact via VBService('contact'). The server
- * decides who receives the message: the page sends no recipient and no
- * template, and nothing in the markup can choose one
+ * Add `data-vb-email-form` to a form whose `action` is the contact
+ * service (`/go/contact`). Without script the browser posts the form
+ * there, and the service answers with a page. With script the form
+ * coordinator sends it and shows the result in the form: this utility is
+ * an adapter that tells the coordinator where the service is.
+ *
+ * The server decides who receives the message: the page sends no recipient
+ * and no template, and nothing in the markup can choose one
  * (see /docs/extensibility/service-contracts/ §/go/contact).
  *
  * The attribute is boolean. A value is ignored.
  *
- * Progressive enhancement: without JS the form falls back to its
- * native `action` (typically a server-side handler). With JS the
- * submission goes through /go/contact instead.
- *
- * With `data-validate` on the same form, the form coordinator validates
- * first and nothing is sent until the form is valid.
+ * What the utility does:
+ *  - sets `data-submit="fetch"` and `data-response="json"` on the form, so
+ *    the coordinator validates (with `data-validate`), sends, and shows the
+ *    outcome: `[data-form-success]` or a generated message, the server's
+ *    field messages at their fields, and `[data-form-error]`;
+ *  - on `vb:request`, replaces the request with a JSON POST to
+ *    `VBService.resolve('contact')`, carrying the form's text fields and
+ *    the configured service headers;
+ *  - on `vb:response`, fires its own events, and resets the form after a
+ *    success unless `data-vb-email-no-reset` is present.
  *
  * @example
- *   <form action="/contact" method="POST" data-vb-email-form>
- *     <input name="name" required>
- *     <input name="email" type="email" required>
- *     <textarea name="message" required></textarea>
- *     <button type="submit">Send</button>
+ *   <form action="/go/contact" method="post" data-vb-email-form data-validate>
+ *     <form-field><label for="n">Name</label><input id="n" name="name" required><output class="error"></output></form-field>
+ *     <form-field><label for="e">Email</label><input id="e" name="email" type="email" required><output class="error"></output></form-field>
+ *     <form-field><label for="m">Message</label><textarea id="m" name="message" required></textarea><output class="error"></output></form-field>
+ *     <button type="submit" data-loading="Sending">Send</button>
  *   </form>
  *
- * Events fired on the form:
- *   vb-email-form:submitting  before the request goes out
- *   vb-email-form:success     { id }                     on 2xx
- *   vb-email-form:error       { error, status?, body? }  on failure
+ * Events fired on the form (they bubble):
+ *   vb-email-form:submitting  the request is about to go out
+ *   vb-email-form:success     { id }                       the service took the message
+ *   vb-email-form:error       { status, body, outcome }    anything else: `status` is 0
+ *                             when no answer arrived, `body` the parsed JSON (or the
+ *                             text), `outcome` the coordinator's name for what happened
  */
 
-import { VBService, VBServiceError } from '../lib/vb-service.js';
-import { isCoordinated } from '../lib/form-coordinated.js';
+import { VBService } from '../lib/vb-service.js';
+import { claim, textFields, serviceRequest } from '../lib/service-form.js';
 
 const SELECTOR = 'form[data-vb-email-form]';
-const SUBMITTING = 'data-vb-email-submitting';
-
-function collectData(form) {
-  const data = {};
-  for (const el of form.elements) {
-    const field = /** @type {HTMLInputElement} */ (el);
-    if (!field.name) continue;
-    if (field.type === 'password' || field.type === 'file') continue;
-    if (field.type === 'checkbox') {
-      data[field.name] = field.checked;
-    } else if (field.type === 'radio') {
-      if (field.checked) data[field.name] = field.value;
-    } else {
-      data[field.name] = field.value;
-    }
-  }
-  return data;
-}
-
-async function handleSubmit(event) {
-  const form = /** @type {HTMLFormElement} */ (event.currentTarget);
-
-  event.preventDefault();
-  if (form.hasAttribute(SUBMITTING)) return; // double-click guard
-  form.setAttribute(SUBMITTING, '');
-
-  // Disable the submit button while in flight.
-  const submitBtn = /** @type {HTMLButtonElement|null} */ (
-    form.querySelector('button[type="submit"], button:not([type])')
-  );
-  const originalLabel = submitBtn?.textContent;
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    if (form.dataset.vbEmailLoadingLabel) {
-      submitBtn.textContent = form.dataset.vbEmailLoadingLabel;
-    }
-  }
-
-  form.dispatchEvent(new CustomEvent('vb-email-form:submitting', {
-    bubbles: true, composed: true, detail: {},
-  }));
-
-  // The fields are the whole request. The server chooses the recipient
-  // and the template; a field named `to` is just another field to it.
-  const data = collectData(form);
-
-  try {
-    // An empty path posts to the role itself: /go/contact, no trailing slash.
-    const contact = new VBService('contact');
-    const response = await contact.post('', data);
-    form.dispatchEvent(new CustomEvent('vb-email-form:success', {
-      bubbles: true, composed: true, detail: { id: response?.id },
-    }));
-    // Reset on success unless the form opted out.
-    if (!form.hasAttribute('data-vb-email-no-reset')) form.reset();
-    showStatus(form, 'success');
-  } catch (err) {
-    const detail = { error: err };
-    if (err instanceof VBServiceError) {
-      detail.status = err.status;
-      detail.body = err.body;
-    }
-    form.dispatchEvent(new CustomEvent('vb-email-form:error', {
-      bubbles: true, composed: true, detail,
-    }));
-    showStatus(form, 'error', fieldMessages(err));
-  } finally {
-    form.removeAttribute(SUBMITTING);
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      if (originalLabel) submitBtn.textContent = originalLabel;
-    }
-  }
-}
+const NAME = 'email-form';
 
 /**
- * What the server said is wrong with the fields, if it said. /go/contact
- * answers an invalid form with RFC 9457 problem details: one
- * `{ detail, pointer }` per field in `errors`. Without these the visitor
- * would only be told to try again, which never fixes a refused address.
- *
- * @param {unknown} err
- * @returns {string[]}
- */
-function fieldMessages(err) {
-  const body = err instanceof VBServiceError ? /** @type {any} */ (err.body) : null;
-  if (!body || typeof body !== 'object' || !Array.isArray(body.errors)) return [];
-  return body.errors
-    .map((entry) => (typeof entry?.detail === 'string' ? entry.detail.trim() : ''))
-    .filter(Boolean);
-}
-
-/**
- * Show a status message inside [data-vb-email-status] if present.
  * @param {HTMLFormElement} form
- * @param {'success'|'error'} kind
- * @param {string[]} [details] - Field messages from the server; they replace the generic error text
+ * @param {string} type
+ * @param {unknown} detail
  */
-function showStatus(form, kind, details = []) {
-  const target = /** @type {HTMLElement|null} */ (form.querySelector('[data-vb-email-status]'));
-  if (!target) return;
-  const successMsg = form.dataset.vbEmailSuccess || 'Sent. Thank you.';
-  const errorMsg = details.length
-    ? details.join(' ')
-    : form.dataset.vbEmailError || 'Sorry, the message could not be sent. Try again.';
-  target.dataset.state = kind;
-  target.textContent = kind === 'success' ? successMsg : errorMsg;
+function emit(form, type, detail) {
+  form.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
 }
 
 function enhance(form) {
   if (form.hasAttribute('data-vb-email-form-init')) return;
   form.setAttribute('data-vb-email-form-init', '');
 
-  // A form the coordinator gates (data-validate or data-submit) is
-  // validated there first. Its event mode hands a valid submission over as
-  // vb:submit, after validation and vb:beforesubmit (bot protection), in
-  // whichever order the scripts loaded. This utility is the one sender:
-  // its own guard below stops a second send while one is pending, and an
-  // authored data-submit is replaced, because the coordinator must not
-  // send the form as well.
-  if (isCoordinated(form)) {
-    const authored = form.getAttribute('data-submit');
-    if (authored && authored !== 'event') {
-      console.warn(
-        `[email-form] data-submit="${authored}" is replaced by "event" on a data-vb-email-form form: its fields go to the contact service, so the form coordinator must not send them too.`,
-        form,
-      );
-    }
-    form.dataset.submit = 'event';
-  }
+  // The coordinator is the one sender. Fetch mode sends, and the service
+  // answers with JSON: its errors are RFC 9457 problems, which the
+  // coordinator puts at their fields.
+  claim(form, 'data-submit', 'fetch', 'the form coordinator sends its fields to the contact service.', NAME, 'data-vb-email-form');
+  claim(form, 'data-response', 'json', 'the contact service answers with JSON.', NAME, 'data-vb-email-form');
 
-  form.addEventListener('submit', (event) => {
-    // On a form the coordinator has enhanced, this event is the
-    // coordinator's: it cancels it, validates, and fires vb:submit.
-    if (form.hasAttribute('data-vb-enhanced')) return;
-    handleSubmit(event);
+  form.addEventListener('vb:request', (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (detail.form !== form) return;
+    // The fields are the whole request. The server chooses the recipient
+    // and the template; a field named `to` is just another field to it.
+    detail.request = serviceRequest(detail.request, VBService.resolve('contact'), textFields(form, detail.submitter));
+    emit(form, 'vb-email-form:submitting', {});
   });
-  form.addEventListener('vb:submit', handleSubmit);
+
+  form.addEventListener('vb:response', (event) => {
+    const { form: target, response, outcome, data, text } = /** @type {CustomEvent} */ (event).detail;
+    if (target !== form) return;
+    if (outcome === 'success' || outcome === 'redirect') {
+      emit(form, 'vb-email-form:success', { id: /** @type {any} */ (data)?.id });
+      // Reset on success unless the form opted out. The coordinator shows
+      // its success message afterwards, and a reset leaves that in place.
+      if (outcome === 'success' && !form.hasAttribute('data-vb-email-no-reset')) form.reset();
+      return;
+    }
+    emit(form, 'vb-email-form:error', { status: response?.status ?? 0, body: data ?? text, outcome });
+  });
 }
 
 function initAll(root = document) {

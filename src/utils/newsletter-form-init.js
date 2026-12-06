@@ -1,8 +1,7 @@
 /**
- * newsletter-form-init: Wire newsletter signup forms through VBService.
+ * newsletter-form-init: Wire newsletter signup forms to /go/newsletter.
  *
- * Add `data-vb-newsletter-form` to a form to intercept its submit and
- * call the appropriate /go/newsletter/* endpoint via VBService:
+ * Add `data-vb-newsletter-form` to a form:
  *
  *   data-vb-newsletter-form              → POST /go/newsletter/subscribe
  *   data-vb-newsletter-form="subscribe"  → POST /go/newsletter/subscribe
@@ -11,35 +10,44 @@
  *                                          field; submit posts subscribe +
  *                                          unsubscribe deltas in one go.
  *
- * The `email` field is required (named `email`). Lists come from either:
+ * The email comes from the field named `email`. Lists come from either:
  *   1. Checkbox inputs named `lists` (each value is a list id), OR
  *   2. A `data-vb-newsletter-lists` attribute with comma-separated ids
  *      (used when there's a single hidden default list, e.g. just the
  *      "release-notes" list with no UI).
  *
- * Without JS the form falls back to its native `action` so the same
- * markup also works as a server-side post.
+ * Subscribe and unsubscribe run on the form coordinator. Give the form
+ * the service route as its `action` (`/go/newsletter/subscribe`): without
+ * script the browser posts it there, and the service answers with a page.
+ * With script this utility is an adapter. It sets `data-submit="fetch"`
+ * and `data-response="json"`, replaces the request on `vb:request` with a
+ * JSON POST of `{ email, lists }` to the service, and the coordinator does
+ * the rest: validation (with `data-validate`), the one request, the
+ * success message (`[data-form-success]` or a generated one), and the
+ * server's messages at the email field and the list group. A subscribe
+ * form is reset after a success unless `data-vb-newsletter-no-reset` is
+ * present.
  *
- * With `data-validate` on the same form, the form coordinator validates
- * first and nothing is sent until the form is valid.
- *
- * Status output: any `[data-vb-newsletter-status]` element inside the
- * form receives the success/error message + a `data-state` attribute
- * for CSS hooks.
+ * Preferences mode sends two requests of its own (what was newly checked,
+ * what was newly unchecked) and reports in `[data-vb-newsletter-status]`,
+ * which gets the message and a `data-state` attribute for CSS hooks.
  *
  * Events:
  *   vb-newsletter-form:submitting      { mode }
  *   vb-newsletter-form:success         { mode, lists, response }
- *   vb-newsletter-form:error           { mode, error, status?, body? }
+ *   vb-newsletter-form:error           { mode, status, body, outcome }
+ *                                      (preferences mode: { mode, error, status?, body? })
  *   vb-newsletter-form:preferences     { email, subscriptions, available }
  *
  * Spec: /docs/extensibility/service-contracts/ §/go/newsletter
  */
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
-import { isCoordinated } from '../lib/form-coordinated.js';
+import { claim, textFields, serviceRequest } from '../lib/service-form.js';
 
 const SELECTOR = 'form[data-vb-newsletter-form]';
+const NAME = 'newsletter-form';
+const MARKER = 'data-vb-newsletter-form';
 const SUBMITTING = 'data-vb-newsletter-submitting';
 const VALID_MODES = ['subscribe', 'unsubscribe', 'preferences'];
 
@@ -48,19 +56,68 @@ function getMode(form) {
   return VALID_MODES.includes(raw) ? raw : 'subscribe';
 }
 
-/** Collect list ids from checkboxes named `lists`, plus any data-* defaults. */
-function collectLists(form) {
-  const fromCheckboxes = [...form.querySelectorAll('input[type="checkbox"][name="lists"]')]
-    .filter(cb => cb.checked)
-    .map(cb => cb.value);
-  if (fromCheckboxes.length) return fromCheckboxes;
-
-  const defaults = (form.getAttribute('data-vb-newsletter-lists') || '')
+/** The list ids in data-vb-newsletter-lists: what is sent when no `lists` box is checked. */
+function defaultLists(form) {
+  return (form.getAttribute('data-vb-newsletter-lists') || '')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
-  return defaults;
 }
+
+/**
+ * @param {HTMLFormElement} form
+ * @param {string} type
+ * @param {unknown} detail
+ */
+function emit(form, type, detail) {
+  form.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
+}
+
+// ── Subscribe and unsubscribe: an adapter on the form coordinator ───
+
+/**
+ * @param {HTMLFormElement} form
+ * @param {'subscribe' | 'unsubscribe'} mode
+ */
+function adapt(form, mode) {
+  // The coordinator is the one sender. Fetch mode sends, and the service
+  // answers with JSON: its errors are RFC 9457 problems, which the
+  // coordinator puts at the email field and the list group.
+  claim(form, 'data-submit', 'fetch', 'the form coordinator sends its fields to the newsletter service.', NAME, MARKER);
+  claim(form, 'data-response', 'json', 'the newsletter service answers with JSON.', NAME, MARKER);
+
+  /** What the last request asked for, for the success event. */
+  /** @type {string[]} */
+  let asked = [];
+
+  form.addEventListener('vb:request', (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (detail.form !== form) return;
+    const fields = textFields(form, detail.submitter);
+    const email = typeof fields.email === 'string' ? fields.email.trim() : '';
+    const checked = /** @type {string[]} */ ([]).concat(fields.lists ?? []);
+    asked = checked.length ? checked : defaultLists(form);
+    // An empty address, and no list, are for the service to refuse: it
+    // says which field is wrong, and the coordinator shows it there.
+    detail.request = serviceRequest(detail.request, `${VBService.resolve('newsletter')}/${mode}`, { email, lists: asked });
+    emit(form, 'vb-newsletter-form:submitting', { mode });
+  });
+
+  form.addEventListener('vb:response', (event) => {
+    const { form: target, response, outcome, data, text } = /** @type {CustomEvent} */ (event).detail;
+    if (target !== form) return;
+    if (outcome === 'success' || outcome === 'redirect') {
+      emit(form, 'vb-newsletter-form:success', { mode, lists: asked, response: data ?? null });
+      // A new subscriber's form starts again. Someone who is leaving lists
+      // may have more to leave, so that form keeps what it holds.
+      if (outcome === 'success' && mode === 'subscribe' && !form.hasAttribute('data-vb-newsletter-no-reset')) form.reset();
+      return;
+    }
+    emit(form, 'vb-newsletter-form:error', { mode, status: response?.status ?? 0, body: data ?? text, outcome });
+  });
+}
+
+// ── Preferences: two requests of its own ────────────────────────────
 
 function emailField(form) {
   return /** @type {HTMLInputElement|null} */ (form.querySelector('input[name="email"]'));
@@ -71,19 +128,6 @@ function showStatus(form, kind, msg) {
   if (!target) return;
   target.dataset.state = kind;
   target.textContent = msg;
-}
-
-function statusMessage(form, mode, kind) {
-  if (kind === 'error') {
-    return form.dataset.vbNewsletterError || 'Sorry, that did not work. Try again.';
-  }
-  if (mode === 'unsubscribe') {
-    return form.dataset.vbNewsletterUnsubscribed || 'Unsubscribed.';
-  }
-  if (mode === 'preferences') {
-    return form.dataset.vbNewsletterSaved || 'Preferences saved.';
-  }
-  return form.dataset.vbNewsletterSubscribed || 'Subscribed. Check your inbox.';
 }
 
 function setSubmitState(form, busy) {
@@ -113,15 +157,6 @@ async function callNewsletter(method, path, body) {
   throw new Error(`unsupported method ${method}`);
 }
 
-/** subscribe + unsubscribe share the same body shape and dispatch path. */
-async function dispatchSubscribe(form, mode, email, lists) {
-  if (!lists.length && mode !== 'preferences') {
-    throw new Error('No lists selected.');
-  }
-  const path = mode === 'unsubscribe' ? '/unsubscribe' : '/subscribe';
-  return callNewsletter('POST', path, { email, lists });
-}
-
 async function loadPreferences(form, email) {
   if (!email) return;
   try {
@@ -134,10 +169,7 @@ async function loadPreferences(form, email) {
       const input = /** @type {HTMLInputElement} */ (cb);
       input.checked = subs.has(input.value);
     }
-    form.dispatchEvent(new CustomEvent('vb-newsletter-form:preferences', {
-      bubbles: true, composed: true,
-      detail: { email, subscriptions: response.subscriptions, available: response.available },
-    }));
+    emit(form, 'vb-newsletter-form:preferences', { email, subscriptions: response.subscriptions, available: response.available });
   } catch (err) {
     if (err instanceof VBServiceError && err.status === 404) return; // no record yet — fine
     console.warn('[newsletter-form] preferences fetch failed', err);
@@ -147,7 +179,7 @@ async function loadPreferences(form, email) {
 /**
  * Preferences mode submits a *delta*: subscribe to anything newly checked
  * and unsubscribe from anything newly unchecked. We compare against the
- * snapshot taken on load (stored on the form via dataset).
+ * snapshot taken on load (stored on the form).
  */
 function snapshotChecked(form) {
   return new Set(
@@ -174,9 +206,9 @@ async function submitPreferencesDelta(form, email) {
   return responses;
 }
 
-async function handleSubmit(event) {
+async function savePreferences(event) {
   const form = /** @type {HTMLFormElement} */ (event.currentTarget);
-  const mode = getMode(form);
+  const mode = 'preferences';
   const email = emailField(form)?.value?.trim();
 
   event.preventDefault();
@@ -188,42 +220,56 @@ async function handleSubmit(event) {
   form.setAttribute(SUBMITTING, '');
   setSubmitState(form, true);
 
-  form.dispatchEvent(new CustomEvent('vb-newsletter-form:submitting', {
-    bubbles: true, composed: true, detail: { mode },
-  }));
+  emit(form, 'vb-newsletter-form:submitting', { mode });
 
   try {
-    let response;
-    if (mode === 'preferences') {
-      response = await submitPreferencesDelta(form, email);
-    } else {
-      const lists = collectLists(form);
-      response = await dispatchSubscribe(form, mode, email, lists);
-    }
-    form.dispatchEvent(new CustomEvent('vb-newsletter-form:success', {
-      bubbles: true, composed: true,
-      detail: { mode, lists: collectLists(form), response },
-    }));
-    showStatus(form, 'success', statusMessage(form, mode, 'success'));
-    if (mode === 'subscribe' && !form.hasAttribute('data-vb-newsletter-no-reset')) {
-      form.reset();
-    }
+    const response = await submitPreferencesDelta(form, email);
+    emit(form, 'vb-newsletter-form:success', { mode, lists: [...snapshotChecked(form)], response });
+    showStatus(form, 'success', form.dataset.vbNewsletterSaved || 'Preferences saved.');
   } catch (err) {
     const detail = { mode, error: err };
     if (err instanceof VBServiceError) {
       detail.status = err.status;
       detail.body = err.body;
     }
-    form.dispatchEvent(new CustomEvent('vb-newsletter-form:error', {
-      bubbles: true, composed: true, detail,
-    }));
-    const msg = err instanceof Error && err.message === 'No lists selected.'
-      ? 'Pick at least one list.'
-      : statusMessage(form, mode, 'error');
-    showStatus(form, 'error', msg);
+    emit(form, 'vb-newsletter-form:error', detail);
+    showStatus(form, 'error', form.dataset.vbNewsletterError || 'Sorry, that did not work. Try again.');
   } finally {
     form.removeAttribute(SUBMITTING);
     setSubmitState(form, false);
+  }
+}
+
+/** @param {HTMLFormElement} form */
+function preferences(form) {
+  // The coordinator gates the form: it validates, and its event mode hands
+  // a valid submission over as vb:submit, after vb:beforesubmit, in
+  // whichever order the scripts loaded. This utility is the one sender:
+  // its own guard stops a second send while one is pending, and an
+  // authored data-submit is replaced, because the coordinator must not
+  // send the form as well.
+  claim(form, 'data-submit', 'event', 'its changes go to the newsletter service as two requests of the utility\'s own.', NAME, MARKER);
+
+  form.addEventListener('submit', (event) => {
+    // On a form the coordinator has enhanced, this event is the
+    // coordinator's: it cancels it, validates, and fires vb:submit.
+    if (form.hasAttribute('data-vb-enhanced')) return;
+    savePreferences(event);
+  });
+  form.addEventListener('vb:submit', savePreferences);
+
+  // Load existing subscriptions when the email field commits (blur).
+  // Snapshot the checkbox state so submit can compute a delta.
+  const email = emailField(form);
+  if (email) {
+    const onCommit = async () => {
+      const value = email.value.trim();
+      if (!value) return;
+      await loadPreferences(form, value);
+      /** @type {any} */ (form).__vbNewsletterSnapshot = snapshotChecked(form);
+    };
+    email.addEventListener('change', onCommit);
+    email.addEventListener('blur', onCommit);
   }
 }
 
@@ -231,48 +277,9 @@ function enhance(form) {
   if (form.hasAttribute('data-vb-newsletter-form-init')) return;
   form.setAttribute('data-vb-newsletter-form-init', '');
 
-  // A form the coordinator gates (data-validate or data-submit) is
-  // validated there first. Its event mode hands a valid submission over as
-  // vb:submit, after validation and vb:beforesubmit (bot protection), in
-  // whichever order the scripts loaded. This utility is the one sender:
-  // its own guard below stops a second send while one is pending, and an
-  // authored data-submit is replaced, because the coordinator must not
-  // send the form as well.
-  if (isCoordinated(form)) {
-    const authored = form.getAttribute('data-submit');
-    if (authored && authored !== 'event') {
-      console.warn(
-        `[newsletter-form] data-submit="${authored}" is replaced by "event" on a data-vb-newsletter-form form: its fields go to the newsletter service, so the form coordinator must not send them too.`,
-        form,
-      );
-    }
-    form.dataset.submit = 'event';
-  }
-
-  form.addEventListener('submit', (event) => {
-    // On a form the coordinator has enhanced, this event is the
-    // coordinator's: it cancels it, validates, and fires vb:submit.
-    if (form.hasAttribute('data-vb-enhanced')) return;
-    handleSubmit(event);
-  });
-  form.addEventListener('vb:submit', handleSubmit);
-
-  // Preferences mode: load existing subscriptions when the email field
-  // commits (blur). Snapshot the checkbox state so submit can compute a
-  // delta.
-  if (getMode(form) === 'preferences') {
-    const email = emailField(form);
-    if (email) {
-      const onCommit = async () => {
-        const value = email.value.trim();
-        if (!value) return;
-        await loadPreferences(form, value);
-        form.__vbNewsletterSnapshot = snapshotChecked(form);
-      };
-      email.addEventListener('change', onCommit);
-      email.addEventListener('blur', onCommit);
-    }
-  }
+  const mode = getMode(form);
+  if (mode === 'preferences') preferences(form);
+  else adapt(form, /** @type {'subscribe' | 'unsubscribe'} */ (mode));
 }
 
 function initAll(root = document) {
