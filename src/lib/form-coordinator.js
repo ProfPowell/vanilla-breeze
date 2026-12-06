@@ -47,7 +47,7 @@
 import { COORDINATED } from './form-coordinated.js';
 import {
   checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod,
-  classify, isHtmlType, isJsonType, readErrors,
+  classify, isHtmlType, isJsonType, readErrors, keyPath,
 } from './form-request.js';
 
 const VALIDITY_KEYS = [
@@ -197,7 +197,11 @@ function isFocusable(el) {
 }
 
 function getLabelText(form, field) {
-  if (field.type === 'radio') {
+  // A radio, and a checkbox that shares its name with another, stand for
+  // their group: the fieldset's legend names it, not one option's label.
+  const grouped = field.type === 'radio'
+    || (field.type === 'checkbox' && listedElements(form).filter(el => /** @type {any} */ (el).type === 'checkbox' && controlName(el) === controlName(field)).length > 1);
+  if (grouped) {
     const legend = field.closest('fieldset')?.querySelector(':scope > legend')?.textContent?.trim();
     if (legend) return legend;
   }
@@ -877,9 +881,10 @@ function renderOutcome(form, button, outcome, { response, data }) {
       showSuccess(form);
       return;
     case 'invalid':
-      // Task 17 reads problem JSON. Until then: the map of name to message.
-      if (mapServerErrors(form, /** @type {any} */ (data)?.errors)) return;
-      showOutcome(form, 'invalid', { status, data });
+      // Each message at its field, the rest in the form-level region. An
+      // answer with nothing readable in it still says the data was refused.
+      if (mapServerErrors(form, readErrors(data))) return;
+      showOutcome(form, 'invalid', { status });
       return;
     case 'denied':
     case 'busy':
@@ -1069,19 +1074,6 @@ function markServerError(form, control, group, message, line) {
 }
 
 /**
- * A message as the server sent it for one name: text, a number, or a list
- * of those. Anything else (an object, null) is not a message.
- * @param {unknown} value
- */
-function messageText(value) {
-  return (Array.isArray(value) ? value : [value])
-    .filter(part => typeof part === 'string' || typeof part === 'number')
-    .map(part => String(part).trim())
-    .filter(Boolean)
-    .join(' ');
-}
-
-/**
  * A control's name. Some form-associated custom elements have the
  * attribute and no property.
  * @param {any} el
@@ -1110,27 +1102,37 @@ function isButton(el) {
  *     control has, such as `_form`. A button is never marked: nothing
  *     the user does to a button would take the message back.
  *
+ * A message finds its controls by path (F-X3): the server's key and the
+ * control's name both reduce to one path, so `#/customer/email`,
+ * `customer.email` and `Customer.Email` all find `customer[email]`. When
+ * no control has the path and it ends in numbers, the numbers are dropped
+ * and it is tried once more: `#/lists/0` finds the `lists[]` group.
+ *
  * Nothing is dropped. Messages are always set as text, never as HTML.
  *
  * @param {HTMLFormElement} form
- * @param {unknown} errors - `{ name: message }`
+ * @param {ReturnType<typeof readErrors>} read - The messages, from readErrors()
  * @returns {boolean} false when there was no message to show
  */
-function mapServerErrors(form, errors) {
-  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return false;
+function mapServerErrors(form, read) {
+  if (read.fields.length === 0 && read.form.length === 0) return false;
 
   const summary = /** @type {any} */ (form)._vbSummary;
+  // The problem's own words lead (F-X4).
   /** @type {HTMLElement[]} */
-  const lines = [];
-  let any = false;
+  const lines = read.form.map(errorLine);
 
-  for (const [name, value] of Object.entries(errors)) {
-    const message = messageText(value);
-    if (!message) continue;
-    any = true;
+  const named = /** @type {any[]} */ (listedElements(form))
+    .filter(el => controlName(el) !== '' && !isButton(el))
+    .map(el => ({ el, path: keyPath(controlName(el)) }));
+  const controlsAt = (/** @type {string} */ path) => named.filter(entry => entry.path === path).map(entry => entry.el);
 
-    const controls = /** @type {any[]} */ (listedElements(form))
-      .filter(el => controlName(el) === name && !isButton(el));
+  for (const { path, message } of read.fields) {
+    let controls = controlsAt(path);
+    if (controls.length === 0) {
+      const group = path.replace(/(\.\d+)+$/, '');
+      if (group !== path) controls = controlsAt(group);
+    }
 
     const formField = controls.map(el => owningFormField(el)).find(Boolean);
     if (formField) {
@@ -1152,8 +1154,6 @@ function mapServerErrors(form, errors) {
     const shown = controls.find(el => el.type !== 'hidden');
     lines.push(errorLine(shown ? `${getLabelText(form, shown)}: ${message}` : message));
   }
-
-  if (!any) return false;
 
   form.setAttribute('data-error', 'invalid');
   const inSummary = summary && collectErrors(form).length > 0;

@@ -144,3 +144,82 @@ test('a message is text, never markup', async ({ page }) => {
   await expect(page.locator('#f [data-form-error]')).toHaveText('<img src=x onerror="window.hit=1"> <b>bold</b>');
   expect(await page.evaluate(() => [/** @type {any} */ (window).hit, document.querySelectorAll('#f [data-form-error] img, #f [data-form-error] b').length])).toEqual([undefined, 0]);
 });
+
+// ── Server messages find their fields ────────────────────────────────
+
+const PROFILE = (action) => `<form id="f" action="${action}" method="post" data-validate data-submit="fetch">
+  <form-field><label for="name">Name</label><input id="name" name="name"><output class="error" for="name"></output></form-field>
+  <form-field><label for="email">Email</label><input id="email" name="customer[email]" value="a@example.com"><output class="error" for="email"></output></form-field>
+  <fieldset><legend>Lists</legend>
+    <label><input type="checkbox" name="lists[]" value="a"> A</label><label><input type="checkbox" name="lists[]" value="b"> B</label></fieldset>
+  <button id="go">Send</button></form>`;
+
+test('[F-X1 F-X3 F-X4] problem JSON: each message at its field, the rest for the form, the status phrase nowhere', async ({ page }) => {
+  await loadForm(page, PROFILE(answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
+    type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'Not saved.',
+    errors: [
+      { detail: 'Enter your name.', pointer: '#/name' },
+      { detail: 'That address is taken.', pointer: '#/customer/email' },
+      { detail: 'Choose at least one list.', pointer: '#/lists/0' },
+      { detail: 'No such account.', pointer: '#/account' },
+    ] }) })));
+  await page.click('#go');
+  await expect(page.locator('#f')).toHaveAttribute('data-error', 'invalid');
+  await expect(page.locator('output[for="name"]')).toHaveText('Enter your name.');
+  await expect(page.locator('output[for="email"]')).toHaveText('That address is taken.');
+  const region = page.locator('#f [data-form-error]');
+  await expect(region).toContainText('Lists: Choose at least one list.');
+  await expect(region).toContainText('No such account.');
+  await expect(region).toContainText('Not saved.');
+  await expect(region).not.toContainText('Unprocessable Content');
+  await expect(page.locator('[name="lists[]"]').first()).toHaveAttribute('aria-invalid', 'true');
+  // The form's own message leads, and each message is a line of its own.
+  await expect(region.locator('[data-form-error-line]')).toHaveText(['Not saved.', 'Lists: Choose at least one list.', 'No such account.']);
+});
+
+test('[F-X2 F-X3] a map with dotted, capitalised keys and a list of messages', async ({ page }) => {
+  await loadForm(page, PROFILE(answer({ status: '400', type: 'application/json', body: JSON.stringify({
+    errors: { 'Customer.Email': ['Taken.', 'Too long.'], Name: 'Required.' } }) })));
+  await page.click('#go');
+  await expect(page.locator('output[for="email"]')).toHaveText('Taken. Too long.');
+  await expect(page.locator('output[for="name"]')).toHaveText('Required.');
+});
+
+test('[F-X4] a problem with a type of its own shows its title', async ({ page }) => {
+  await loadForm(page, PROFILE(answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
+    type: 'https://example.com/probs/credit', title: 'You do not have enough credit.', status: 422 }) })));
+  await page.click('#go');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('You do not have enough credit.');
+  await expect(page.locator('#f [data-form-error]')).toBeFocused();
+});
+
+test('[F-X3] a path with an index finds the row it names, and failing that the group', async ({ page }) => {
+  await loadForm(page, `<form id="f" action="${answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
+    type: 'about:blank', status: 422,
+    errors: [
+      { detail: 'Enter a quantity.', pointer: '#/items/1/qty' },
+      { detail: 'Choose a colour.', pointer: '#/colours/2' },
+    ] }) })}" method="post" data-validate data-submit="fetch">
+    <form-field><label for="q0">Quantity, first row</label><input id="q0" name="items[0][qty]" value="1"><output class="error" for="q0"></output></form-field>
+    <form-field><label for="q1">Quantity, second row</label><input id="q1" name="items[1][qty]"><output class="error" for="q1"></output></form-field>
+    <fieldset><legend>Colours</legend>
+      <label><input type="checkbox" name="colours[]" value="r"> Red</label><label><input type="checkbox" name="colours[]" value="g"> Green</label></fieldset>
+    <button id="go">Send</button></form>`);
+  await page.click('#go');
+  await expect(page.locator('output[for="q1"]')).toHaveText('Enter a quantity.');
+  await expect(page.locator('output[for="q0"]')).toHaveText('');
+  await expect(page.locator('#f [data-form-error]')).toHaveText('Colours: Choose a colour.');
+});
+
+test('[F-X4] a server message goes when its field is edited, and all of them at the next submit', async ({ page }) => {
+  await loadForm(page, PROFILE(answer({ status: '422', type: 'application/problem+json', body: JSON.stringify({
+    type: 'about:blank', status: 422, detail: 'Not saved.',
+    errors: [{ detail: 'Enter your name.', pointer: '#/name' }, { detail: 'Choose at least one list.', pointer: '#/lists' }] }) })));
+  await page.click('#go');
+  await expect(page.locator('output[for="name"]')).toHaveText('Enter your name.');
+  await page.fill('#name', 'Ada');
+  await expect(page.locator('output[for="name"]')).toHaveText('');
+  await page.check('[name="lists[]"][value="b"]');
+  await expect(page.locator('[name="lists[]"]').first()).not.toHaveAttribute('aria-invalid', /.*/);
+  await expect(page.locator('#f [data-form-error] [data-form-error-line]')).toHaveText(['Not saved.']);
+});
