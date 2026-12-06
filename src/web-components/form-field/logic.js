@@ -96,9 +96,24 @@ class FormField extends VBElement {
     // The authored error text is the no-JS message. With JS it becomes the
     // fallback message and the output stays empty until the field is invalid,
     // so a collapsed output never announces a stale error.
+    //
+    // A field that arrives marked invalid with text in its output was
+    // rendered that way by a server: the text is the server's message for
+    // the value that was sent. It is held as a message from setError() is,
+    // until the user edits the field or the form is submitted again, and it
+    // is not this field's fallback for other errors. Unlike setError() it is
+    // not made the control's custom validity: where the browser validates
+    // the form, a message about the last attempt must not stop the next.
     if (this.#output && this.#authoredError === undefined) {
-      this.#authoredError = this.#output.textContent?.trim() ?? '';
-      if (!this.hasAttribute('data-invalid')) this.#output.textContent = '';
+      const written = this.#output.textContent?.trim() ?? '';
+      if (written && this.hasAttribute('data-invalid')) {
+        this.#authoredError = '';
+        this.#customMessage = written;
+        this.#hasBeenInvalid = true;
+      } else {
+        this.#authoredError = written;
+        if (!this.hasAttribute('data-invalid')) this.#output.textContent = '';
+      }
     }
 
     const control = this.#control;
@@ -196,6 +211,18 @@ class FormField extends VBElement {
     this.#setState(null);
     this.#setMessage('');
     this.#syncAria(false);
+  }
+
+  /**
+   * The message this field holds about the last attempt: the one setError()
+   * set, or the one a server rendered into the field (data-invalid, with
+   * text in the error output). It goes at the user's next edit, or with
+   * clearError().
+   *
+   * @returns {string} The message, or '' when the field holds none.
+   */
+  get error() {
+    return this.#customMessage;
   }
 
   /**

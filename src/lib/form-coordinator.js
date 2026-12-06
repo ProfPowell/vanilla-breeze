@@ -1360,7 +1360,10 @@ function enhanceForm(form) {
 
     resetStatus(form);
     // What the server said was about the last attempt. This is a new one.
+    // A field holds such a message too: one the coordinator gave it, or one
+    // the server rendered into it.
     clearServerErrors(form);
+    for (const ff of getFormFields(form)) if (ff.error) ff.clearError();
 
     // formnovalidate on the submitter skips validation, as it does natively
     // (the form itself carries novalidate, so the browser can't do it).
