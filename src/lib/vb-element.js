@@ -5,6 +5,7 @@
  * - data-upgraded guard (dedupes back-to-back connectedCallbacks with no
  *   disconnect between them — NOT a reconnect guard, see the lifecycle note)
  * - listen() method with automatic cleanup on disconnect
+ * - raf() / cancelRaf() methods with automatic cancellation and connection guard
  * - setup()/teardown() lifecycle hooks
  * - properties set before the class was defined are handed to its setters
  *   after the first setup() (a script that runs before the bundle may
@@ -42,6 +43,8 @@ function classAccessor(proto, name) {
 
 class VBElement extends HTMLElement {
   #cleanups = [];
+  /** @type {Set<number>} */
+  #rafIds = new Set();
   /** @type {ElementInternals | undefined} */
   #internals;
   /**
@@ -105,7 +108,10 @@ class VBElement extends HTMLElement {
     // disconnect (see disconnectedCallback), so setup() still re-runs on every
     // reconnect — see the class-level lifecycle note.
     if (this.hasAttribute('data-upgraded')) return;
-    if (this.setup() === false) return;
+    if (this.setup() === false) {
+      this._clearListeners();
+      return;
+    }
     this.setAttribute('data-upgraded', '');
     this.#applyEarlyProperties();
     // Dispatch :upgraded in a microtask so any sibling component definitions
@@ -115,15 +121,32 @@ class VBElement extends HTMLElement {
     // (work-item, etc.) aren't defined yet and the default renderer falls
     // back to a plain element.
     queueMicrotask(() => {
-      this.dispatchEvent(new CustomEvent(`${this.localName}:upgraded`, { bubbles: true }));
+      if (this.isConnected) {
+        this.dispatchEvent(new CustomEvent(`${this.localName}:upgraded`, { bubbles: true }));
+      }
     });
   }
 
   disconnectedCallback() {
-    for (const fn of this.#cleanups) fn();
-    this.#cleanups = [];
+    this._clearListeners();
     this.removeAttribute('data-upgraded');
     this.teardown();
+  }
+
+  /**
+   * Remove all event listeners registered via `this.listen()` and cancel
+   * any pending animation frames scheduled via `this.raf()`.
+   * @protected
+   */
+  _clearListeners() {
+    for (const fn of this.#cleanups) fn();
+    this.#cleanups = [];
+    if (this.#rafIds.size > 0) {
+      for (const id of this.#rafIds) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+      }
+      this.#rafIds.clear();
+    }
   }
 
   /**
@@ -139,21 +162,55 @@ class VBElement extends HTMLElement {
   }
 
   /**
-   * Re-run the lifecycle in place: release listeners, teardown(), then
-   * setup() again and restore data-upgraded. For data setters that rebuild
-   * children (e.g. accordion-wc's `panels`). Before the element is connected
-   * it only resets; connectedCallback will run setup() normally.
+   * Schedule a `requestAnimationFrame` callback tied to this element's
+   * connected lifecycle. Pending frames are automatically cancelled on
+   * disconnect or `_reinit()`, and callbacks are skipped if the element
+   * is no longer connected when the frame fires.
+   *
+   * @param {FrameRequestCallback} callback
+   * @returns {number} The animation frame ID.
+   */
+  raf(callback) {
+    let id = 0;
+    let settled = false;
+    id = requestAnimationFrame((time) => {
+      settled = true;
+      this.#rafIds.delete(id);
+      if (!this.isConnected) return;
+      callback(time);
+    });
+    if (!settled) this.#rafIds.add(id);
+    return id;
+  }
+
+  /**
+   * Cancel a pending frame scheduled via `this.raf()`.
+   * @param {number | null | undefined} id
+   */
+  cancelRaf(id) {
+    if (id != null && this.#rafIds.delete(id) && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(id);
+    }
+  }
+
+  /**
+   * Re-run the lifecycle in place: release listeners and pending frames,
+   * teardown(), then setup() again and restore data-upgraded. For data
+   * setters that rebuild children (e.g. accordion-wc's `panels`). Before
+   * the element is connected it only resets; connectedCallback will run
+   * setup() normally.
    */
   _reinit() {
-    for (const fn of this.#cleanups) fn();
-    this.#cleanups = [];
+    this._clearListeners();
     this.teardown();
     this.removeAttribute('data-upgraded');
     if (!this.isConnected) return;
-    if (this.setup() !== false) {
-      this.setAttribute('data-upgraded', '');
-      this.#applyEarlyProperties();
+    if (this.setup() === false) {
+      this._clearListeners();
+      return;
     }
+    this.setAttribute('data-upgraded', '');
+    this.#applyEarlyProperties();
   }
 
   /**
@@ -179,14 +236,26 @@ class VBElement extends HTMLElement {
    * @param {boolean} on
    */
   setState(name, on) {
-    if (!this.#internals) this.#internals = this.attachInternals();
-    const states = this.#internals.states;
+    if (!this.#internals) {
+      if (typeof this.attachInternals !== 'function') return;
+      try {
+        this.#internals = this.attachInternals();
+      } catch {
+        return;
+      }
+    }
+    const states = this.#internals?.states;
+    if (!states) return;
     try {
       if (on) states.add(name); else states.delete(name);
     } catch {
       // Legacy --name syntax for older Chromium/WebKit releases
-      const legacy = `--${name}`;
-      if (on) states.add(legacy); else states.delete(legacy);
+      try {
+        const legacy = `--${name}`;
+        if (on) states.add(legacy); else states.delete(legacy);
+      } catch {
+        // CustomStateSet unsupported — silently ignore
+      }
     }
   }
 

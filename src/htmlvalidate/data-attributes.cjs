@@ -78,6 +78,7 @@ module.exports = [
   "data-border-style",
   "data-bordered",
   "data-bot-enhanced",
+  "data-bot-notice",
   "data-bot-protection",
   "data-bot-score-field",
   "data-branch",

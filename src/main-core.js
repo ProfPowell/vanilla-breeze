@@ -67,22 +67,26 @@ initFormFieldEnhancements();
 // Bot protection (honeypot + behavioral scoring)
 initBotProtection();
 
-// Analytics (first-cut, Phase 1). Transport defaults to 'console' so events
-// are visible in devtools without a backend. Override before this script
-// runs via <script>window.vbAnalyticsConfig = { transport: 'beacon' }</script>.
-Analytics.init({
-  siteId:    globalThis.vbAnalyticsConfig?.siteId    ?? 'vb-docs',
-  transport: globalThis.vbAnalyticsConfig?.transport ?? 'console',
+// Analytics — disabled by default in library bundles so consumer sites never
+// get console spam, history patching, or unsolicited pings. Enable via
+// `window.vbAnalyticsConfig = { transport: 'beacon', siteId: '...' }` before
+// this script runs, or call `Analytics.init({ transport: 'beacon', ... })`
+// afterwards.
+const analyticsConfig = {
+  ...globalThis.vbAnalyticsConfig,
+  siteId:    globalThis.vbAnalyticsConfig?.siteId    ?? 'default',
+  transport: globalThis.vbAnalyticsConfig?.transport ?? 'disabled',
   endpoint:  globalThis.vbAnalyticsConfig?.endpoint  ?? '/api/analytics',
-});
+};
+Analytics.init(analyticsConfig);
 wireAnalyticsEvents();
 
-// Optional observability modules. Imports with side effects — they
-// attach PerformanceObservers / error handlers / scroll listeners and
-// report via Analytics.track(), which is safely opt-out gated above.
-import('./utils/analytics-vitals-init.js');
-import('./utils/analytics-errors-init.js');
-import('./utils/analytics-buffer-init.js');
+// Optional observability modules — only loaded when analytics is enabled.
+if (analyticsConfig.transport !== 'disabled') {
+  import('./utils/analytics-vitals-init.js');
+  import('./utils/analytics-errors-init.js');
+  import('./utils/analytics-buffer-init.js');
+}
 
 // Conditional enhancement imports, from the shared table in
 // lib/lazy-guards.js. This entry gets the 'core' tier: every guard except

@@ -82,12 +82,21 @@ function sendMessage(type) {
 
 function doSend(sw, type, resolve, reject) {
   const channel = new MessageChannel();
-  channel.port1.onmessage = (event) => resolve(event.data);
-  channel.port1.onmessageerror = () => reject(new Error('Message error'));
-  sw.postMessage({ type }, [channel.port2]);
+  const timer = setTimeout(() => {
+    channel.port1.onmessage = null;
+    channel.port1.onmessageerror = null;
+    reject(new Error('SW message timeout'));
+  }, 5000);
 
-  // Timeout after 5s
-  setTimeout(() => reject(new Error('SW message timeout')), 5000);
+  channel.port1.onmessage = (event) => {
+    clearTimeout(timer);
+    resolve(event.data);
+  };
+  channel.port1.onmessageerror = () => {
+    clearTimeout(timer);
+    reject(new Error('Message error'));
+  };
+  sw.postMessage({ type }, [channel.port2]);
 }
 
 /**
@@ -138,9 +147,14 @@ function shouldRegister() {
 
 if (shouldRegister()) {
   const swPath = detectSWPath();
-  window.addEventListener('load', () => {
+  const register = () => {
     registrationPromise = navigator.serviceWorker.register(swPath).catch(err => {
       console.warn('[VB] Service worker registration failed:', err);
     });
-  });
+  };
+  if (document.readyState === 'complete') {
+    register();
+  } else {
+    window.addEventListener('load', register, { once: true });
+  }
 }

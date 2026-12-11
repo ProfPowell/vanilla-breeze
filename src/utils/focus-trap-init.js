@@ -26,11 +26,27 @@
  * </section>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = '[data-focus-trap]';
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])';
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  'iframe',
+  'audio[controls]',
+  'video[controls]',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"]):not([disabled])',
+].join(', ');
 
 /** @type {WeakMap<Element, { cleanup: Function, previousFocus: Element | null }>} */
 const traps = new WeakMap();
+/** @type {HTMLElement[]} */
+const trapStack = [];
 
 /**
  * Initialize focus traps within a root element
@@ -52,13 +68,24 @@ function activateTrap(container) {
 
   function onKeydown(e) {
     if (e.key !== 'Tab') return;
+    if (trapStack[trapStack.length - 1] !== container) return;
 
     const focusable = getFocusable(container);
-    if (!focusable.length) return;
+    if (!focusable.length) {
+      e.preventDefault();
+      return;
+    }
 
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    const active = /** @type {Element} */ (document.activeElement);
+    const active = /** @type {Element | null} */ (document.activeElement);
+    const inside = Boolean(active && container.contains(active) && active !== container);
+
+    if (!inside) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+      return;
+    }
 
     if (e.shiftKey && active === first) {
       e.preventDefault();
@@ -69,20 +96,30 @@ function activateTrap(container) {
     }
   }
 
-  container.addEventListener('keydown', onKeydown);
+  document.addEventListener('keydown', onKeydown);
 
+  let rafId = 0;
   const cleanup = () => {
-    container.removeEventListener('keydown', onKeydown);
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    document.removeEventListener('keydown', onKeydown);
+    const idx = trapStack.indexOf(container);
+    if (idx !== -1) trapStack.splice(idx, 1);
   };
 
+  trapStack.push(container);
   traps.set(container, { cleanup, previousFocus });
 
   // Move focus into the trap
   if (!noAutofocus) {
     // Defer to next frame so the element is fully rendered
-    requestAnimationFrame(() => {
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      if (!traps.has(container) || !container.isConnected) return;
       const autofocusTarget = container.querySelector('[autofocus]');
-      if (autofocusTarget) {
+      if (autofocusTarget && isVisible(/** @type {HTMLElement} */ (autofocusTarget), container)) {
         /** @type {HTMLElement} */ (autofocusTarget).focus();
       } else {
         const focusable = getFocusable(container);
@@ -110,60 +147,51 @@ function deactivateTrap(container) {
 }
 
 /**
+ * Check whether an element is rendered and visible (unlike `offsetParent !== null`,
+ * this correctly includes `position: fixed` controls).
+ * @param {HTMLElement} el
+ * @param {HTMLElement} container
+ * @returns {boolean}
+ */
+function isVisible(el, container) {
+  if (el.hasAttribute('hidden') || el.closest('[hidden], [inert]')) return false;
+  const closedDetails = el.closest('details:not([open])');
+  if (closedDetails && el.closest('summary') !== closedDetails.querySelector(':scope > summary')) {
+    return false;
+  }
+  const style = getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  let parent = el.parentElement;
+  while (parent && parent !== document.documentElement) {
+    if (getComputedStyle(parent).display === 'none') return false;
+    if (parent === container) break;
+    parent = parent.parentElement;
+  }
+  return true;
+}
+
+/**
  * Get all focusable elements within a container
  * @param {HTMLElement} container
  * @returns {HTMLElement[]}
  */
 function getFocusable(container) {
   return /** @type {HTMLElement[]} */ ([...container.querySelectorAll(FOCUSABLE)])
-    .filter(el => el.offsetParent !== null);
+    .filter(el => isVisible(el, container));
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initFocusTraps());
-} else {
-  initFocusTraps();
-}
-
-// Watch for dynamically added/removed focus traps
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    // Handle added nodes
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {HTMLElement} */ (node);
-      if (el.matches(SELECTOR)) activateTrap(el);
-      el.querySelectorAll(SELECTOR).forEach(child => activateTrap(/** @type {HTMLElement} */ (child)));
+registerInit(SELECTOR, activateTrap, {
+  onRemove: (el) => {
+    if (traps.has(el)) deactivateTrap(/** @type {HTMLElement} */ (el));
+  },
+  attributes: ['data-focus-trap'],
+  onAttribute: (el) => {
+    if (el.hasAttribute('data-focus-trap')) {
+      activateTrap(/** @type {HTMLElement} */ (el));
+    } else {
+      deactivateTrap(/** @type {HTMLElement} */ (el));
     }
-
-    // Handle removed nodes — restore focus
-    for (const node of mutation.removedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {HTMLElement} */ (node);
-      if (traps.has(el)) deactivateTrap(el);
-      el.querySelectorAll(SELECTOR).forEach(child => {
-        if (traps.has(child)) deactivateTrap(/** @type {HTMLElement} */ (child));
-      });
-    }
-
-    // Handle attribute changes
-    if (mutation.type === 'attributes' && mutation.attributeName === 'data-focus-trap') {
-      const el = /** @type {HTMLElement} */ (mutation.target);
-      if (el.hasAttribute('data-focus-trap')) {
-        activateTrap(el);
-      } else {
-        deactivateTrap(el);
-      }
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['data-focus-trap'],
+  },
 });
 
 export { initFocusTraps, activateTrap, deactivateTrap };

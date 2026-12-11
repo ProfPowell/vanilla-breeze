@@ -34,15 +34,18 @@ function encodeScore(score) {
 
 // ── Signal scoring ───────────────────────────────────────────────────
 
-function scoreSignals(signals, form, isTouchPrimary) {
+function evaluateSignals(signals, form, isTouchPrimary) {
   let score = 0;
   const elapsed = signals.submitAt - (signals.firstInteractionAt ?? signals.submitAt);
 
-  // Honeypot check
+  // Honeypot check — high-confidence bot indicator
   const honeypot = form.querySelector('[data-honeypot]');
-  if (honeypot && honeypot.value.trim()) score += 80;
+  const honeypotTriggered = Boolean(honeypot && honeypot.value.trim());
+  if (honeypotTriggered) score += 80;
 
-  // Interaction checks
+  // Behavioural interaction checks (advisory only — password managers,
+  // browser autofill, speech-to-text, and keyboard-only users legitimately
+  // submit without keystrokes, mouse movement, or slow timing).
   const filledTextFields = [
     ...form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], textarea'),
   ].filter(i => i.value.trim() && !('honeypot' in i.dataset));
@@ -55,7 +58,19 @@ function scoreSignals(signals, form, isTouchPrimary) {
   if (elapsed < 1000) score += 80;
   else if (elapsed < 3000) score += 50;
 
-  return Math.min(score, 100);
+  return { score: Math.min(score, 100), honeypotTriggered };
+}
+
+function announceVerification(form, message) {
+  let notice = form.querySelector('[data-bot-notice]');
+  if (!notice) {
+    notice = document.createElement('p');
+    notice.dataset.botNotice = '';
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-live', 'polite');
+    form.appendChild(notice);
+  }
+  notice.textContent = message;
 }
 
 // ── Turnstile lazy loading ───────────────────────────────────────────
@@ -127,7 +142,7 @@ export function enhanceBotProtection(form, learned) {
   };
   SIGNALS.set(form, signals);
 
-  const isTouchPrimary = navigator.maxTouchPoints > 0;
+  const isTouchPrimary = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
 
   // Passive signal collection
   form.addEventListener('focusin', (e) => {
@@ -153,7 +168,7 @@ export function enhanceBotProtection(form, learned) {
   // Score and inject on vb:beforesubmit
   form.addEventListener('vb:beforesubmit', (e) => {
     signals.submitAt = Date.now();
-    const score = scoreSignals(signals, form, isTouchPrimary);
+    const { score, honeypotTriggered } = evaluateSignals(signals, form, isTouchPrimary);
 
     // Inject encoded score as hidden field
     let scoreInput = /** @type {HTMLInputElement | null} */ (form.querySelector('[data-bot-score-field]'));
@@ -166,20 +181,31 @@ export function enhanceBotProtection(form, learned) {
     }
     scoreInput.value = encodeScore(score);
 
-    // Escalation
-    if (score >= 80) {
-      // Silent block — prevent submission entirely
+    // Hard-block ONLY when the honeypot was filled. Never silently drop
+    // submissions solely from keyboard/mouse/timing signals, which would
+    // block assistive-technology, autofill, and password-manager users.
+    if (honeypotTriggered) {
       e.preventDefault();
-      // Dispatch a non-cancelable event so authors can react (analytics, etc.)
       form.dispatchEvent(new CustomEvent('vb:botblocked', {
         bubbles: true,
-        detail: { score },
+        detail: { score, reason: 'honeypot' },
       }));
       return;
     }
 
     if (score >= 60 && form.dataset.turnstileSitekey) {
+      announceVerification(form, 'Verifying your submission…');
       loadTurnstile(form, form.dataset.turnstileSitekey);
+    }
+
+    if (score >= 80) {
+      // Advisory signal only — submission proceeds with `_vb_score` attached
+      // so the server can apply additional verification without silently
+      // blocking AT/autofill users.
+      form.dispatchEvent(new CustomEvent('vb:botflagged', {
+        bubbles: true,
+        detail: { score, reason: 'behavioural' },
+      }));
     }
   });
 }
@@ -226,5 +252,7 @@ export function initBotProtection() {
     }
   });
 
-  observer.observe(document.body, { childList: true, subtree: true });
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
 }

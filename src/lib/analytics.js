@@ -165,9 +165,10 @@ function sendBeacon(url, payload) {
  * @property {boolean} allowInIframe
  */
 
-/** @type {{ config: AnalyticsConfig | null, queue: Array<{ kind: string, envelope: object }> }} */
+/** @type {{ config: AnalyticsConfig | null, active: boolean, queue: Array<{ kind: string, envelope: object }> }} */
 const state = {
   config: null,
+  active: false,
   queue: [],
 };
 
@@ -379,15 +380,18 @@ function isInIframe() {
 
 export const Analytics = {
   /**
-   * Initialise the analytics runtime. Safe to call once per page load.
+   * Initialise the analytics runtime. Safe to call multiple times:
+   * - If already active (`transport !== 'disabled'`), subsequent calls are no-ops.
+   * - If previously booted in `'disabled'` mode (e.g. default library boot), a
+   *   later call with `transport: 'beacon'` or `'console'` upgrades and activates
+   *   the runtime.
    * @param {Partial<typeof defaults>} config
    */
   init(config = {}) {
-    if (state.config) return; // idempotent
+    if (state.active) return; // already active — strictly idempotent
+
     const cfg = /** @type {AnalyticsConfig} */ ({ ...defaults, ...config });
-    state.config = cfg;
     if (!globalThis[RUNTIME_KEY]) globalThis[RUNTIME_KEY] = Analytics;
-    queueMicrotask(notifyStatus);
 
     // Sandboxed demos embedded via iframe should not report analytics —
     // every page-view beacon would be a demo load, not a real visit.
@@ -398,14 +402,35 @@ export const Analytics = {
       cfg.autoPageView = false;
       cfg.autoOutboundLinks = false;
       cfg.autoDeclarative = false;
+      if (!state.config) {
+        state.config = cfg;
+        queueMicrotask(notifyStatus);
+      }
       return;
     }
 
-    // Transport 'disabled' means no backend — skip the outbound link
-    // ping wiring so external clicks don't POST to a 404 endpoint.
+    // Transport 'disabled' means no runtime side effects at all: return before
+    // patching history.pushState/replaceState, attaching global listeners, or
+    // starting any MutationObserver. Keep existing config if already disabled.
     if (cfg.transport === 'disabled') {
       cfg.autoOutboundLinks = false;
+      if (!state.config) {
+        state.config = cfg;
+        queueMicrotask(notifyStatus);
+      }
+      return;
     }
+
+    // Outbound link `ping` mutation + document.body observer only apply when
+    // shipping real beacons (never under 'console' or 'disabled').
+    if (cfg.transport !== 'beacon') {
+      cfg.autoOutboundLinks = false;
+    }
+
+    stats.iframeDisabled = false;
+    state.config = cfg;
+    state.active = true;
+    queueMicrotask(notifyStatus);
 
     if (cfg.autoDeclarative) {
       document.addEventListener('click', handleDocumentClick, { capture: true });
@@ -413,8 +438,10 @@ export const Analytics = {
     if (cfg.autoOutboundLinks) {
       instrumentOutboundLinks();
       // Re-scan when DOM changes (SPA, dynamically injected links)
-      const mo = new MutationObserver(() => instrumentOutboundLinks());
-      mo.observe(document.body, { childList: true, subtree: true });
+      if (document.body) {
+        const mo = new MutationObserver(() => instrumentOutboundLinks());
+        mo.observe(document.body, { childList: true, subtree: true });
+      }
     }
     if (cfg.autoPageView) {
       trackPageView();
@@ -431,7 +458,7 @@ export const Analytics = {
    * @param {Record<string, unknown>} [props]
    */
   track(name, props = {}) {
-    if (!state.config) return;
+    if (!state.config || state.config.transport === 'disabled') return;
     if (isOptedOut(state.config)) return;
     if (!shouldSample()) return;
     dispatch('hit', buildEnvelope(name, props));

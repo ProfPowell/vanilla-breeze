@@ -73,19 +73,24 @@ initFormFieldEnhancements();
 // Bot protection (honeypot + behavioural scoring)
 initBotProtection();
 
-// Analytics (first-cut, Phase 1). Transport defaults to 'console' so events
-// are visible in devtools without a backend. Sites that want real ingest
-// call Analytics.init({ transport: 'beacon', endpoint: '/api/analytics' })
-// from their own entry after this module loads, or set the override via
-// window.vbAnalyticsConfig before main.js runs.
-Analytics.init({
-  siteId:    globalThis.vbAnalyticsConfig?.siteId    ?? 'vb-docs',
-  transport: globalThis.vbAnalyticsConfig?.transport ?? 'console',
+// Analytics — disabled by default in library bundles so consumer sites never
+// get console spam, history patching, or unsolicited pings. Enable via
+// `window.vbAnalyticsConfig = { transport: 'beacon', siteId: '...' }` before
+// this module loads, or call `Analytics.init({ transport: 'beacon', ... })`
+// afterwards.
+const analyticsConfig = {
+  ...globalThis.vbAnalyticsConfig,
+  siteId:    globalThis.vbAnalyticsConfig?.siteId    ?? 'default',
+  transport: globalThis.vbAnalyticsConfig?.transport ?? 'disabled',
   endpoint:  globalThis.vbAnalyticsConfig?.endpoint  ?? '/api/analytics',
-});
+};
+Analytics.init(analyticsConfig);
 wireAnalyticsEvents();
 
 // Optional observability modules — Web Vitals + runtime errors + engagement.
-import('./utils/analytics-vitals-init.js');
-import('./utils/analytics-errors-init.js');
-import('./utils/analytics-buffer-init.js');
+// Only loaded when analytics is explicitly enabled.
+if (analyticsConfig.transport !== 'disabled') {
+  import('./utils/analytics-vitals-init.js');
+  import('./utils/analytics-errors-init.js');
+  import('./utils/analytics-buffer-init.js');
+}
