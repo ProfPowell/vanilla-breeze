@@ -14,9 +14,30 @@ against Cloudflare Pages Functions + D1.
 | `GET`  | `/api/analytics/stats`    | `stats.js` | JSON aggregate for the dashboard              |
 | `GET`  | `/api/analytics/popular`  | `popular.js` | Public most-visited list for `<popularity-index>` (`?window=24h\|7d\|30d&limit=1-50`) |
 
-`/api/analytics/hit`, `/click`, and `/events` are exempt from the Basic
-Auth middleware (they accept unauthenticated beacons). `/api/analytics/stats`
-stays behind the gate so dashboard access requires the site password.
+## Authentication (`functions/_middleware.js`)
+
+Root [`functions/_middleware.js`](../../_middleware.js) enforces fail-closed authentication across protected analytics endpoints while preserving public beacons and `/go/*` handlers:
+
+- **Public write-only analytics ingestion (no auth required):** `POST` (and `OPTIONS` preflight) to `/api/analytics/hit`, `/api/analytics/click`, and `/api/analytics/events`.
+- **Public read-only popularity widget feed (no auth required):** `GET`, `HEAD`, and `OPTIONS` to `/api/analytics/popular`.
+- **Authenticated admin routes:** `GET /api/analytics/stats` (and any other non-public `/api/analytics/*` route) require admin credentials.
+- **`/go/*` service relay routes:** Passed through to their dedicated origin/CORS guard (`functions/_lib/go/guard.js`) and server-secret auth (`GO_EMAIL_SECRET`, see [`wrangler.toml`](../../../wrangler.toml)), with `Cache-Control: no-store` enforced on responses.
+
+Configure at least one authentication mechanism via Cloudflare Pages secrets (`wrangler pages secret put ...` or Pages → Settings → Environment variables):
+
+| Secret / Env Var | Purpose |
+| ---------------- | ------- |
+| `VB_ADMIN_TOKEN` | Bearer token accepted via `Authorization: Bearer <token>` |
+| `VB_STATS_USER` + `VB_STATS_PASS` | HTTP Basic Auth credentials accepted via `Authorization: Basic ...` |
+
+**Fail-closed behavior:** If neither `VB_ADMIN_TOKEN` nor both `VB_STATS_USER` and `VB_STATS_PASS` are configured, protected analytics endpoints return `503 Service Unavailable`. Missing or invalid credentials return `401 Unauthorized`. Comparisons use constant-time SHA-256 digest matching, and request paths are normalized (percent-decoding, backslash replacement, POSIX `.` / `..` resolution) before route classification.
+
+## Payload limits
+
+- `POST /api/analytics/hit`: max 8 KiB request body (`413` if exceeded)
+- `POST /api/analytics/events`: max 64 KiB request body (`413` if exceeded; max 50 events per batch)
+- `POST /api/analytics/click` (`application/json`): max 4 KiB request body (`413` if exceeded)
+- `props` JSON on hits/events: capped at 4096 serialized UTF-8 bytes, max 32 keys, max depth 2, cycle-safe.
 
 ## One-time Cloudflare setup
 

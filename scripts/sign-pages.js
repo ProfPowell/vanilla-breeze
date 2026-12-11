@@ -25,11 +25,15 @@
  *
  * Environment:
  *   VB_PRIVATE_KEY_JWK   Path to a JWK file with the signing key.
- *                        Default: scripts/demo-keys/vb-release-demo.private.jwk
+ *                        Default in local dev: scripts/demo-keys/vb-release-demo.private.jwk
+ *   VB_ALLOW_DEMO_KEY    Set to `1` to explicitly allow the public demo key
+ *                        when `CF_PAGES=1` or `CI=true`.
  *
- * The default key is a publicly-checked-in DEMO key. Read its `metadata.warning`
- * before deploying anywhere that visitors might mistake the badge for an
- * authorship attestation.
+ * Production / CI guard:
+ *   When `CF_PAGES=1` or `CI=true` and `VB_PRIVATE_KEY_JWK` is unset (or points
+ *   to a demo key), the signer fails with a non-zero exit code unless
+ *   `VB_ALLOW_DEMO_KEY=1` is explicitly set. Local development continues to
+ *   fall back to the committed demo key.
  *
  * The signer skips:
  *   - HTML files with no <article data-signable> or other [data-signable]
@@ -38,7 +42,7 @@
  *     (idempotent re-runs are safe)
  */
 
-import { readFile, writeFile, readdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, join, relative, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -55,16 +59,23 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const ROOT = resolve(__dirname, '..');
 
+export const DEMO_KEY_PATH = resolve(ROOT, 'scripts/demo-keys/vb-release-demo.private.jwk');
 const ALGORITHM = 'ECDSA-P256-SHA256';
 
 /* ─────────────────────────────────────────── arg parsing ── */
 
-function parseArgs(argv) {
+/**
+ * Parse CLI arguments for sign-pages.
+ *
+ * @param {string[]} argv
+ * @returns {{ distDir: string, strict: boolean, keyUrl: string | null, keyId: string | null, quiet: boolean, dryRun: boolean }}
+ */
+export function parseArgs(argv) {
   const args = {
     distDir: 'site/dist/pages',
     strict: false,
-    keyUrl: null,
-    keyId: null,
+    keyUrl: /** @type {string | null} */ (null),
+    keyId: /** @type {string | null} */ (null),
     quiet: false,
     dryRun: false
   };
@@ -74,8 +85,8 @@ function parseArgs(argv) {
     if (a === '--strict') args.strict = true;
     else if (a === '--quiet') args.quiet = true;
     else if (a === '--dry-run') args.dryRun = true;
-    else if (a === '--key-url') args.keyUrl = argv[++i];
-    else if (a === '--key-id') args.keyId = argv[++i];
+    else if (a === '--key-url') args.keyUrl = argv[++i] ?? null;
+    else if (a === '--key-id') args.keyId = argv[++i] ?? null;
     else if (a.startsWith('--')) {
       throw new Error(`Unknown option: ${a}`);
     } else {
@@ -88,13 +99,64 @@ function parseArgs(argv) {
 
 /* ─────────────────────────────────────────── key loading ── */
 
-async function loadPrivateKey(args) {
-  const path = process.env.VB_PRIVATE_KEY_JWK
-    || resolve(ROOT, 'scripts/demo-keys/vb-release-demo.private.jwk');
+/**
+ * Detect whether execution is inside Cloudflare Pages or CI.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {boolean}
+ */
+export function isProductionOrCI(env = process.env) {
+  return env?.CF_PAGES === '1' || env?.CI === 'true';
+}
+
+/**
+ * Resolve the private signing JWK path, failing closed in CI / Cloudflare Pages
+ * unless `VB_PRIVATE_KEY_JWK` is set or `VB_ALLOW_DEMO_KEY=1` is explicitly enabled.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+export function resolvePrivateKeyPath(env = process.env) {
+  const configured = typeof env?.VB_PRIVATE_KEY_JWK === 'string'
+    ? env.VB_PRIVATE_KEY_JWK.trim()
+    : '';
+  if (configured) {
+    return resolve(configured);
+  }
+
+  if (isProductionOrCI(env) && env?.VB_ALLOW_DEMO_KEY !== '1') {
+    throw new Error(
+      `Refusing to fall back to the committed public demo signing key in CI/Cloudflare Pages ` +
+      `(CF_PAGES=${env?.CF_PAGES ?? ''}, CI=${env?.CI ?? ''}). ` +
+      `Set VB_PRIVATE_KEY_JWK to a production JWK path, or set VB_ALLOW_DEMO_KEY=1 to explicitly allow the demo key.`
+    );
+  }
+
+  return DEMO_KEY_PATH;
+}
+
+/**
+ * Load and import the ECDSA P-256 private key for page signing.
+ *
+ * @param {{ keyId?: string | null, keyUrl?: string | null }} [args]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Promise<{ key: CryptoKey, kid: string, keyUrl: string, isDemo: boolean, sourcePath: string }>}
+ */
+export async function loadPrivateKey(args = {}, env = process.env) {
+  const path = resolvePrivateKeyPath(env);
   if (!existsSync(path)) {
     throw new Error(`Private key not found: ${path}`);
   }
   const jwk = JSON.parse(await readFile(path, 'utf-8'));
+  const isDemo = Boolean(jwk.metadata?.warning?.toLowerCase().includes('demo'));
+
+  if (isDemo && isProductionOrCI(env) && env?.VB_ALLOW_DEMO_KEY !== '1') {
+    throw new Error(
+      `Refusing to sign with a demo key (${relative(ROOT, path)}) in CI/Cloudflare Pages. ` +
+      `Provide a non-demo key via VB_PRIVATE_KEY_JWK, or set VB_ALLOW_DEMO_KEY=1 to override.`
+    );
+  }
+
   const kid = args.keyId || jwk.kid || 'unknown';
   const keyUrl = args.keyUrl || `/.well-known/content-keys/${kid}.jwk`;
 
@@ -110,8 +172,6 @@ async function loadPrivateKey(args) {
     ['sign']
   );
 
-  const isDemo = jwk.metadata?.warning?.toLowerCase().includes('demo');
-
   return { key, kid, keyUrl, isDemo, sourcePath: path };
 }
 
@@ -123,6 +183,14 @@ function bytesToBase64(bytes) {
   return btoa(s);
 }
 
+/**
+ * Canonicalize and sign a single HTML page if it contains `[data-signable]`
+ * and is not already signed.
+ *
+ * @param {string} html
+ * @param {{ key: CryptoKey, kid: string, keyUrl: string }} opts
+ * @returns {Promise<Record<string, any>>}
+ */
 export async function signPage(html, opts) {
   const { document } = parseHTML(html);
 
@@ -221,6 +289,11 @@ async function* walkHtml(dir) {
 
 async function main(argv) {
   const args = parseArgs(argv);
+
+  /* Enforce CI/production signing key guard early before checking distDir so
+     misconfigured CI/CF Pages builds fail immediately with a clear error. */
+  resolvePrivateKeyPath(process.env);
+
   /* Resolve dist dir relative to CWD so this script works whether invoked
      from repo root (`node scripts/sign-pages.js site/dist/pages`) or from
      site/ (`node ../scripts/sign-pages.js dist/pages`). */
@@ -231,7 +304,7 @@ async function main(argv) {
     process.exit(args.strict ? 1 : 0);
   }
 
-  const keyOpts = await loadPrivateKey(args);
+  const keyOpts = await loadPrivateKey(args, process.env);
   if (!args.quiet) {
     const mode = args.strict ? 'strict' : 'lenient';
     const demo = keyOpts.isDemo ? ' [DEMO KEY]' : '';
@@ -256,7 +329,7 @@ async function main(argv) {
       continue;
     }
 
-    if (result.skipped) {
+    if ('skipped' in result) {
       summary.skipped += 1;
       if (!args.quiet && process.env.VB_SIGN_VERBOSE) {
         console.log(`[sign-pages] skip  ${relative(ROOT, file)} (${result.skipped})`);
@@ -264,7 +337,7 @@ async function main(argv) {
       continue;
     }
 
-    if (result.signed) {
+    if ('signed' in result && result.signed) {
       summary.signed += 1;
       if (!args.dryRun) {
         await writeFile(file, result.html, 'utf-8');
@@ -286,10 +359,10 @@ async function main(argv) {
   }
 }
 
-/* Run only as a CLI; importing (tests) just exposes signPage. */
+/* Run only as a CLI; importing (tests) just exposes signPage and key guards. */
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((err) => {
-    console.error('[sign-pages] fatal:', err);
+    console.error('[sign-pages] fatal:', err?.message ?? err);
     process.exit(1);
   });
 }

@@ -13,8 +13,21 @@
  * D1 writes are cheap and cross-Worker transactions would be racy.
  */
 
-import { getDB, sanitizePath, extractDomain, noContent } from '../../_lib/sanitize.js';
+import {
+  getDB,
+  sanitizePath,
+  extractDomain,
+  readBoundedJson,
+  MAX_CLICK_BODY_BYTES,
+  noContent,
+} from '../../_lib/sanitize.js';
 
+/**
+ * Handle POST /api/analytics/click.
+ *
+ * @param {{ request: Request, env: Record<string, any>, waitUntil: (p: Promise<unknown>) => void }} context
+ * @returns {Promise<Response>}
+ */
 export async function onRequestPost({ request, env, waitUntil }) {
   const db = getDB(env);
   if (!db) return noContent();
@@ -33,8 +46,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
     toDomain = extractDomain(request.headers.get('ping-to') ?? '');
     href     = request.headers.get('ping-to') ?? null;
   } else if (contentType.startsWith('application/json')) {
-    const body = await request.json().catch(() => null);
-    if (!body) return new Response(null, { status: 400 });
+    const parsed = await readBoundedJson(request, MAX_CLICK_BODY_BYTES);
+    if (!parsed.ok) return new Response(null, { status: parsed.status });
+    const body = parsed.data;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return new Response(null, { status: 400 });
     site     = String(body.site ?? body.s ?? 'default').slice(0, 64);
     fromPage = sanitizePath(body.path ?? body.from ?? '/');
     toDomain = extractDomain(body.props?.to ?? body.to ?? '');

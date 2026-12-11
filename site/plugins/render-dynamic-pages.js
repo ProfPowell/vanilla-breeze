@@ -29,13 +29,36 @@ function truncate(text, max = 50) {
   return value.length > max ? `${value.slice(0, max)}...` : value;
 }
 
-function renderPerformanceSection(report = {}) {
-  const artifacts = Object.entries(report.artifacts || {});
+const VALID_STATUSES = new Set(['full', 'partial', 'none', 'untested']);
+
+function formatStatus(raw) {
+  const status = VALID_STATUSES.has(raw) ? raw : 'none';
+  const label = status === 'full'
+    ? 'Full'
+    : status === 'partial'
+      ? 'Partial'
+      : status === 'untested'
+        ? 'Untested'
+        : 'None';
+  return { status, label };
+}
+
+/**
+ * Render the Bundle Inventory section for `/docs/performance/`.
+ *
+ * @param {Record<string, any> | null | undefined} [report]
+ * @returns {string}
+ */
+export function renderPerformanceSection(report = {}) {
+  /** @type {Record<string, any>} */
+  const safeReport = report && typeof report === 'object' ? report : {};
+  /** @type {Array<[string, Record<string, any>]>} */
+  const artifacts = Object.entries(safeReport.artifacts || {});
   const topLevel = artifacts.filter(([name]) => !name.startsWith('themes/') && !name.startsWith('components/'));
   const themes = artifacts.filter(([name]) => name.startsWith('themes/'));
   const components = artifacts.filter(([name]) => name.startsWith('components/'));
 
-  const renderMainRows = () => topLevel.map(([name, data]) => {
+  const renderMainRows = () => topLevel.map(([name, data = {}]) => {
     const budget = data.budget ? formatKb(data.budget) : '--';
     const status = data.status === 'ok'
       ? 'OK'
@@ -53,7 +76,8 @@ function renderPerformanceSection(report = {}) {
       </tr>`;
   }).join('\n');
 
-  const renderSimpleRows = (rows) => rows.map(([name, data]) => `<tr>
+  /** @param {Array<[string, Record<string, any>]>} rows */
+  const renderSimpleRows = (rows) => rows.map(([name, data = {}]) => `<tr>
           <td><code>${escapeHtml(name)}</code></td>
           <td>${formatKb(data.gzip)}</td>
           <td>${formatKb(data.brotli)}</td>
@@ -73,13 +97,13 @@ function renderPerformanceSection(report = {}) {
     </thead>
     <tbody>
 ${renderMainRows()}
-    </tbody>${report.totals && Object.keys(report.totals).length ? `
+    </tbody>${safeReport.totals && Object.keys(safeReport.totals).length ? `
     <tfoot>
       <tr>
         <th>Total</th>
-        <td>${formatKb(report.totals.raw)}</td>
-        <td>${formatKb(report.totals.gzip)}</td>
-        <td>${formatKb(report.totals.brotli)}</td>
+        <td>${formatKb(safeReport.totals.raw)}</td>
+        <td>${formatKb(safeReport.totals.gzip)}</td>
+        <td>${formatKb(safeReport.totals.brotli)}</td>
         <td></td>
         <td></td>
       </tr>
@@ -135,9 +159,18 @@ ${renderSimpleRows(components)}
 </section>`;
 }
 
-function renderResilienceSections(resilience = {}) {
-  const dimensions = resilience.dimensions || [];
-  const components = resilience.components || [];
+/**
+ * Render the Component Matrix, Dimensions, and Component Notes sections
+ * for `/docs/architecture/resilience-matrix/`.
+ *
+ * @param {Record<string, any> | null | undefined} [resilience]
+ * @returns {{ matrix: string, dimensions: string, notes: string }}
+ */
+export function renderResilienceSections(resilience = {}) {
+  /** @type {Record<string, any>} */
+  const safeResilience = resilience && typeof resilience === 'object' ? resilience : {};
+  const dimensions = Array.isArray(safeResilience.dimensions) ? safeResilience.dimensions : [];
+  const components = Array.isArray(safeResilience.components) ? safeResilience.components : [];
 
   const thead = dimensions.map((dim) => (
     `<th><tool-tip>${escapeHtml(dim.label)}<span role="tooltip">${escapeHtml(dim.description)}</span></tool-tip></th>`
@@ -145,13 +178,13 @@ function renderResilienceSections(resilience = {}) {
 
   const tbody = components.map((comp) => {
     const cells = dimensions.map((dim) => {
-      const status = comp[dim.key] || 'none';
-      const label = status === 'full' ? 'Full' : status === 'partial' ? 'Partial' : 'None';
-      return `<td data-status="${status}">${label}</td>`;
+      const { status, label } = formatStatus(comp[dim.key]);
+      return `<td data-status="${escapeHtml(status)}">${label}</td>`;
     }).join('');
 
-    const notesCell = comp.notes
-      ? `<td><a href="#note-${escapeHtml(comp.name)}">${escapeHtml(truncate(comp.notes))}</a></td>`
+    const note = typeof comp.notes === 'string' ? comp.notes.trim() : '';
+    const notesCell = note
+      ? `<td><a href="#note-${escapeHtml(comp.name)}">${escapeHtml(truncate(note))}</a></td>`
       : '<td>&mdash;</td>';
 
     return `<tr><td><code>&lt;${escapeHtml(comp.name)}&gt;</code></td>${cells}${notesCell}</tr>`;
@@ -163,10 +196,10 @@ function renderResilienceSections(resilience = {}) {
   )).join('\n');
 
   const notesList = components
-    .filter((comp) => comp.notes)
+    .filter((comp) => typeof comp.notes === 'string' && comp.notes.trim().length > 0)
     .map((comp) => (
       `<dt id="note-${escapeHtml(comp.name)}"><code>&lt;${escapeHtml(comp.name)}&gt;</code></dt>
-    <dd>${escapeHtml(comp.notes)}</dd>`
+    <dd>${escapeHtml(comp.notes.trim())}</dd>`
     ))
     .join('\n');
 
@@ -243,7 +276,10 @@ function renderChangelog(markdown) {
     const label = r.anchor === 'unreleased' ? 'Unreleased' : `v${escapeHtml(r.version)}`;
     const headingId = `${r.anchor}-heading`;
     const badges = [...new Map(
-      r.groups.map((g) => groupBadge(g.heading)).filter(Boolean).map((b) => [b.label, b]),
+      r.groups.flatMap((g) => {
+        const badge = groupBadge(g.heading);
+        return badge ? [/** @type {[string, { label: string, cls: string }]} */ ([badge.label, badge])] : [];
+      }),
     ).values()];
     const badgeList = badges.length
       ? `<ul class="inline change-badges" aria-label="What changed">${badges
@@ -325,7 +361,7 @@ function a11yComponents(registry, webComponents) {
 
 function componentLabel(c) {
   const tag = `<code>&lt;${escapeHtml(c.name)}&gt;</code>`;
-  return c.href ? `<a href="${c.href}">${tag}</a>` : tag;
+  return c.href ? `<a href="${escapeHtml(c.href)}">${tag}</a>` : tag;
 }
 
 function patternLabel(c) {
@@ -347,7 +383,7 @@ function renderA11yKeyboard(components) {
 ${rows}
     </tbody>
   </table>
-  ${c.href ? `<p><a href="${c.href}">${escapeHtml(c.name)} documentation</a></p>` : ''}
+  ${c.href ? `<p><a href="${escapeHtml(c.href)}">${escapeHtml(c.name)} documentation</a></p>` : ''}
 </details>`;
   }).join('\n');
   return `<p>${withKeys.length} components handle keys of their own. Open one to see them.</p>
@@ -384,44 +420,55 @@ ${rows}
 }
 
 export class RenderDynamicPages {
-  constructor({ file, data }) {
+  /**
+   * @param {{ file?: { src?: string, path?: string }, data?: Record<string, any> }} [options]
+   */
+  constructor({ file, data } = {}) {
     this.file = file;
-    this.data = data;
+    this.data = data || {};
   }
 
+  /**
+   * Populate dynamic sections on matching HTML files in place.
+   *
+   * @returns {Promise<void>}
+   */
   async init() {
-    if (!this.file?.src || !this.file.path?.endsWith('.html')) return;
+    const file = this.file;
+    if (!file?.src || !file.path?.endsWith('.html')) return;
 
-    const path = this.file.path;
+    const normalizedPath = file.path.replace(/\\/g, '/');
 
-    if (path.includes('docs/performance/index')) {
-      this.file.src = this.file.src.replace(
+    if (normalizedPath.includes('docs/performance/index')) {
+      const rendered = renderPerformanceSection(this.data?.budgetReport);
+      file.src = file.src.replace(
         /<section>\s*<h2>Bundle Inventory<\/h2>[\s\S]*?<\/section>/,
-        renderPerformanceSection(this.data.budgetReport),
+        () => rendered,
       );
     }
 
-    if (path.includes('docs/architecture/resilience-matrix')) {
-      const rendered = renderResilienceSections(this.data.resilience);
-      this.file.src = this.file.src
-        .replace(/<section>\s*<h2>Component Matrix<\/h2>[\s\S]*?<\/section>/, rendered.matrix)
-        .replace(/<section>\s*<h2>Dimensions<\/h2>[\s\S]*?<\/section>/, rendered.dimensions)
-        .replace(/<section>\s*<h2>Component Notes<\/h2>[\s\S]*?<\/section>/, rendered.notes);
+    if (normalizedPath.includes('docs/architecture/resilience-matrix')) {
+      const rendered = renderResilienceSections(this.data?.resilience);
+      file.src = file.src
+        .replace(/<section>\s*<h2>Component Matrix<\/h2>[\s\S]*?<\/section>/, () => rendered.matrix)
+        .replace(/<section>\s*<h2>Dimensions<\/h2>[\s\S]*?<\/section>/, () => rendered.dimensions)
+        .replace(/<section>\s*<h2>Component Notes<\/h2>[\s\S]*?<\/section>/, () => rendered.notes);
     }
 
-    if ([A11Y_KEYBOARD_MARKER, A11Y_ARIA_MARKER, A11Y_ANNOUNCE_MARKER].some((marker) => this.file.src.includes(marker))) {
+    if ([A11Y_KEYBOARD_MARKER, A11Y_ARIA_MARKER, A11Y_ANNOUNCE_MARKER].some((marker) => file.src?.includes(marker))) {
       const { default: registry } = await import(REGISTRY_PATH);
-      const components = a11yComponents(registry, this.data.webComponents);
-      this.file.src = this.file.src
+      const components = a11yComponents(registry, this.data?.webComponents);
+      file.src = file.src
         .replace(A11Y_KEYBOARD_MARKER, () => renderA11yKeyboard(components))
         .replace(A11Y_ARIA_MARKER, () => renderA11yAria(components))
         .replace(A11Y_ANNOUNCE_MARKER, () => renderA11yAnnouncements(components));
     }
 
-    if (this.file.src.includes(CHANGELOG_MARKER)) {
-      this.file.src = this.file.src.replace(
+    if (file.src.includes(CHANGELOG_MARKER)) {
+      const renderedChangelog = renderChangelog(readFileSync(CHANGELOG_PATH, 'utf-8'));
+      file.src = file.src.replace(
         CHANGELOG_MARKER,
-        renderChangelog(readFileSync(CHANGELOG_PATH, 'utf-8')),
+        () => renderedChangelog,
       );
     }
 

@@ -12,11 +12,19 @@
  *     props:    object
  *   }
  *
- * Response: 204 on success, 400 on malformed body.
+ * Response: 204 on success, 400 on malformed body, 413 on oversized body.
  */
 
 import { checkUnique, pruneOldData } from '../../_lib/daily-hash.js';
-import { getDB, sanitizePath, stringifyProps, noContent } from '../../_lib/sanitize.js';
+import {
+  getDB,
+  sanitizePath,
+  sanitizeTaxon,
+  stringifyProps,
+  readBoundedJson,
+  MAX_HIT_BODY_BYTES,
+  noContent,
+} from '../../_lib/sanitize.js';
 
 // Probability that a given hit triggers amortised cleanup of expired
 // daily_uniques / stale daily_salts. Tuned so that at >~200 hits/day we
@@ -24,12 +32,23 @@ import { getDB, sanitizePath, stringifyProps, noContent } from '../../_lib/sanit
 // scheduled Worker. Safe to over-run: the DELETEs are idempotent.
 const PRUNE_PROBABILITY = 0.005;
 
+/**
+ * Handle POST /api/analytics/hit.
+ *
+ * @param {{ request: Request & { cf?: { country?: string } }, env: any, waitUntil: (p: Promise<unknown>) => void }} context
+ * @returns {Promise<Response>}
+ */
 export async function onRequestPost({ request, env, waitUntil }) {
   const db = getDB(env);
   if (!db) return noContent(); // binding missing — swallow silently
 
-  const body = await request.json().catch(() => null);
-  if (!body || typeof body !== 'object' || !body.name) {
+  const parsed = await readBoundedJson(request, MAX_HIT_BODY_BYTES);
+  if (!parsed.ok) {
+    return new Response(null, { status: parsed.status });
+  }
+
+  const body = parsed.data;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !body.name) {
     return new Response(null, { status: 400 });
   }
 
@@ -43,7 +62,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const eventName = String(body.name).slice(0, 128);
   const isPageView = eventName === 'page.view';
   const screenWidth = Number(body.props?.screenWidth ?? body.context?.screenWidth ?? 0);
-  const tx = body.context ?? {};
+  const tx = body.context && typeof body.context === 'object' ? body.context : {};
   const props = stringifyProps(body.props);
 
   try {
@@ -68,11 +87,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
       country,
       isUnique ? 1 : 0,
       props,
-      tx.persona ?? null,
-      tx.activity ?? null,
-      tx.topic ?? null,
-      tx.content ?? null,
-      tx.stage ?? null,
+      sanitizeTaxon(tx.persona),
+      sanitizeTaxon(tx.activity),
+      sanitizeTaxon(tx.topic),
+      sanitizeTaxon(tx.content),
+      sanitizeTaxon(tx.stage),
       Date.now(),
     );
 

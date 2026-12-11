@@ -7,16 +7,36 @@
  * catalog unified at query time).
  *
  * Body shape: `{ site, events: [envelope, envelope, ...] }`.
+ * Response: 204 on success, 400 on malformed body, 413 on oversized body.
  */
 
-import { getDB, sanitizePath, stringifyProps, noContent } from '../../_lib/sanitize.js';
+import {
+  getDB,
+  sanitizePath,
+  sanitizeTaxon,
+  stringifyProps,
+  readBoundedJson,
+  MAX_EVENTS_BODY_BYTES,
+  noContent,
+} from '../../_lib/sanitize.js';
 
+/**
+ * Handle POST /api/analytics/events.
+ *
+ * @param {{ request: Request & { cf?: { country?: string } }, env: any, waitUntil: (p: Promise<unknown>) => void }} context
+ * @returns {Promise<Response>}
+ */
 export async function onRequestPost({ request, env, waitUntil }) {
   const db = getDB(env);
   if (!db) return noContent();
 
-  const body = await request.json().catch(() => null);
-  if (!body || !Array.isArray(body.events) || body.events.length === 0) {
+  const parsed = await readBoundedJson(request, MAX_EVENTS_BODY_BYTES);
+  if (!parsed.ok) {
+    return new Response(null, { status: parsed.status });
+  }
+
+  const body = parsed.data;
+  if (!body || typeof body !== 'object' || !Array.isArray(body.events) || body.events.length === 0) {
     return new Response(null, { status: 400 });
   }
 
@@ -31,23 +51,31 @@ export async function onRequestPost({ request, env, waitUntil }) {
      VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
   );
 
-  const rows = body.events.slice(0, 50).map((e) => {
-    const tx = e.context ?? {};
-    return stmt.bind(
-      siteId,
-      String(e.name ?? 'unknown').slice(0, 128),
-      sanitizePath(e.path ?? '/'),
-      typeof e.referrer === 'string' ? e.referrer.slice(0, 512) : '',
-      country,
-      stringifyProps(e.props),
-      tx.persona ?? null,
-      tx.activity ?? null,
-      tx.topic ?? null,
-      tx.content ?? null,
-      tx.stage ?? null,
-      e.ts ?? now,
-    );
-  });
+  const rows = body.events
+    .slice(0, 50)
+    .filter((e) => e && typeof e === 'object')
+    .map((e) => {
+      const tx = e.context && typeof e.context === 'object' ? e.context : {};
+      const ts = typeof e.ts === 'number' && Number.isFinite(e.ts) ? e.ts : now;
+      return stmt.bind(
+        siteId,
+        String(e.name ?? 'unknown').slice(0, 128),
+        sanitizePath(e.path ?? '/'),
+        typeof e.referrer === 'string' ? e.referrer.slice(0, 512) : '',
+        country,
+        stringifyProps(e.props),
+        sanitizeTaxon(tx.persona),
+        sanitizeTaxon(tx.activity),
+        sanitizeTaxon(tx.topic),
+        sanitizeTaxon(tx.content),
+        sanitizeTaxon(tx.stage),
+        ts,
+      );
+    });
+
+  if (rows.length === 0) {
+    return new Response(null, { status: 400 });
+  }
 
   try {
     waitUntil(db.batch(rows));

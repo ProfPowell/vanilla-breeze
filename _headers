@@ -67,8 +67,31 @@
 /api/analytics/*
   Cache-Control: no-store
 
-# ── HTML pages — short cache, let the browser revalidate ───────────
+# ── Service relay endpoints — never cache ──────────────────────────
+/go/*
+  Cache-Control: no-store
+
+# ── HTML pages + global security headers ───────────────────────────
 # Page content changes with each deploy; we want users to see updates
 # quickly. must-revalidate ensures they check with the edge every time.
+#
+# CSP notes:
+# - `'unsafe-inline'` for script-src/style-src is currently required because
+#   Cook SSG emits static inline theme-boot and analytics-config scripts,
+#   inline onload/onerror attributes in site/src/includes/head.html, and
+#   inline <style>/style= declarations across docs and demo pages without
+#   per-request nonces.
+# - `'wasm-unsafe-eval'` is required by Pagefind's WebAssembly search index.
+# - Core fonts are self-hosted ('self'); Google Fonts origins cover optional
+#   icon/kawaii packs. External script/frame origins cover documented embeds
+#   (jsDelivr/unpkg demos, YouTube, OpenStreetMap, and <social-embed> frames).
+# - Tighten script-src to hashes/nonces once inline boot handlers are moved
+#   to external scripts.
 /*
   Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://www.openstreetmap.org https://embed.bsky.app https://platform.twitter.com https://www.instagram.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'

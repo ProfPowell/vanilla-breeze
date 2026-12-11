@@ -17,6 +17,12 @@ const WINDOWS = {
   '30d': 30 * 24 * 60 * 60 * 1000,
 };
 
+/**
+ * Handle GET /api/analytics/stats.
+ *
+ * @param {{ request: Request, env: Record<string, any> }} context
+ * @returns {Promise<Response>}
+ */
 export async function onRequestGet({ request, env }) {
   const db = getDB(env);
   if (!db) {
@@ -57,10 +63,11 @@ export async function onRequestGet({ request, env }) {
         propsBreakdown: rows?.results ?? [],
       });
     } catch (err) {
+      console.error('[analytics/stats] event props query failed:', err?.message ?? err);
       return json({
         ok: false,
-        error: `Event props query failed: ${err?.message ?? err}`,
-      }, { status: 503 });
+        error: 'Internal analytics query error.',
+      }, { status: 500 });
     }
   }
 
@@ -182,15 +189,11 @@ export async function onRequestGet({ request, env }) {
       ).bind(site, since).all(),
     ]);
   } catch (err) {
-    const msg = err?.message ?? String(err);
-    const missingTable = /no such table/i.test(msg);
+    console.error('[analytics/stats] query failed:', err?.message ?? err);
     return json({
       ok: false,
-      error: missingTable
-        ? 'D1 tables not found. Apply migrations: `npx wrangler d1 migrations apply vanilla-breeze-analytics --remote`.'
-        : `D1 query failed: ${msg}`,
-      hint: 'See functions/api/analytics/README.md for setup steps.',
-    }, { status: 503 });
+      error: 'Internal analytics query error.',
+    }, { status: 500 });
   }
 
   const [totals, topPages, topEvents, topReferrers, topCountries, topClicks, recent, vitals, errors, timeseries, engagement] = results;
