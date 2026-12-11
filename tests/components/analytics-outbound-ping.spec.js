@@ -15,8 +15,9 @@ async function load(page, { consent }) {
   await page.route('**/src/**', (route) => route.fulfill({
     path: join(REPO, decodeURIComponent(new URL(route.request().url()).pathname)),
   }));
-  // Outbound navigations are cancelled; the test only reads the attribute.
+  // Outbound navigations and analytics beacons are intercepted locally.
   await page.route('https://example.org/**', (route) => route.abort());
+  await page.route('**/api/analytics/**', (route) => route.fulfill({ status: 204, body: '' }));
   const url = `/__analytics-ping-${Math.random().toString(36).slice(2)}.html`;
   await page.route(`**${url}`, (route) => route.fulfill({
     status: 200,
@@ -25,7 +26,7 @@ async function load(page, { consent }) {
       <script type="module">
         import { Analytics } from '/src/lib/analytics.js';
         window.__consent = ${consent};
-        Analytics.init({ endpoint: '/api/analytics', siteId: 't', transport: 'console',
+        Analytics.init({ endpoint: '/api/analytics', siteId: 't', transport: 'beacon',
           autoPageView: false, autoOutboundLinks: true, consent: () => window.__consent });
         window.__ready = true;
       </script></head><body>

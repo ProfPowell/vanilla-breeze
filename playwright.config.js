@@ -1,4 +1,4 @@
-import { defineConfig } from 'playwright/test';
+import { defineConfig, devices } from 'playwright/test';
 
 export default defineConfig({
   testDir: './tests',
@@ -33,6 +33,14 @@ export default defineConfig({
     {
       name: 'mobile',
       use: { viewport: { width: 375, height: 667 } },
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 720 } },
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 720 } },
     },
   ],
 });
