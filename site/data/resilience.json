@@ -1,11 +1,35 @@
 {
   "dimensions": [
-    { "key": "noJs", "label": "No-JS", "description": "Content and purpose accessible without JavaScript" },
-    { "key": "noCss", "label": "No-CSS", "description": "HTML structure logical and readable without stylesheets" },
-    { "key": "upgradeGap", "label": "Upgrade Gap", "description": ":not(:defined) CSS prevents layout shift during upgrade" },
-    { "key": "keyboard", "label": "Keyboard", "description": "Full feature set operable by keyboard alone" },
-    { "key": "screenReader", "label": "Screen Reader", "description": "Tested with at least one screen reader" },
-    { "key": "rtl", "label": "RTL", "description": "Layout correct with dir=rtl" }
+    {
+      "key": "noJs",
+      "label": "No-JS",
+      "description": "Content and purpose accessible without JavaScript"
+    },
+    {
+      "key": "noCss",
+      "label": "No-CSS",
+      "description": "HTML structure logical and readable without stylesheets"
+    },
+    {
+      "key": "upgradeGap",
+      "label": "Upgrade Gap",
+      "description": ":not(:defined) CSS prevents layout shift during upgrade"
+    },
+    {
+      "key": "keyboard",
+      "label": "Keyboard",
+      "description": "Full feature set operable by keyboard alone"
+    },
+    {
+      "key": "screenReader",
+      "label": "Screen Reader",
+      "description": "Tested with at least one screen reader"
+    },
+    {
+      "key": "rtl",
+      "label": "RTL",
+      "description": "Layout correct with dir=rtl"
+    }
   ],
   "legend": {
     "full": "Fully supported and tested",
@@ -23,6 +47,46 @@
       "screenReader": "full",
       "rtl": "full",
       "notes": "Built on <details>, degrades completely to native disclosure"
+    },
+    {
+      "name": "activity-feed",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Author <article> entries are fully readable without JS; JS adds day grouping, WAI-ARIA feed semantics, and keyboard navigation."
+    },
+    {
+      "name": "ai-chat",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS (Chrome LanguageModel API or endpoint fallback); pair with a plain link/form for a no-JS path."
+    },
+    {
+      "name": "ai-summary",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Wrapped article content reads normally without JS; Summarize button and Chrome Summarizer API require JS."
+    },
+    {
+      "name": "analytics-panel",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Static privacy statement and <dl> render without JS; live session counts and Pause/Clear controls require JS."
     },
     {
       "name": "audio-player",
@@ -45,6 +109,46 @@
       "notes": "Requires Web Audio API. Canvas is aria-hidden (decorative). No keyboard interaction needed."
     },
     {
+      "name": "author-index",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Hand-authored light-DOM listing renders without JS; fetching pages.json via data-lens-src requires JS."
+    },
+    {
+      "name": "brand-mark",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Brand wordmark/link renders without JS; JS adds automatic light/dark logo image switching."
+    },
+    {
+      "name": "bread-crumb",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Wraps semantic <ol><li><a> markup; fully navigable without JS (auto-generation from pathname requires JS)."
+    },
+    {
+      "name": "calendar-wc",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Requires JS to render calendar grid and date selection; no pre-upgrade :not(:defined) placeholder."
+    },
+    {
       "name": "card-list",
       "noJs": "full",
       "noCss": "partial",
@@ -63,6 +167,26 @@
       "screenReader": "full",
       "rtl": "partial",
       "notes": "Degrades to horizontal scroll; all slides visible"
+    },
+    {
+      "name": "change-set",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Wrapped <ins>/<del> markup is fully readable without JS; JS prepends view-mode toggle controls."
+    },
+    {
+      "name": "chart-wc",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "partial",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Authored semantic <table> data remains readable without JS; SVG chart engine and JSON data sources require JS."
     },
     {
       "name": "chat-input",
@@ -85,14 +209,14 @@
       "notes": "Content visible but no live updates without JS"
     },
     {
-      "name": "color-palette",
+      "name": "color-picker",
       "noJs": "partial",
       "noCss": "partial",
       "upgradeGap": "full",
-      "keyboard": "partial",
+      "keyboard": "full",
       "screenReader": "partial",
-      "rtl": "full",
-      "notes": "Color values visible as text without JS"
+      "rtl": "partial",
+      "notes": "Degrades to native <input type=color> without JS; HSL/OkLCH popover, swatches, and EyeDropper require JS."
     },
     {
       "name": "combo-box",
@@ -115,6 +239,36 @@
       "notes": "Overlay requires JS; hidden until activated"
     },
     {
+      "name": "comment-box",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Falls back to a plain textarea when authored in light DOM; auto-generated markdown editor and toolbar require JS."
+    },
+    {
+      "name": "comment-thread",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Author <article data-comment> entries render cleanly without JS; JS adds reply forms and comment actions."
+    },
+    {
+      "name": "comment-wc",
+      "noJs": "none",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS (injects an action button inside <selection-menu>); use semantic <article> markup for static comments."
+    },
+    {
       "name": "compare-surface",
       "noJs": "partial",
       "noCss": "partial",
@@ -123,6 +277,26 @@
       "screenReader": "partial",
       "rtl": "partial",
       "notes": "Both surfaces visible stacked without JS"
+    },
+    {
+      "name": "consent-banner",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "partial",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Hidden until JS defines the element and opens <dialog>; category preference persistence requires JS."
+    },
+    {
+      "name": "content-lens",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "All lens children render stacked without JS; switching active lenses and persistence require JS."
     },
     {
       "name": "content-swap",
@@ -155,6 +329,36 @@
       "notes": "Native <table> is fully readable without JS"
     },
     {
+      "name": "date-picker",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Degrades to native <input type=date> without JS; combobox input and calendar popup require JS."
+    },
+    {
+      "name": "day-view",
+      "noJs": "full",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Semantic <ol> schedule with <time> entries is readable without JS; JS adds keyboard navigation and grid positioning."
+    },
+    {
+      "name": "diagram-wc",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Authored <pre><code> source remains readable without JS; lazy-loaded Mermaid SVG rendering requires JS."
+    },
+    {
       "name": "drag-surface",
       "noJs": "partial",
       "noCss": "partial",
@@ -185,6 +389,16 @@
       "notes": "Requires JS for emoji grid rendering"
     },
     {
+      "name": "flow-diagram",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "partial",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Nested <ol> steps render as a readable outline without JS; connected node graph visualization requires JS."
+    },
+    {
       "name": "foot-notes",
       "noJs": "full",
       "noCss": "full",
@@ -193,6 +407,16 @@
       "screenReader": "full",
       "rtl": "full",
       "notes": "Footnotes are links; fully accessible without JS"
+    },
+    {
+      "name": "form-field",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Native <label>/<input>/<output> and CSS :user-invalid work completely without JS; JS refines blur-first validation timing."
     },
     {
       "name": "geo-map",
@@ -205,6 +429,26 @@
       "notes": "Requires JS for tile rendering. Activate button is focusable; interactive mode supports arrow-key panning and +/- zoom. Map content not describable to screen readers beyond aria-label coordinates."
     },
     {
+      "name": "glossary-index",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Static glossary markup remains readable without JS; live term filter and scroll-spy require JS."
+    },
+    {
+      "name": "glossary-wc",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "partial",
+      "notes": "Native <dl> renders as a readable definition list without JS; search, category filtering, and JSON fetch require JS."
+    },
+    {
       "name": "heading-links",
       "noJs": "full",
       "noCss": "full",
@@ -213,6 +457,16 @@
       "screenReader": "full",
       "rtl": "full",
       "notes": "Headings remain fully readable; anchor links are an enhancement only"
+    },
+    {
+      "name": "highlight-wc",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "partial",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Wrapped text and native <mark> stay readable without JS; interactive highlighting, swatches, and persistence require JS."
     },
     {
       "name": "icon-wc",
@@ -225,6 +479,26 @@
       "notes": "Shows empty space without JS; decorative icons acceptable"
     },
     {
+      "name": "image-gallery",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "partial",
+      "notes": "Thumbnail <a> links navigate directly to full images without JS; lightbox dialog and slide controls require JS."
+    },
+    {
+      "name": "image-map",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Degrades to image plus <map-area> list via :not(:defined) CSS; SVG hotspot overlay and tooltips require JS."
+    },
+    {
       "name": "include-file",
       "noJs": "partial",
       "noCss": "full",
@@ -233,6 +507,76 @@
       "screenReader": "full",
       "rtl": "full",
       "notes": "Slot content or fallback text visible without JS"
+    },
+    {
+      "name": "markdown-editor",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Authored <textarea> remains usable without JS; live markdown preview and formatting toolbar require JS."
+    },
+    {
+      "name": "markdown-viewer",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Inline <pre> markdown renders as readable text without JS; HTML parsing and external src fetch require JS."
+    },
+    {
+      "name": "nav-bar",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Plain anchor links work completely without JS; JS adds role=navigation and automatic aria-current syncing."
+    },
+    {
+      "name": "note-wc",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS to render trigger button and private note panel; use semantic <aside> for static notes."
+    },
+    {
+      "name": "notification-wc",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Static banner and notification articles render without JS; dismiss persistence and bell popover panel require JS."
+    },
+    {
+      "name": "page-info",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Authored provenance markup renders without JS; auto meta-tag extraction and signature verification require JS."
+    },
+    {
+      "name": "page-stats",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Pre-rendered <dl> reading stats and <time> work completely without JS; dynamic word-count computation requires JS."
     },
     {
       "name": "page-toc",
@@ -245,6 +589,66 @@
       "notes": "TOC not generated without JS but page content remains navigable"
     },
     {
+      "name": "page-tools",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Pre-rendered child tools remain visible without JS; JS adds toolbar semantics and dynamic utility actions."
+    },
+    {
+      "name": "page-tour",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Degrades to a readable in-page step list with anchor links without JS; interactive spotlight overlay requires JS."
+    },
+    {
+      "name": "pager-wc",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Target [data-paged] list remains fully visible without JS; pagination controls and page slicing require JS."
+    },
+    {
+      "name": "poll-wc",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Question and option buttons render without JS; interactive voting and live result tallies require JS."
+    },
+    {
+      "name": "pop-over",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Native [popover] and popovertarget work without JS; JS wires anchor positioning and placement attributes."
+    },
+    {
+      "name": "popularity-index",
+      "noJs": "none",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS and analytics endpoint fetch to render most-visited pages; degrades gracefully when endpoint is unavailable."
+    },
+    {
       "name": "print-page",
       "noJs": "partial",
       "noCss": "full",
@@ -255,6 +659,16 @@
       "notes": "Print button non-functional without JS; browser print still available"
     },
     {
+      "name": "progress-tracker",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Step items are readable without JS; JS adds role=list, aria-current, and state styling."
+    },
+    {
       "name": "qr-code",
       "noJs": "partial",
       "noCss": "full",
@@ -263,6 +677,66 @@
       "screenReader": "partial",
       "rtl": "full",
       "notes": "Shows URL text fallback without JS"
+    },
+    {
+      "name": "reaction-bar",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Authored reaction buttons render without JS; toggling vote counts and emoji palette popover require JS."
+    },
+    {
+      "name": "reader-view",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Content scrolls normally without JS; paged reading mode, toolbar, and preference persistence require JS."
+    },
+    {
+      "name": "reading-progress",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Uses native <progress> and CSS scroll-timeline without JS; JS provides fallback updates in older browsers."
+    },
+    {
+      "name": "recently-visited",
+      "noJs": "none",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS and localStorage to track and render device-local visit history."
+    },
+    {
+      "name": "score-card",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Slotted <figure>/<figcaption>/<data> KPI content renders cleanly without JS; Shadow DOM framing enhances on upgrade."
+    },
+    {
+      "name": "selection-menu",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "none",
+      "keyboard": "partial",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS to detect text selection events and position the floating action toolbar."
     },
     {
       "name": "settings-panel",
@@ -295,6 +769,26 @@
       "notes": "Overlay requires JS; keyboard shortcuts are JS-driven"
     },
     {
+      "name": "site-index",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Authored static keyword index remains readable without JS; JSON loading and letter/search filtering require JS."
+    },
+    {
+      "name": "site-map",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Static sitemap <nav>/<details> works without JS in nav-enhance mode; ia-tree visualization and JSON src require JS."
+    },
+    {
       "name": "site-search",
       "noJs": "partial",
       "noCss": "partial",
@@ -315,6 +809,36 @@
       "notes": "Confirmation visible but slide interaction requires JS"
     },
     {
+      "name": "social-embed",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Inner fallback <a> link remains clickable without JS; provider preview and click-to-activate embed require JS."
+    },
+    {
+      "name": "social-feed",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Cook pre-renders the initial batch of <article> posts and profile links so content is readable without JS; live API refresh and scroll load-more require JS."
+    },
+    {
+      "name": "social-links",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Pure CSS enhancement over a build-time <ul> of native profile links; icons use aria-hidden and icon-only mode keeps labels accessible."
+    },
+    {
       "name": "split-surface",
       "noJs": "partial",
       "noCss": "partial",
@@ -333,6 +857,26 @@
       "screenReader": "full",
       "rtl": "partial",
       "notes": "Rating value visible as text; interactive rating requires JS"
+    },
+    {
+      "name": "status-wc",
+      "noJs": "full",
+      "noCss": "full",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "full",
+      "rtl": "full",
+      "notes": "Status text is visible without JS; JS injects the decorative status dot and live-region attributes."
+    },
+    {
+      "name": "stepper-wc",
+      "noJs": "none",
+      "noCss": "partial",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Requires JS to render stepper controls and formatted values; use native <input type=number> when no-JS entry is required."
     },
     {
       "name": "tab-set",
@@ -365,6 +909,26 @@
       "notes": "Default theme applied without JS"
     },
     {
+      "name": "time-index",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Static changelog markup remains readable without JS; relative timestamps, controls, and updates-src fetch require JS."
+    },
+    {
+      "name": "time-picker",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Degrades to native <input type=time> without JS; combobox input and spinbutton dropdown require JS."
+    },
+    {
       "name": "toast-msg",
       "noJs": "none",
       "noCss": "full",
@@ -385,14 +949,74 @@
       "notes": "Trigger content visible; tooltip text available via title fallback"
     },
     {
-      "name": "type-specimen",
-      "noJs": "full",
+      "name": "topic-map",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Hand-authored <details> concept tree works without JS; fetching vocabulary.json and pages.json requires JS."
+    },
+    {
+      "name": "trust-filter",
+      "noJs": "none",
+      "noCss": "full",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS to fetch pages.json and provide interactive provenance filtering."
+    },
+    {
+      "name": "version-switcher",
+      "noJs": "none",
       "noCss": "partial",
+      "upgradeGap": "none",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Requires JS to parse data-versions JSON and render the trigger button, picker popover, and version banner."
+    },
+    {
+      "name": "video-player",
+      "noJs": "full",
+      "noCss": "full",
       "upgradeGap": "full",
       "keyboard": "full",
       "screenReader": "full",
       "rtl": "partial",
-      "notes": "Font samples visible as text without JS"
+      "notes": "Built on native <video controls> with <track> captions; degrades completely to browser playback without JS."
+    },
+    {
+      "name": "watch-wc",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Fallback <button> renders without JS; watched toggle state and localStorage persistence require JS."
+    },
+    {
+      "name": "week-view",
+      "noJs": "partial",
+      "noCss": "partial",
+      "upgradeGap": "partial",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "partial",
+      "notes": "Authored <calendar-event> items with <time> stay readable without JS; 7-day grid layout and keyboard navigation require JS."
+    },
+    {
+      "name": "youtube-player",
+      "noJs": "partial",
+      "noCss": "full",
+      "upgradeGap": "full",
+      "keyboard": "full",
+      "screenReader": "partial",
+      "rtl": "full",
+      "notes": "Reserves 16:9 box and shows fallback link without JS; thumbnail facade and privacy-enhanced iframe require JS."
     }
   ]
 }

@@ -6,22 +6,29 @@ This file tells Claude how to operate within this project or workspace.
 
 This project uses **beads** (`bd`) for issue tracking. Issues live in `.beads/issues.jsonl`.
 
-See `.claude/AGENTS.md` for the full workflow.
+See `AGENTS.md` (mirrored in `.claude/AGENTS.md`) and `admin/reference/pickup.md` for the full workflow.
 
 ---
 
 ## Project Context
 
-- **Tech stack**: HTML-first CSS framework with Web Components. 11ty + Nunjucks doc site.
-- **Local dev**: Caddy at https://vb.test. `npm run build` from root.
-- **JS entry**: Single bundled entry via `_data/site.js`. Components registered in `src/web-components/index.js`.
+- **Tech stack**: HTML-first CSS framework with Light DOM Web Components (zero runtime dependencies). Docs site built with **Cook SSG** (`site/`).
+- **Local dev**: Caddy at https://vb.test. `npm run build` from root builds CDN bundles (`dist/cdn/`) and the docs site (`site/dist/pages`).
+- **JS entry points**: `src/main.js` (full), `src/main-core.js` (core), and `src/main-autoload.js` (used on built docs pages via `cdn/components/manifest.json` + `src/lib/lazy-guards*.js`). Components registered in `src/web-components/index.js`.
+- **CSS cascade contract** (`src/main.css`): `@layer tokens, reset, native-elements, custom-elements, web-components, utils, bundle-theme, bundle-effects, bundle-components;`
+- **Repository boundary**:
+  - `src/` — Core UI library (npm + CDN, zero runtime dependencies)
+  - `site/`, `demos/` — Cook SSG documentation site and interactive demos
+  - `functions/`, `db/` — Site/platform Cloudflare Pages Functions + D1 (analytics ingest, `/go/` relays)
+  - Companion packages (`vb-design-system`, `vb-project-planning`) live in separate repos under `https://github.com/ProfPowell`
 - **Key conventions**:
-  - No `<div>` in demos — use semantic elements or VB custom elements
+  - Prefer semantic HTML elements (`<header>`, `<nav>`, `<main>`, `<section>`, `<article>`, `<footer>`) and VB custom elements; use a neutral `<div data-layout="...">` or `<span>` when no HTML landmark applies — **never** misuse landmarks (e.g., `<aside>` for an avatar) just to avoid `<div>`.
+  - Classless by default with optional short element-scoped modifier classes on native elements (`button.secondary`, `p.lead`, `nav.pills`); zero utility classes in core.
   - `<browser-window>` + `<code-block>` for doc page demos
   - Ship doc pages alongside new components — never defer
   - Demo files link to `/src/main.css` and `/src/main.js`
-- **Quality**: `npm test`, `npm run conformance`, `npm run test:components`. CI quality-gate blocks deploy.
-- **Doc layouts**: `.njk` in `site/src/_includes/layouts/`
+- **Quality**: `npm test`, `npm run conformance`, `npm run check:nav`, `npm run test:components`, `npm run lint:js` (`--max-warnings 0`), `npm run typecheck`. CI quality-gate blocks deploy.
+- **Doc layouts**: `.html` templates in `site/src/layouts/` (data in `site/data/`)
 
 ---
 
@@ -30,6 +37,7 @@ See `.claude/AGENTS.md` for the full workflow.
 - Prefer platform-native solutions over packages
 - Ask before expanding scope
 - Small focused commits — use conventional commit format
+- Always use non-interactive shell flags (`rm -rf`, `cp -f`, `mv -f`)
 - If something is ambiguous, make your best call and note the decision
 
 ---
@@ -39,14 +47,15 @@ See `.claude/AGENTS.md` for the full workflow.
 | System | Location | Owns |
 |--------|----------|------|
 | **CLAUDE.md** | Repo root | Project facts, conventions, constraints |
-| **AGENTS.md** | `.claude/AGENTS.md` | Session protocol, beads workflow, completion checklist |
+| **AGENTS.md** | Repo root & `.claude/AGENTS.md` | Session protocol, beads workflow, completion checklist |
+| **Pickup** | `admin/reference/pickup.md` | Live session status, branch flow, non-obvious repo mechanics |
 | **Memory** | `~/.claude/projects/.../memory/` | Learned gotchas, user corrections, session notes |
 | **Skills** | `.claude/skills/` | Domain expertise per file type / task |
 | **Commands** | `.claude/commands/` | Slash commands for common operations |
 | **Hooks** | `.claude/settings.json` | Auto-run validators on file edits |
 | **Beads** | `.beads/` | Issue tracking (synced with git) |
 | **Reference docs** | `admin/reference/syntax.md`, `admin/INDEX.md` | Element/attribute catalog and the topic map of plans/research/shipped docs |
-| **Stable contracts** | `admin/specs/` | Versioned specs (meta-tag contract v1, canonical-document v1) |
+| **Stable contracts** | `admin/specs/` | Versioned specs (layout vocabulary, component state, form submission, meta-tag contract v1, canonical-document v1) |
 | **External handoffs** | `admin/handoffs/` | Onboarding docs for downstream consumers (e.g. vanilla-press) |
 
 Each system has one owner. Do not duplicate across systems.

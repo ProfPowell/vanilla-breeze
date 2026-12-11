@@ -6,6 +6,19 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **Analytics API fail-closed auth, payload bounds, and error redaction.** `functions/_middleware.js` protects `/api/analytics/stats` and non-public `/api/analytics/*` with constant-time `VB_ADMIN_TOKEN` or `VB_STATS_USER`/`VB_STATS_PASS` checks (`503` unconfigured, `401` unauthorized) while keeping public ingest, `/api/analytics/popular`, and `/go/*` passthrough intact. Ingest endpoints enforce bounded JSON bodies (`413` on oversize) and sanitized `props`/`context`; `/api/analytics/stats` redacts internal D1 error messages.
+- **Global HTTP security headers, CI signing-key guard, and dynamic renderer escaping.** `_headers` sets CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Cache-Control: no-store` on `/go/*`. `scripts/sign-pages.js` fails closed in CI/Cloudflare Pages unless `VB_PRIVATE_KEY_JWK` (or `VB_ALLOW_DEMO_KEY=1`) is provided. `site/plugins/render-dynamic-pages.js` validates status values against an allowlist and avoids `$`-pattern replacement injection.
+
+### Changed
+- **Analytics defaults to `transport: 'disabled'`.** Loading `main.js` or `main-core.js` produces zero analytics side effects until `Analytics.init({ transport: 'beacon' | 'console' })` or `globalThis.vbAnalyticsConfig` opts in; outbound `ping` instrumentation runs only under `transport: 'beacon'`.
+- **Package exports, TypeScript declarations, and tooling cleanup.** Added `types` (`src/types.d.ts` with runtime APIs and full `HTMLElementTagNameMap`), `./components/*`, `./lib/*`, `./custom-elements.json`, `./charts-js`, `./labs-css`, and `./labs-js` exports; tightened `sideEffects`; removed legacy `vite`, `textlint`, and `interestfor` devDependencies; replaced external link-checking with `scripts/quality/link-checker.js`; stopped tracking `dist/cdn/**/*.map`.
+
+### Fixed
+- **Runtime lifecycle, service worker, focus trap, and bot-protection hardening.** `VBElement` adds `raf()`/`cancelRaf()`, listener cleanup on disconnect/`_reinit()`/aborted setup, and an `isConnected` guard on `:upgraded`. `src/sw.js` caches only same-origin `GET` requests with a `503` offline response; `sw-register.js` handles already-complete loads and clears `MessageChannel` timeouts. `_init-registry.js` supports multiple handlers per selector, SSR guards, and removal/attribute hooks. `focus-trap-init.js` uses `getComputedStyle` visibility, document-level `trapStack`, and rAF cancellation. `bot-protection.js` hard-blocks only honeypot fills and treats behavioral scores as advisory (`vb:botflagged` + `_vb_score`).
+- **WHCM forced colors and macOS WebKit `<page-tour>` focus.** `_access-system.css` removes `forced-color-adjust: none` on interactive elements in `@media (forced-colors: active)` and maps system color keywords. `<page-tour>` restores focus to trigger buttons on macOS WebKit and steps explicitly through Tab traps.
+- **Documentation, resilience matrix, and cross-browser component tests.** Synced `CONVENTIONS.md`, `CLAUDE.md`, `admin/reference/syntax.md`, and `admin/reference/build-and-deploy.md`, expanded `site/data/resilience.json` to 98/98 core web components, and added 21 component Playwright specs plus an axe WCAG 2.1 AA sweep across desktop, mobile, Firefox, and WebKit.
+
 ## [0.7.5] - 2026-12-19
 
 ### Security

@@ -76,6 +76,30 @@ Skipping step 7 is why `/docs/alpenglow/` returned the home page on
 production while it worked locally — alpenglow lives in `demos/alpenglow/`
 and is only placed into the deploy tree by `build:site-assets`.
 
+### Production environment variables & secrets
+
+Cloudflare Pages Functions and page-signing scripts **fail closed** when
+required security configuration is absent. Configure these in the Cloudflare
+Pages dashboard (Settings → Environment variables) or with
+`wrangler pages secret put <NAME>`:
+
+| Variable | Consumer | Required? | Purpose & fail-closed behavior |
+|----------|----------|-----------|--------------------------------|
+| `VB_ADMIN_TOKEN` | `functions/_middleware.js` | Required for `/api/analytics/stats` (unless Basic Auth set) | Bearer token (`Authorization: Bearer <token>`) protecting `/api/analytics/stats` (and any non-public `/api/analytics/*` route). Public write-only analytics ingestion (`POST`/`OPTIONS` `/api/analytics/{hit,events,click}`) and the public popularity feed (`GET`/`HEAD`/`OPTIONS` `/api/analytics/popular`) stay unauthenticated, and `/go/*` passes through to its own `guard.js` & `GO_EMAIL_SECRET` contract (with `Cache-Control: no-store`). Compared in constant time via SHA-256. **If neither `VB_ADMIN_TOKEN` nor `VB_STATS_USER`+`VB_STATS_PASS` is set, protected `/api/analytics/*` routes return `503 Service Unavailable`.** |
+| `VB_STATS_USER` + `VB_STATS_PASS` | `functions/_middleware.js` | Optional alternative (or alongside `VB_ADMIN_TOKEN`) | HTTP Basic Auth credentials for the same protected `/api/analytics/*` routes. Both variables must be non-empty for Basic Auth to be active. Protected responses always emit `Cache-Control: no-store`. |
+| `GO_EMAIL_SECRET` | `functions/_lib/go/email.js` | Required for `POST /go/email` | Server-only Bearer token (`Authorization: Bearer <secret>`, minimum 16 characters) authorizing internal server-to-server mail sends. Compared in constant time via SHA-256. Sends no CORS headers and rejects `OPTIONS` with `405`. **Fails closed with `401 unauthorized` if unset or shorter than 16 characters.** (Live mail delivery also requires `RESEND_API_KEY` + `RESEND_FROM`, or explicit `GO_EMAIL_RECORD_ONLY=1` for staging audit-only mode; otherwise returns `503 service_unavailable`.) |
+| `GO_ALLOWED_ORIGINS` | `functions/_lib/go/guard.js` | Optional (cross-origin `/go/*` clients) | Comma-separated list of allowed HTTP(S) origins (e.g., `https://vanilla-breeze.com,https://staging.vanilla-breeze.com`) for cross-site requests to `/go/contact`, `/go/newsletter/*`, and `/go/notify/*`. Empty by default (first-party / same-origin only); malformed entries and `null` are ignored, and unlisted cross-site browser requests are refused. |
+| `CONTACT_TO` | `functions/_lib/go/contact.js` | Required for `POST /go/contact` | Server-owned recipient address for public contact form submissions (never accepted from client payloads). **Fails closed with `503` if unset or if no mail transport (`RESEND_API_KEY`+`RESEND_FROM` or `GO_EMAIL_RECORD_ONLY=1`) is configured.** |
+| `VB_PRIVATE_KEY_JWK` | `scripts/sign-pages.js` | Required in CI / CF Pages when signing pages | Path to a production ECDSA P-256 JWK private key file used to sign `[data-signable]` HTML pages (`vb:hash`, `vb:signature`, `vb:signature-algorithm`, `<link rel="author-key">`). **When `CF_PAGES=1` or `CI=true`, `sign-pages.js` exits non-zero if unset or pointing to a demo key.** Local dev falls back to `scripts/demo-keys/vb-release-demo.private.jwk`. |
+| `VB_ALLOW_DEMO_KEY` | `scripts/sign-pages.js` | Optional (`1` for preview/demo builds only) | Set `VB_ALLOW_DEMO_KEY=1` to explicitly allow `scripts/sign-pages.js` to fall back to the committed public demo key in CI or Cloudflare Pages preview builds. Never enable in production signing environments. |
+
+```sh
+# Example secret provisioning via Wrangler
+npx wrangler pages secret put VB_ADMIN_TOKEN
+npx wrangler pages secret put GO_EMAIL_SECRET
+npx wrangler pages secret put CONTACT_TO
+```
+
 ## Retired: GitHub Pages mirror
 
 `profpowell.github.io/vanilla-breeze` was a sub-path mirror deployed by the

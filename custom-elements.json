@@ -4,6 +4,85 @@
   "modules": [
     {
       "kind": "javascript-module",
+      "path": "src/custom-elements/mobile-menu/logic.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Sets [data-mobile] on the element while the viewport is at or below the\nconfigured breakpoint. The author supplies the trigger button and the\npopover panel; this element only decides when they are shown.\n\nSibling nav / nav-bar / site-tools in the parent <header> are hidden by\nCSS (`header:has(> mobile-menu[data-mobile])`), not inline styles, so\nremoving the element restores them. A CSS media query covers the default\n52rem breakpoint before (or without) JS, so there is no layout shift.\n\nA sibling marked [data-mobile-menu] (a notification bell, say) is one\nelement that should exist once: in mobile mode it is moved into the\npanel, at the [data-mobile-menu-slot] element if the panel has one, and\nmoved back to its place in the header on leaving mobile mode.\n\nThe panel is a native popover: Esc closes it and focus returns to the\ntrigger. It is NOT modal — no focus trap, no inert page, no scroll lock.",
+          "name": "MobileMenu",
+          "members": [
+            {
+              "kind": "field",
+              "name": "#mql",
+              "privacy": "private",
+              "type": {
+                "text": "MediaQueryList|null"
+              },
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "#moved",
+              "privacy": "private",
+              "default": "new Map()",
+              "description": "Moved siblings and the comment nodes holding their places.",
+              "type": {
+                "text": "Map<Element, Comment>"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "#observe",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "#unobserve",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "#onBreakpoint",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "#adopt",
+              "privacy": "private",
+              "description": "Move [data-mobile-menu] siblings into the panel."
+            },
+            {
+              "kind": "method",
+              "name": "#restore",
+              "privacy": "private",
+              "description": "Put moved siblings back where they were."
+            }
+          ],
+          "attributes": [
+            {
+              "name": "breakpoint"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "mobile-menu",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "mobile-menu",
+          "declaration": {
+            "name": "MobileMenu",
+            "module": "src/custom-elements/mobile-menu/logic.js"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/web-components/accordion-wc/logic.js",
       "declarations": [
         {
@@ -597,24 +676,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Region label (default \"Recent activity\")",
-              "fieldName": "aria-label"
+              "description": "Region label (default \"Recent activity\")"
             },
             {
               "name": "data-group",
               "type": {
                 "text": "string"
               },
-              "description": "none (default) | day | week",
-              "fieldName": "data-group"
+              "description": "none (default) | day | week"
             },
             {
               "name": "data-empty-text",
               "type": {
                 "text": "string"
               },
-              "description": "Empty-state text (default \"No recent activity\")",
-              "fieldName": "data-empty-text"
+              "description": "Empty-state text (default \"No recent activity\")"
             }
           ],
           "superclass": {
@@ -1093,8 +1169,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Human-friendly name for the context region (shown in the ribbon).",
-              "fieldName": "context-label"
+              "description": "Human-friendly name for the context region (shown in the ribbon)."
             },
             {
               "name": "system",
@@ -1117,32 +1192,28 @@
               "type": {
                 "text": "string"
               },
-              "description": "Deep-link URL template ({prompt}/{url}/{title}/{content} tokens;",
-              "fieldName": "fallback-url"
+              "description": "Deep-link URL template ({prompt}/{url}/{title}/{content} tokens;"
             },
             {
               "name": "fallback-label",
               "type": {
                 "text": "string"
               },
-              "description": "Override the deep-link option label in the model select.",
-              "fieldName": "fallback-label"
+              "description": "Override the deep-link option label in the model select."
             },
             {
               "name": "fallback-prompt",
               "type": {
                 "text": "string"
               },
-              "description": "Override the default {prompt} text.",
-              "fieldName": "fallback-prompt"
+              "description": "Override the default {prompt} text."
             },
             {
               "name": "data-state",
               "type": {
                 "text": "string"
               },
-              "description": "One of: checking, ready, downloading, streaming, error, unavailable",
-              "fieldName": "data-state"
+              "description": "One of: checking, ready, downloading, streaming, error, unavailable"
             }
           ],
           "superclass": {
@@ -1536,8 +1607,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Optional shared context passed to Summarizer.create().",
-              "fieldName": "shared-context"
+              "description": "Optional shared context passed to Summarizer.create()."
             },
             {
               "name": "endpoint",
@@ -1552,32 +1622,28 @@
               "type": {
                 "text": "string"
               },
-              "description": "Deep-link URL template ({prompt}/{url}/{title}/{content} tokens;",
-              "fieldName": "fallback-url"
+              "description": "Deep-link URL template ({prompt}/{url}/{title}/{content} tokens;"
             },
             {
               "name": "fallback-label",
               "type": {
                 "text": "string"
               },
-              "description": "Override trigger label when in deep-link mode.",
-              "fieldName": "fallback-label"
+              "description": "Override trigger label when in deep-link mode."
             },
             {
               "name": "fallback-prompt",
               "type": {
                 "text": "string"
               },
-              "description": "Override the default {prompt} text.",
-              "fieldName": "fallback-prompt"
+              "description": "Override the default {prompt} text."
             },
             {
               "name": "data-state",
               "type": {
                 "text": "string"
               },
-              "description": "One of: checking, ready, downloading, streaming, complete, error, unavailable, deep-link",
-              "fieldName": "data-state"
+              "description": "One of: checking, ready, downloading, streaming, complete, error, unavailable, deep-link"
             }
           ],
           "customElement": true
@@ -1750,16 +1816,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Reflected, read-only: active | debug | paused | off",
-              "fieldName": "data-state"
+              "description": "Reflected, read-only: active | debug | paused | off"
             },
             {
               "name": "data-reason",
               "type": {
                 "text": "string"
               },
-              "description": "Reflected, read-only: why analytics is off",
-              "fieldName": "data-reason"
+              "description": "Reflected, read-only: why analytics is off"
             }
           ],
           "superclass": {
@@ -2727,8 +2791,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "URL to pages.json (or compatible)",
-              "fieldName": "data-lens-src"
+              "description": "URL to pages.json (or compatible)"
             },
             {
               "name": "src",
@@ -2759,8 +2822,7 @@
               "type": {
                 "text": "number"
               },
-              "description": "Level of the generated \"Authors\" heading, 1-6 (default 2)",
-              "fieldName": "heading-level"
+              "description": "Level of the generated \"Authors\" heading, 1-6 (default 2)"
             }
           ],
           "customElement": true
@@ -3071,32 +3133,28 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Auto-build from location.pathname.",
-              "fieldName": "data-from-pathname"
+              "description": "Auto-build from location.pathname."
             },
             {
               "name": "data-current-label",
               "type": {
                 "text": "string"
               },
-              "description": "Label for the final crumb.",
-              "fieldName": "data-current-label"
+              "description": "Label for the final crumb."
             },
             {
               "name": "data-separator",
               "type": {
                 "text": "string"
               },
-              "description": "chevron|arrow|dot|pipe (CSS var).",
-              "fieldName": "data-separator"
+              "description": "chevron|arrow|dot|pipe (CSS var)."
             },
             {
               "name": "data-jsonld",
               "type": {
                 "text": "string"
               },
-              "description": "'on' (default) | 'off'.",
-              "fieldName": "data-jsonld"
+              "description": "'on' (default) | 'off'."
             }
           ],
           "superclass": {
@@ -3793,112 +3851,98 @@
               "type": {
                 "text": "string"
               },
-              "description": "Selection mode: \"none\" (default), \"single\", \"range\", \"multi\"",
-              "fieldName": "data-selection"
+              "description": "Selection mode: \"none\" (default), \"single\", \"range\", \"multi\""
             },
             {
               "name": "data-size",
               "type": {
                 "text": "string"
               },
-              "description": "Size: \"compact\", \"default\", \"large\"",
-              "fieldName": "data-size"
+              "description": "Size: \"compact\", \"default\", \"large\""
             },
             {
               "name": "data-min-date",
               "type": {
                 "text": "string"
               },
-              "description": "Earliest selectable/navigable date (ISO string)",
-              "fieldName": "data-min-date"
+              "description": "Earliest selectable/navigable date (ISO string)"
             },
             {
               "name": "data-max-date",
               "type": {
                 "text": "string"
               },
-              "description": "Latest selectable/navigable date (ISO string)",
-              "fieldName": "data-max-date"
+              "description": "Latest selectable/navigable date (ISO string)"
             },
             {
               "name": "data-disabled-dates",
               "type": {
                 "text": "string"
               },
-              "description": "Comma-separated ISO dates to disable",
-              "fieldName": "data-disabled-dates"
+              "description": "Comma-separated ISO dates to disable"
             },
             {
               "name": "data-highlight-dates",
               "type": {
                 "text": "string"
               },
-              "description": "Comma-separated ISO dates to highlight (optionally with :category)",
-              "fieldName": "data-highlight-dates"
+              "description": "Comma-separated ISO dates to highlight (optionally with :category)"
             },
             {
               "name": "data-months",
               "type": {
                 "text": "string"
               },
-              "description": "Number of adjacent months to show (1-12). Defaults to 1.",
-              "fieldName": "data-months"
+              "description": "Number of adjacent months to show (1-12). Defaults to 1."
             },
             {
               "name": "data-year-range",
               "type": {
                 "text": "string"
               },
-              "description": "Years listed either side of the current year in the year select (default 10, max 200). data-min-date / data-max-date bound a side instead; the displayed year is always listed.",
-              "fieldName": "data-year-range"
+              "description": "Years listed either side of the current year in the year select (default 10, max 200). data-min-date / data-max-date bound a side instead; the displayed year is always listed."
             },
             {
               "name": "data-heading-level",
               "type": {
                 "text": "string"
               },
-              "description": "Multi-month titles render as <h1>-<h6> at this level. Default: plain text (no heading).",
-              "fieldName": "data-heading-level"
+              "description": "Multi-month titles render as <h1>-<h6> at this level. Default: plain text (no heading)."
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the previous-month button (default \"Previous month\")",
-              "fieldName": "data-label-prev"
+              "description": "Accessible name for the previous-month button (default \"Previous month\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the next-month button (default \"Next month\")",
-              "fieldName": "data-label-next"
+              "description": "Accessible name for the next-month button (default \"Next month\")"
             },
             {
               "name": "data-label-year",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the year select (default \"Year\")",
-              "fieldName": "data-label-year"
+              "description": "Accessible name for the year select (default \"Year\")"
             },
             {
               "name": "data-label-close",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the day-detail close button (default \"Close\")",
-              "fieldName": "data-label-close"
+              "description": "Accessible name for the day-detail close button (default \"Close\")"
             },
             {
               "name": "data-label-more",
               "type": {
                 "text": "string"
               },
-              "description": "Large-view overflow text; {n} is replaced by the count (default \"+{n} more\")",
-              "fieldName": "data-label-more"
+              "description": "Large-view overflow text; {n} is replaced by the count (default \"+{n} more\")"
             },
             {
               "name": "name",
@@ -4668,8 +4712,7 @@
               "type": {
                 "text": "number"
               },
-              "description": "Autoplay interval in ms (default: 5000)",
-              "fieldName": "autoplay-delay"
+              "description": "Autoplay interval in ms (default: 5000)"
             },
             {
               "name": "loop",
@@ -4692,8 +4735,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Slide width: \"full\", \"auto\", or a CSS length such as \"18rem\" (default: \"full\")",
-              "fieldName": "item-width"
+              "description": "Slide width: \"full\", \"auto\", or a CSS length such as \"18rem\" (default: \"full\")"
             },
             {
               "name": "gap",
@@ -4732,8 +4774,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the focusable slide track (default: \"Slides\")",
-              "fieldName": "data-label-track"
+              "description": "Accessible name of the focusable slide track (default: \"Slides\")"
             }
           ],
           "customElement": true
@@ -5883,8 +5924,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Empty thread placeholder text",
-              "fieldName": "empty-message"
+              "description": "Empty thread placeholder text"
             }
           ],
           "events": [
@@ -7232,6 +7272,14 @@
               },
               "description": "Accessible name of the dialog (default: \"Command palette\")",
               "fieldName": "label"
+            },
+            {
+              "name": "discover",
+              "type": {
+                "text": "boolean|\"auto\""
+              },
+              "description": "When present, auto-populate from [data-command] registry;",
+              "fieldName": "discover"
             }
           ],
           "customElement": true
@@ -7639,16 +7687,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Validation: minimum character length",
-              "fieldName": "data-min-length"
+              "description": "Validation: minimum character length"
             },
             {
               "name": "data-max-length",
               "type": {
                 "text": "string"
               },
-              "description": "Validation: maximum character length",
-              "fieldName": "data-max-length"
+              "description": "Validation: maximum character length"
             },
             {
               "name": "required",
@@ -8043,16 +8089,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Region label for the thread",
-              "fieldName": "aria-label"
+              "description": "Region label for the thread"
             },
             {
               "name": "data-disabled",
               "type": {
                 "text": "boolean"
               },
-              "description": "Read-only mode (no Reply / Edit / Delete actions)",
-              "fieldName": "data-disabled"
+              "description": "Read-only mode (no Reply / Edit / Delete actions)"
             }
           ],
           "customElement": true
@@ -8877,24 +8921,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"front\" or \"back\" on child elements",
-              "fieldName": "data-face"
+              "description": "\"front\" or \"back\" on child elements"
             },
             {
               "name": "data-swap",
               "type": {
                 "text": "boolean"
               },
-              "description": "Marks an element as a swap trigger (on children),",
-              "fieldName": "data-swap"
+              "description": "Marks an element as a swap trigger (on children),"
             },
             {
               "name": "data-swap-toggle",
               "type": {
                 "text": "boolean"
               },
-              "description": "Direct-child toggle button used when there are no",
-              "fieldName": "data-swap-toggle"
+              "description": "Direct-child toggle button used when there are no"
             }
           ],
           "superclass": {
@@ -9170,8 +9211,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Description set on a trigger that is not a control (default: \"Context menu available\")",
-              "fieldName": "data-label-available"
+              "description": "Description set on a trigger that is not a control (default: \"Context menu available\")"
             }
           ],
           "customElement": true
@@ -9926,208 +9966,182 @@
               "type": {
                 "text": "string"
               },
-              "description": "Empty-state / announcement text when the filter matches nothing (default \"No matching rows found\")",
-              "fieldName": "data-label-no-results"
+              "description": "Empty-state / announcement text when the filter matches nothing (default \"No matching rows found\")"
             },
             {
               "name": "data-label-filter",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the filter input (default \"Filter table rows\")",
-              "fieldName": "data-label-filter"
+              "description": "Accessible name of the filter input (default \"Filter table rows\")"
             },
             {
               "name": "data-label-placeholder",
               "type": {
                 "text": "string"
               },
-              "description": "Placeholder of the filter input (default \"Filter table...\")",
-              "fieldName": "data-label-placeholder"
+              "description": "Placeholder of the filter input (default \"Filter table...\")"
             },
             {
               "name": "data-label-pagination",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the pagination nav (default \"Table pagination\")",
-              "fieldName": "data-label-pagination"
+              "description": "Accessible name of the pagination nav (default \"Table pagination\")"
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Text of the previous-page button (default \"Previous\")",
-              "fieldName": "data-label-prev"
+              "description": "Text of the previous-page button (default \"Previous\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Text of the next-page button (default \"Next\")",
-              "fieldName": "data-label-next"
+              "description": "Text of the next-page button (default \"Next\")"
             },
             {
               "name": "data-label-sorted",
               "type": {
                 "text": "string"
               },
-              "description": "Sort announcement; {column} and {direction} are replaced (default \"Sorted by {column}, {direction}\")",
-              "fieldName": "data-label-sorted"
+              "description": "Sort announcement; {column} and {direction} are replaced (default \"Sorted by {column}, {direction}\")"
             },
             {
               "name": "data-label-ascending",
               "type": {
                 "text": "string"
               },
-              "description": "Direction word for {direction} (default \"ascending\")",
-              "fieldName": "data-label-ascending"
+              "description": "Direction word for {direction} (default \"ascending\")"
             },
             {
               "name": "data-label-descending",
               "type": {
                 "text": "string"
               },
-              "description": "Direction word for {direction} (default \"descending\")",
-              "fieldName": "data-label-descending"
+              "description": "Direction word for {direction} (default \"descending\")"
             },
             {
               "name": "data-label-filtered-one",
               "type": {
                 "text": "string"
               },
-              "description": "Filter announcement when Intl.PluralRules selects \"one\" for the total; {count} and {total} are replaced (default \"{count} of {total} row shown\"). Any category works: -two, -few, -many, -zero",
-              "fieldName": "data-label-filtered-one"
+              "description": "Filter announcement when Intl.PluralRules selects \"one\" for the total; {count} and {total} are replaced (default \"{count} of {total} row shown\"). Any category works: -two, -few, -many, -zero"
             },
             {
               "name": "data-label-filtered-other",
               "type": {
                 "text": "string"
               },
-              "description": "Filter announcement for the \"other\" category and for unset categories (default \"{count} of {total} rows shown\")",
-              "fieldName": "data-label-filtered-other"
+              "description": "Filter announcement for the \"other\" category and for unset categories (default \"{count} of {total} rows shown\")"
             },
             {
               "name": "data-label-all-one",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement when the filter is cleared, \"one\" category; {total} is replaced (default \"All {total} row shown\")",
-              "fieldName": "data-label-all-one"
+              "description": "Announcement when the filter is cleared, \"one\" category; {total} is replaced (default \"All {total} row shown\")"
             },
             {
               "name": "data-label-all-other",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement when the filter is cleared, \"other\" category and unset categories (default \"All {total} rows shown\")",
-              "fieldName": "data-label-all-other"
+              "description": "Announcement when the filter is cleared, \"other\" category and unset categories (default \"All {total} rows shown\")"
             },
             {
               "name": "data-label-selected-one",
               "type": {
                 "text": "string"
               },
-              "description": "Selection announcement, \"one\" category; {count} is replaced (default \"{count} row selected\")",
-              "fieldName": "data-label-selected-one"
+              "description": "Selection announcement, \"one\" category; {count} is replaced (default \"{count} row selected\")"
             },
             {
               "name": "data-label-selected-other",
               "type": {
                 "text": "string"
               },
-              "description": "Selection announcement, \"other\" category and unset categories (default \"{count} rows selected\")",
-              "fieldName": "data-label-selected-other"
+              "description": "Selection announcement, \"other\" category and unset categories (default \"{count} rows selected\")"
             },
             {
               "name": "data-filterable",
               "type": {
                 "text": "boolean"
               },
-              "description": "Enable text search filtering",
-              "fieldName": "data-filterable"
+              "description": "Enable text search filtering"
             },
             {
               "name": "data-paginate",
               "type": {
                 "text": "number"
               },
-              "description": "Enable pagination with N rows per page",
-              "fieldName": "data-paginate"
+              "description": "Enable pagination with N rows per page"
             },
             {
               "name": "data-sort",
               "type": {
                 "text": "string"
               },
-              "description": "Column sort type: \"string\", \"number\", \"date\"",
-              "fieldName": "data-sort"
+              "description": "Column sort type: \"string\", \"number\", \"date\""
             },
             {
               "name": "data-weight",
               "type": {
                 "text": "number"
               },
-              "description": "Column weight (multiplier for weighted-sum rollups)",
-              "fieldName": "data-weight"
+              "description": "Column weight (multiplier for weighted-sum rollups)"
             },
             {
               "name": "data-rollup",
               "type": {
                 "text": "string"
               },
-              "description": "Compute this column from siblings: \"sum\" | \"weighted-sum\" | \"product\" | \"avg\" | \"max\"",
-              "fieldName": "data-rollup"
+              "description": "Compute this column from siblings: \"sum\" | \"weighted-sum\" | \"product\" | \"avg\" | \"max\""
             },
             {
               "name": "data-heatmap",
               "type": {
                 "text": "string"
               },
-              "description": "Tint this column's cells by relative value: \"auto\" | \"low-good\" | \"high-good\"",
-              "fieldName": "data-heatmap"
+              "description": "Tint this column's cells by relative value: \"auto\" | \"low-good\" | \"high-good\""
             },
             {
               "name": "data-sort-value",
               "type": {
                 "text": "string"
               },
-              "description": "Custom value for sorting (use for formatted numbers/dates, e.g. \"$1,234\" -> \"1234\")",
-              "fieldName": "data-sort-value"
+              "description": "Custom value for sorting (use for formatted numbers/dates, e.g. \"$1,234\" -> \"1234\")"
             },
             {
               "name": "data-filter-value",
               "type": {
                 "text": "string"
               },
-              "description": "Custom value for filtering",
-              "fieldName": "data-filter-value"
+              "description": "Custom value for filtering"
             },
             {
               "name": "aria-sort",
               "type": {
                 "text": "string"
               },
-              "description": "Sort direction on <th>: \"none\", \"ascending\", \"descending\"",
-              "fieldName": "aria-sort"
+              "description": "Sort direction on <th>: \"none\", \"ascending\", \"descending\""
             },
             {
               "name": "data-state-hidden",
               "type": {
                 "text": "boolean"
               },
-              "description": "Row is hidden (filtered or paginated)",
-              "fieldName": "data-state-hidden"
+              "description": "Row is hidden (filtered or paginated)"
             },
             {
               "name": "data-heat-level",
               "type": {
                 "text": "string"
               },
-              "description": "Heatmap bucket on <td>: \"low\", \"mid\", \"high\"",
-              "fieldName": "data-heat-level"
+              "description": "Heatmap bucket on <td>: \"low\", \"mid\", \"high\""
             }
           ],
           "customElement": true
@@ -10853,96 +10867,84 @@
               "type": {
                 "text": "string"
               },
-              "description": "Comma-separated ISO dates to disable (optionally with reason: \"2026-04-05:booked\")",
-              "fieldName": "data-disabled-dates"
+              "description": "Comma-separated ISO dates to disable (optionally with reason: \"2026-04-05:booked\")"
             },
             {
               "name": "data-highlight-dates",
               "type": {
                 "text": "string"
               },
-              "description": "Comma-separated ISO dates to highlight (optionally with category: \"2026-12-25:holiday\")",
-              "fieldName": "data-highlight-dates"
+              "description": "Comma-separated ISO dates to highlight (optionally with category: \"2026-12-25:holiday\")"
             },
             {
               "name": "data-label-toggle",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the calendar icon button (default \"Toggle calendar\")",
-              "fieldName": "data-label-toggle"
+              "description": "Accessible name for the calendar icon button (default \"Toggle calendar\")"
             },
             {
               "name": "data-label-dialog",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the calendar popup (default \"Choose date\")",
-              "fieldName": "data-label-dialog"
+              "description": "Accessible name for the calendar popup (default \"Choose date\")"
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the previous-month button (default \"Previous month\")",
-              "fieldName": "data-label-prev"
+              "description": "Accessible name for the previous-month button (default \"Previous month\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the next-month button (default \"Next month\")",
-              "fieldName": "data-label-next"
+              "description": "Accessible name for the next-month button (default \"Next month\")"
             },
             {
               "name": "data-label-year",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the year select (default \"Year\")",
-              "fieldName": "data-label-year"
+              "description": "Accessible name for the year select (default \"Year\")"
             },
             {
               "name": "data-label-placeholder",
               "type": {
                 "text": "string"
               },
-              "description": "Placeholder for the text input (default \"Type a date…\")",
-              "fieldName": "data-label-placeholder"
+              "description": "Placeholder for the text input (default \"Type a date…\")"
             },
             {
               "name": "data-label-required",
               "type": {
                 "text": "string"
               },
-              "description": "Validation message when required and empty (default \"Please select a date\")",
-              "fieldName": "data-label-required"
+              "description": "Validation message when required and empty (default \"Please select a date\")"
             },
             {
               "name": "data-label-range-underflow",
               "type": {
                 "text": "string"
               },
-              "description": "Validation message when the value is before min; \"{date}\" is replaced by the formatted min (default \"Choose a date on or after {date}\")",
-              "fieldName": "data-label-range-underflow"
+              "description": "Validation message when the value is before min; \"{date}\" is replaced by the formatted min (default \"Choose a date on or after {date}\")"
             },
             {
               "name": "data-label-range-overflow",
               "type": {
                 "text": "string"
               },
-              "description": "Validation message when the value is after max; \"{date}\" is replaced by the formatted max (default \"Choose a date on or before {date}\")",
-              "fieldName": "data-label-range-overflow"
+              "description": "Validation message when the value is after max; \"{date}\" is replaced by the formatted max (default \"Choose a date on or before {date}\")"
             },
             {
               "name": "data-label-input",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the text input when no <label> or aria-label exists (default \"Date\")",
-              "fieldName": "data-label-input"
+              "description": "Accessible name for the text input when no <label> or aria-label exists (default \"Date\")"
             }
           ],
           "superclass": {
@@ -11126,32 +11128,35 @@
               "type": {
                 "text": "string"
               },
-              "description": "ISO date (e.g., \"2026-04-10\"); names the hour list, included in event-click detail",
-              "fieldName": "data-date"
+              "description": "ISO date (e.g., \"2026-04-10\"); names the hour list, included in event-click detail"
+            },
+            {
+              "name": "data-start-hour",
+              "type": {
+                "text": "number|\"auto\""
+              },
+              "description": "First generated hour (default: 7, or \"auto\")"
             },
             {
               "name": "data-end-hour",
               "type": {
                 "text": "number"
               },
-              "description": "Last generated hour (default: 19)",
-              "fieldName": "data-end-hour"
+              "description": "Last generated hour (default: 19)"
             },
             {
               "name": "data-compact",
               "type": {
                 "text": "boolean"
               },
-              "description": "Compact presentation for dialog embedding",
-              "fieldName": "data-compact"
+              "description": "Compact presentation for dialog embedding"
             },
             {
               "name": "data-label-continues",
               "type": {
                 "text": "string"
               },
-              "description": "Text appended to a clipped span's name",
-              "fieldName": "data-label-continues"
+              "description": "Text appended to a clipped span's name"
             }
           ],
           "customElement": true
@@ -11467,24 +11472,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Mermaid base theme: base|default|dark|forest|neutral. Default \"base\".",
-              "fieldName": "data-theme-base"
+              "description": "Mermaid base theme: base|default|dark|forest|neutral. Default \"base\"."
             },
             {
               "name": "min-height",
               "type": {
                 "text": "string"
               },
-              "description": "CSS length reserved before render (prevents layout shift)",
-              "fieldName": "min-height"
+              "description": "CSS length reserved before render (prevents layout shift)"
             },
             {
               "name": "data-label-error",
               "type": {
                 "text": "string"
               },
-              "description": "Error note template, {message} (default \"Diagram syntax error: {message}\")",
-              "fieldName": "data-label-error"
+              "description": "Error note template, {message} (default \"Diagram syntax error: {message}\")"
             }
           ],
           "customElement": true
@@ -12054,32 +12056,28 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Marks an element as draggable",
-              "fieldName": "draggable=\"true\""
+              "description": "Marks an element as draggable"
             },
             {
               "name": "data-id",
               "type": {
                 "text": "string"
               },
-              "description": "Stable identifier for the item",
-              "fieldName": "data-id"
+              "description": "Stable identifier for the item"
             },
             {
               "name": "data-sort-order",
               "type": {
                 "text": "string"
               },
-              "description": "Numeric position (managed automatically)",
-              "fieldName": "data-sort-order"
+              "description": "Numeric position (managed automatically)"
             },
             {
               "name": "data-drag-handle",
               "type": {
                 "text": "boolean"
               },
-              "description": "If present on a descendant, only that element initiates drag",
-              "fieldName": "data-drag-handle"
+              "description": "If present on a descendant, only that element initiates drag"
             }
           ],
           "superclass": {
@@ -12427,8 +12425,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Keep the requested position; don't flip when the menu overflows the viewport",
-              "fieldName": "no-flip"
+              "description": "Keep the requested position; don't flip when the menu overflows the viewport"
             },
             {
               "name": "hover",
@@ -13257,88 +13254,77 @@
               "type": {
                 "text": "number"
               },
-              "description": "Max recent emoji stored (default: 24)",
-              "fieldName": "recent-limit"
+              "description": "Max recent emoji stored (default: 24)"
             },
             {
               "name": "data-label-trigger",
               "type": {
                 "text": "string"
               },
-              "description": "Trigger accessible name when it has no text or aria-label (default \"Open emoji picker\")",
-              "fieldName": "data-label-trigger"
+              "description": "Trigger accessible name when it has no text or aria-label (default \"Open emoji picker\")"
             },
             {
               "name": "data-label-dialog",
               "type": {
                 "text": "string"
               },
-              "description": "Panel accessible name (default \"Emoji picker\")",
-              "fieldName": "data-label-dialog"
+              "description": "Panel accessible name (default \"Emoji picker\")"
             },
             {
               "name": "data-label-search",
               "type": {
                 "text": "string"
               },
-              "description": "Search input accessible name (default \"Search emoji\")",
-              "fieldName": "data-label-search"
+              "description": "Search input accessible name (default \"Search emoji\")"
             },
             {
               "name": "data-label-placeholder",
               "type": {
                 "text": "string"
               },
-              "description": "Search input placeholder (default \"Search emoji…\")",
-              "fieldName": "data-label-placeholder"
+              "description": "Search input placeholder (default \"Search emoji…\")"
             },
             {
               "name": "data-label-categories",
               "type": {
                 "text": "string"
               },
-              "description": "Category toolbar accessible name (default \"Emoji categories\")",
-              "fieldName": "data-label-categories"
+              "description": "Category toolbar accessible name (default \"Emoji categories\")"
             },
             {
               "name": "data-label-emoji",
               "type": {
                 "text": "string"
               },
-              "description": "Emoji listbox accessible name (default \"Emoji\")",
-              "fieldName": "data-label-emoji"
+              "description": "Emoji listbox accessible name (default \"Emoji\")"
             },
             {
               "name": "data-label-recent",
               "type": {
                 "text": "string"
               },
-              "description": "\"Recently used\" group name",
-              "fieldName": "data-label-recent"
+              "description": "\"Recently used\" group name"
             },
             {
               "name": "data-label-empty",
               "type": {
                 "text": "string"
               },
-              "description": "Empty search message (default \"No emoji found\")",
-              "fieldName": "data-label-empty"
+              "description": "Empty search message (default \"No emoji found\")"
             },
             {
               "name": "data-label-results",
               "type": {
                 "text": "string"
               },
-              "description": "Result-count announcement; \"{count}\" is replaced (default \"{count} emoji found\")",
-              "fieldName": "data-label-results"
+              "description": "Result-count announcement; \"{count}\" is replaced (default \"{count} emoji found\")"
             },
             {
               "name": "data-label-{group}",
               "type": {
                 "text": "string"
               },
-              "description": "Category name, e.g. data-label-smileys, data-label-flags",
-              "fieldName": "data-label-{group}"
+              "description": "Category name, e.g. data-label-smileys, data-label-flags"
             }
           ],
           "customElement": true
@@ -13691,8 +13677,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"vertical\" (default) or \"horizontal\"",
-              "fieldName": "data-direction"
+              "description": "\"vertical\" (default) or \"horizontal\""
             },
             {
               "name": "compact",
@@ -13707,48 +13692,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "Live-region text on select; {text} is replaced (default \"Selected: {text}\")",
-              "fieldName": "data-label-selected"
+              "description": "Live-region text on select; {text} is replaced (default \"Selected: {text}\")"
             },
             {
               "name": "data-label-steps-one",
               "type": {
                 "text": "string"
               },
-              "description": "/ data-label-steps-other (any Intl.PluralRules category)",
-              "fieldName": "data-label-steps-one"
+              "description": "/ data-label-steps-other (any Intl.PluralRules category)"
             },
             {
               "name": "data-label-type-start",
               "type": {
                 "text": "string"
               },
-              "description": "… data-label-type-end (any type)",
-              "fieldName": "data-label-type-start"
+              "description": "… data-label-type-end (any type)"
             },
             {
               "name": "data-type",
               "type": {
                 "text": "string"
               },
-              "description": "start | action | decision | process | wait | end",
-              "fieldName": "data-type"
+              "description": "start | action | decision | process | wait | end"
             },
             {
               "name": "data-annotation",
               "type": {
                 "text": "string"
               },
-              "description": "Note text displayed below the node",
-              "fieldName": "data-annotation"
+              "description": "Note text displayed below the node"
             },
             {
               "name": "data-branch",
               "type": {
                 "text": "string"
               },
-              "description": "Branch label when inside a decision's <ol>",
-              "fieldName": "data-branch"
+              "description": "Branch label when inside a decision's <ol>"
             }
           ],
           "superclass": {
@@ -15434,48 +15413,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the search input (default \"Filter glossary terms\")",
-              "fieldName": "data-label-filter"
+              "description": "Accessible name of the search input (default \"Filter glossary terms\")"
             },
             {
               "name": "data-label-matches-one",
               "type": {
                 "text": "string"
               },
-              "description": "/ data-label-matches-other - Match-count announcement, {count} replaced (any Intl.PluralRules category)",
-              "fieldName": "data-label-matches-one"
+              "description": "/ data-label-matches-other - Match-count announcement, {count} replaced (any Intl.PluralRules category)"
             },
             {
               "name": "data-label-all-one",
               "type": {
                 "text": "string"
               },
-              "description": "/ data-label-all-other - Announcement when the filter is cleared",
-              "fieldName": "data-label-all-one"
+              "description": "/ data-label-all-other - Announcement when the filter is cleared"
             },
             {
               "name": "data-label-empty",
               "type": {
                 "text": "string"
               },
-              "description": "Visible empty-state message (default \"No terms match your filter.\")",
-              "fieldName": "data-label-empty"
+              "description": "Visible empty-state message (default \"No terms match your filter.\")"
             },
             {
               "name": "data-label-permalink",
               "type": {
                 "text": "string"
               },
-              "description": "Permalink name prefix (default \"Copy link to\")",
-              "fieldName": "data-label-permalink"
+              "description": "Permalink name prefix (default \"Copy link to\")"
             },
             {
               "name": "data-label-copied",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement after copying (default \"Link copied to clipboard\")",
-              "fieldName": "data-label-copied"
+              "description": "Announcement after copying (default \"Link copied to clipboard\")"
             }
           ],
           "customElement": true
@@ -15965,24 +15938,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "UI strings (search, search-placeholder, terms,",
-              "fieldName": "data-label-*"
+              "description": "UI strings (search, search-placeholder, terms,"
             },
             {
               "name": "data-category",
               "type": {
                 "text": "string"
               },
-              "description": "Category label (on <div> wrapping dt/dd)",
-              "fieldName": "data-category"
+              "description": "Category label (on <div> wrapping dt/dd)"
             },
             {
               "name": "data-term-id",
               "type": {
                 "text": "string"
               },
-              "description": "Unique term identifier, used as fragment anchor",
-              "fieldName": "data-term-id"
+              "description": "Unique term identifier, used as fragment anchor"
             }
           ],
           "superclass": {
@@ -16215,8 +16185,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Screen-reader announcement after copy (default: 'Link copied to clipboard')",
-              "fieldName": "data-label-copied"
+              "description": "Screen-reader announcement after copy (default: 'Link copied to clipboard')"
             }
           ],
           "superclass": {
@@ -16535,48 +16504,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "Custom storage key suffix",
-              "fieldName": "storage-key"
+              "description": "Custom storage key suffix"
             },
             {
               "name": "data-label-button",
               "type": {
                 "text": "string"
               },
-              "description": "Highlighter button name (\"Highlight selection\")",
-              "fieldName": "data-label-button"
+              "description": "Highlighter button name (\"Highlight selection\")"
             },
             {
               "name": "data-label-palette",
               "type": {
                 "text": "string"
               },
-              "description": "Palette group name (\"Highlight color\")",
-              "fieldName": "data-label-palette"
+              "description": "Palette group name (\"Highlight color\")"
             },
             {
               "name": "data-label-annotation",
               "type": {
                 "text": "string"
               },
-              "description": "Margin label (\"You highlighted\")",
-              "fieldName": "data-label-annotation"
+              "description": "Margin label (\"You highlighted\")"
             },
             {
               "name": "data-label-added",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement (\"Highlight added\")",
-              "fieldName": "data-label-added"
+              "description": "Announcement (\"Highlight added\")"
             },
             {
               "name": "data-label-removed",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement (\"Highlight removed\")",
-              "fieldName": "data-label-removed"
+              "description": "Announcement (\"Highlight removed\")"
             }
           ],
           "customElement": true
@@ -16589,6 +16552,288 @@
           "declaration": {
             "name": "HighlightWC",
             "module": "src/web-components/highlight-wc/logic.js"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/web-components/icon-wc/icon-wc.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "set (always fetched directly) and `custom`, which projects extend by\ndropping SVGs in without regenerating the manifest.",
+          "name": "IconWc",
+          "members": [
+            {
+              "kind": "field",
+              "name": "#instances",
+              "privacy": "private",
+              "static": true,
+              "default": "new Set()",
+              "type": {
+                "text": "Set<IconWc>"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "#observer",
+              "privacy": "private",
+              "type": {
+                "text": "MutationObserver | null"
+              },
+              "static": true,
+              "default": "null"
+            },
+            {
+              "kind": "method",
+              "name": "#initObserver",
+              "static": true,
+              "privacy": "private",
+              "description": "One document-level observer re-resolves instances when data-icon-set\n(on <html> or any ancestor) or <html data-icon-path> changes."
+            },
+            {
+              "kind": "field",
+              "name": "#token",
+              "privacy": "private",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "description": "Load token: bumped per request so stale fetch results are dropped."
+            },
+            {
+              "kind": "field",
+              "name": "#shownKey",
+              "privacy": "private",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "description": "Key (`base|set|name`) of the SVG currently rendered."
+            },
+            {
+              "kind": "field",
+              "name": "#pendingKey",
+              "privacy": "private",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "description": "Key of the request in flight."
+            },
+            {
+              "kind": "field",
+              "name": "#failedKey",
+              "privacy": "private",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "description": "Key that last failed (misses are negative-cached; don't re-warn)."
+            },
+            {
+              "kind": "field",
+              "name": "#onThemeChange",
+              "privacy": "private",
+              "type": {
+                "text": "(() => void) | null"
+              },
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "name",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "set",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "size",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "label",
+              "return": {
+                "type": {
+                  "text": "string|null"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "basePath",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "iconPath",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "readonly": true
+            },
+            {
+              "kind": "method",
+              "name": "#svg",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "SVGElement | null"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "#update",
+              "privacy": "private",
+              "description": "Load the icon unless the wanted one is already shown or in flight."
+            },
+            {
+              "kind": "method",
+              "name": "#display",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "svg",
+                  "type": {
+                    "text": "SVGElement"
+                  }
+                },
+                {
+                  "name": "key",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Swap the rendered SVG in place (no shadow-root rebuild, no flash)."
+            },
+            {
+              "kind": "method",
+              "name": "#applyA11y",
+              "privacy": "private",
+              "description": "Sync role/aria-label/aria-hidden with `label`, in both directions."
+            },
+            {
+              "kind": "method",
+              "name": "#setError",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "key",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "field",
+              "name": "innerHTML",
+              "default": "`<style>${styles}</style><slot></slot>`"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "Icon name (required, matches filename without .svg)"
+            },
+            {
+              "name": "set",
+              "type": {
+                "text": "string"
+              },
+              "description": "Icon set; defaults to the nearest data-icon-set, then lucide"
+            },
+            {
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Accessible label for functional icons"
+            },
+            {
+              "name": "base-path",
+              "type": {
+                "text": "string"
+              },
+              "description": "Icon base URL; defaults to <html data-icon-path>, then the icons/ folder beside the loaded bundle"
+            },
+            {
+              "type": {
+                "text": "string"
+              },
+              "description": "Icon size: xs, sm, md, lg, xl, 2xl (default: md)",
+              "name": "size"
+            },
+            {
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Mirror the glyph horizontally in RTL contexts",
+              "name": "data-flip-rtl"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "icon-wc",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "icon-wc",
+          "declaration": {
+            "name": "IconWc",
+            "module": "src/web-components/icon-wc/icon-wc.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "IconWc",
+          "declaration": {
+            "name": "IconWc",
+            "module": "src/web-components/icon-wc/icon-wc.js"
           }
         }
       ]
@@ -16931,64 +17176,56 @@
               "type": {
                 "text": "string"
               },
-              "description": "Lightbox name (default \"Image viewer\")",
-              "fieldName": "data-label-dialog"
+              "description": "Lightbox name (default \"Image viewer\")"
             },
             {
               "name": "data-label-close",
               "type": {
                 "text": "string"
               },
-              "description": "Close button name (default \"Close gallery\")",
-              "fieldName": "data-label-close"
+              "description": "Close button name (default \"Close gallery\")"
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Previous button name (default \"Previous image\")",
-              "fieldName": "data-label-prev"
+              "description": "Previous button name (default \"Previous image\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Next button name (default \"Next image\")",
-              "fieldName": "data-label-next"
+              "description": "Next button name (default \"Next image\")"
             },
             {
               "name": "data-label-show-details",
               "type": {
                 "text": "string"
               },
-              "description": "Info button name, collapsed (default \"Show image details\")",
-              "fieldName": "data-label-show-details"
+              "description": "Info button name, collapsed (default \"Show image details\")"
             },
             {
               "name": "data-label-hide-details",
               "type": {
                 "text": "string"
               },
-              "description": "Info button name, expanded (default \"Hide image details\")",
-              "fieldName": "data-label-hide-details"
+              "description": "Info button name, expanded (default \"Hide image details\")"
             },
             {
               "name": "data-label-counter",
               "type": {
                 "text": "string"
               },
-              "description": "Counter template; {n}/{total} (default \"Image {n} of {total}\")",
-              "fieldName": "data-label-counter"
+              "description": "Counter template; {n}/{total} (default \"Image {n} of {total}\")"
             },
             {
               "name": "data-label-announce",
               "type": {
                 "text": "string"
               },
-              "description": "Announced on navigation; {alt}/{n}/{total} (default \"{alt}, {n} of {total}\")",
-              "fieldName": "data-label-announce"
+              "description": "Announced on navigation; {alt}/{n}/{total} (default \"{alt}, {n} of {total}\")"
             }
           ],
           "superclass": {
@@ -17089,8 +17326,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Group name fallback when the image has no alt (default \"Image map\")",
-              "fieldName": "data-label-map"
+              "description": "Group name fallback when the image has no alt (default \"Image map\")"
             }
           ],
           "customElement": true
@@ -17696,48 +17932,42 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Re-execute scripts in loaded content. Requires `trusted`",
-              "fieldName": "allow-scripts"
+              "description": "Re-execute scripts in loaded content. Requires `trusted`"
             },
             {
               "name": "allow-cross-origin",
               "type": {
                 "text": "boolean"
               },
-              "description": "Permit fetching from another origin (still sanitized unless trusted)",
-              "fieldName": "allow-cross-origin"
+              "description": "Permit fetching from another origin (still sanitized unless trusted)"
             },
             {
               "name": "data-label-error",
               "type": {
                 "text": "string"
               },
-              "description": "Override the error message text (default \"Failed to load content\")",
-              "fieldName": "data-label-error"
+              "description": "Override the error message text (default \"Failed to load content\")"
             },
             {
               "name": "data-loading",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present while fetching",
-              "fieldName": "data-loading"
+              "description": "Present while fetching"
             },
             {
               "name": "data-loaded",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present after successful load",
-              "fieldName": "data-loaded"
+              "description": "Present after successful load"
             },
             {
               "name": "data-error",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present if the load fails or is refused",
-              "fieldName": "data-error"
+              "description": "Present if the load fails or is refused"
             }
           ],
           "superclass": {
@@ -18037,40 +18267,35 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Tab inserts two spaces; Escape then Tab moves focus",
-              "fieldName": "data-tab-indent"
+              "description": "Tab inserts two spaces; Escape then Tab moves focus"
             },
             {
               "name": "data-auto-mermaid",
               "type": {
                 "text": "boolean"
               },
-              "description": "Upgrade mermaid fences in the preview to <diagram-wc>",
-              "fieldName": "data-auto-mermaid"
+              "description": "Upgrade mermaid fences in the preview to <diagram-wc>"
             },
             {
               "name": "data-theme",
               "type": {
                 "text": "string"
               },
-              "description": "Theme propagated to the preview pane",
-              "fieldName": "data-theme"
+              "description": "Theme propagated to the preview pane"
             },
             {
               "name": "data-label-tab-hint",
               "type": {
                 "text": "string"
               },
-              "description": "Tab-indent hint read with the textarea",
-              "fieldName": "data-label-tab-hint"
+              "description": "Tab-indent hint read with the textarea"
             },
             {
               "name": "data-editing",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present when textarea is focused",
-              "fieldName": "data-editing"
+              "description": "Present when textarea is focused"
             }
           ],
           "superclass": {
@@ -18382,48 +18607,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "Theme propagated to .md-content",
-              "fieldName": "data-theme"
+              "description": "Theme propagated to .md-content"
             },
             {
               "name": "data-label-error",
               "type": {
                 "text": "string"
               },
-              "description": "Text of the load-failure message (default \"Failed to load markdown\")",
-              "fieldName": "data-label-error"
+              "description": "Text of the load-failure message (default \"Failed to load markdown\")"
             },
             {
               "name": "data-auto-mermaid",
               "type": {
                 "text": "boolean"
               },
-              "description": "Upgrade ```mermaid fences to <diagram-wc> (loads the bridge)",
-              "fieldName": "data-auto-mermaid"
+              "description": "Upgrade ```mermaid fences to <diagram-wc> (loads the bridge)"
             },
             {
               "name": "data-rendered",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present after successful render",
-              "fieldName": "data-rendered"
+              "description": "Present after successful render"
             },
             {
               "name": "data-loading",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present while fetching external content",
-              "fieldName": "data-loading"
+              "description": "Present while fetching external content"
             },
             {
               "name": "data-error",
               "type": {
                 "text": "boolean"
               },
-              "description": "Present if fetch or parse fails",
-              "fieldName": "data-error"
+              "description": "Present if fetch or parse fails"
             }
           ],
           "superclass": {
@@ -18624,16 +18843,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"exact\" to require exact pathname match",
-              "fieldName": "data-match"
+              "description": "\"exact\" to require exact pathname match"
             },
             {
               "name": "data-label-new-tab",
               "type": {
                 "text": "string"
               },
-              "description": "Screen-reader suffix for external",
-              "fieldName": "data-label-new-tab"
+              "description": "Screen-reader suffix for external"
             }
           ],
           "customElement": true
@@ -18847,8 +19064,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "English string overrides, see LABELS",
-              "fieldName": "data-label-*"
+              "description": "English string overrides, see LABELS"
             }
           ],
           "customElement": true
@@ -19440,8 +19656,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"banner\" or \"panel\"",
-              "fieldName": "[mode=\"panel\"]"
+              "description": "\"banner\" or \"panel\""
             },
             {
               "name": "persist",
@@ -19456,64 +19671,56 @@
               "type": {
                 "text": "string"
               },
-              "description": "(banner) info | success | warning | error",
-              "fieldName": "[variant=\"info\"]"
+              "description": "(banner) info | success | warning | error"
             },
             {
               "name": "[position=\"top\"]",
               "type": {
                 "text": "string"
               },
-              "description": "(banner) top | bottom",
-              "fieldName": "[position=\"top\"]"
+              "description": "(banner) top | bottom"
             },
             {
               "name": "[expires]",
               "type": {
                 "text": "number"
               },
-              "description": "(banner) days until the banner re-shows after dismiss",
-              "fieldName": "[expires]"
+              "description": "(banner) days until the banner re-shows after dismiss"
             },
             {
               "name": "[src]",
               "type": {
                 "text": "string"
               },
-              "description": "(panel) URL or VBService role name for dynamic notifications",
-              "fieldName": "[src]"
+              "description": "(panel) URL or VBService role name for dynamic notifications"
             },
             {
               "name": "[poll]",
               "type": {
                 "text": "number"
               },
-              "description": "(panel) polling interval in ms",
-              "fieldName": "[poll]"
+              "description": "(panel) polling interval in ms"
             },
             {
               "name": "[toast-new]",
               "type": {
                 "text": "string"
               },
-              "description": "(panel) fire a toast on new dynamic notifications; value \"#id\" targets a specific <toast-msg> (bare = first in document)",
-              "fieldName": "[toast-new]"
+              "description": "(panel) fire a toast on new dynamic notifications; value \"#id\" targets a specific <toast-msg> (bare = first in document)"
             },
             {
               "name": "[storage-key=\"notifications\"]",
               "type": {
                 "text": "string"
               },
-              "description": "(panel) VBStore namespace for read state",
-              "fieldName": "[storage-key=\"notifications\"]"
+              "description": "(panel) VBStore namespace for read state"
             },
             {
               "name": "data-label-*",
               "type": {
                 "text": "string"
               },
-              "description": "(panel) English string overrides, see LABELS",
-              "fieldName": "data-label-*"
+              "description": "(panel) English string overrides, see LABELS"
             }
           ],
           "superclass": {
@@ -19733,24 +19940,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Base path for concept links (default \"/topics/\")",
-              "fieldName": "data-concept-base"
+              "description": "Base path for concept links (default \"/topics/\")"
             },
             {
               "name": "data-heading-level",
               "type": {
                 "text": "number"
               },
-              "description": "Heading level for auto-mode section headings (2–6, default 2)",
-              "fieldName": "data-heading-level"
+              "description": "Heading level for auto-mode section headings (2–6, default 2)"
             },
             {
               "name": "data-label-*",
               "type": {
                 "text": "string"
               },
-              "description": "Override any UI string (see api.json)",
-              "fieldName": "data-label-*"
+              "description": "Override any UI string (see api.json)"
             }
           ],
           "customElement": true
@@ -20193,8 +20397,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "ToC title / nav label (default: 'On this page')",
-              "fieldName": "data-title"
+              "description": "ToC title / nav label (default: 'On this page')"
             },
             {
               "name": "orientation",
@@ -20467,32 +20670,28 @@
               "type": {
                 "text": "string"
               },
-              "description": "Gap token: 's' (default)",
-              "fieldName": "data-gap"
+              "description": "Gap token: 's' (default)"
             },
             {
               "name": "data-fab-icon",
               "type": {
                 "text": "string"
               },
-              "description": "Icon name for FAB (default: 'ellipsis-vertical')",
-              "fieldName": "data-fab-icon"
+              "description": "Icon name for FAB (default: 'ellipsis-vertical')"
             },
             {
               "name": "data-fab-label",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible label for FAB (default: 'Page tools')",
-              "fieldName": "data-fab-label"
+              "description": "Accessible label for FAB (default: 'Page tools')"
             },
             {
               "name": "data-breakpoint",
               "type": {
                 "text": "string"
               },
-              "description": "Collapse width (default: '48rem')",
-              "fieldName": "data-breakpoint"
+              "description": "Collapse width (default: '48rem')"
             }
           ],
           "superclass": {
@@ -20573,96 +20772,105 @@
               "type": {
                 "text": "string"
               },
-              "description": "Tour name for the card's accessible name (default \"Page Tour\")",
-              "fieldName": "data-title"
+              "description": "Tour name for the card's accessible name (default \"Page Tour\")"
+            },
+            {
+              "name": "data-trigger",
+              "type": {
+                "text": "'auto'|'manual'|'button'"
+              },
+              "description": "How tour starts"
+            },
+            {
+              "name": "data-mode",
+              "type": {
+                "text": "'passive'|'active'|'forced'"
+              },
+              "description": "Skip behaviour (forced = no skipping)"
+            },
+            {
+              "name": "data-persist",
+              "type": {
+                "text": "'none'|'session'|'local'"
+              },
+              "description": "Progress persistence"
             },
             {
               "name": "data-persist-key",
               "type": {
                 "text": "string"
               },
-              "description": "Storage key (defaults to page path)",
-              "fieldName": "data-persist-key"
+              "description": "Storage key (defaults to page path)"
             },
             {
               "name": "data-step",
               "type": {
                 "text": "number"
               },
-              "description": "Current step index (0-based), reflects state",
-              "fieldName": "data-step"
+              "description": "Current step index (0-based), reflects state"
             },
             {
               "name": "data-spotlight-padding",
               "type": {
                 "text": "number"
               },
-              "description": "px padding around the spotlight (overrides --tour-spotlight-padding)",
-              "fieldName": "data-spotlight-padding"
+              "description": "px padding around the spotlight (overrides --tour-spotlight-padding)"
             },
             {
               "name": "data-label-step",
               "type": {
                 "text": "string"
               },
-              "description": "Step counter template; {n} and {total} are replaced (default \"Step {n} of {total}\")",
-              "fieldName": "data-label-step"
+              "description": "Step counter template; {n} and {total} are replaced (default \"Step {n} of {total}\")"
             },
             {
               "name": "data-label-skip",
               "type": {
                 "text": "string"
               },
-              "description": "Skip button text (default \"Skip tour\")",
-              "fieldName": "data-label-skip"
+              "description": "Skip button text (default \"Skip tour\")"
             },
             {
               "name": "data-label-close",
               "type": {
                 "text": "string"
               },
-              "description": "Skip button text on the last step (default \"Close\")",
-              "fieldName": "data-label-close"
+              "description": "Skip button text on the last step (default \"Close\")"
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Previous button text (default \"Previous\")",
-              "fieldName": "data-label-prev"
+              "description": "Previous button text (default \"Previous\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Next button text (default \"Next\")",
-              "fieldName": "data-label-next"
+              "description": "Next button text (default \"Next\")"
             },
             {
               "name": "data-label-finish",
               "type": {
                 "text": "string"
               },
-              "description": "Next button text on the last step (default \"Finish\")",
-              "fieldName": "data-label-finish"
+              "description": "Next button text on the last step (default \"Finish\")"
             },
             {
               "name": "data-label-nav",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the card's button group (default \"Tour navigation\")",
-              "fieldName": "data-label-nav"
+              "description": "Accessible name of the card's button group (default \"Tour navigation\")"
             },
             {
               "name": "data-label-ready",
               "type": {
                 "text": "string"
               },
-              "description": "Announced when a required action completes (default \"Done. Next is available.\")",
-              "fieldName": "data-label-ready"
+              "description": "Announced when a required action completes (default \"Done. Next is available.\")"
             }
           ],
           "events": [
@@ -20760,6 +20968,15 @@
             {
               "kind": "field",
               "name": "#returnFocus",
+              "privacy": "private",
+              "type": {
+                "text": "Element | null"
+              },
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "#pendingReturnFocus",
               "privacy": "private",
               "type": {
                 "text": "Element | null"
@@ -21507,64 +21724,56 @@
               "type": {
                 "text": "string"
               },
-              "description": "Nav landmark name (default \"Pagination\")",
-              "fieldName": "data-label-nav"
+              "description": "Nav landmark name (default \"Pagination\")"
             },
             {
               "name": "data-label-prev",
               "type": {
                 "text": "string"
               },
-              "description": "Previous button text (default \"Previous\")",
-              "fieldName": "data-label-prev"
+              "description": "Previous button text (default \"Previous\")"
             },
             {
               "name": "data-label-next",
               "type": {
                 "text": "string"
               },
-              "description": "Next button text (default \"Next\")",
-              "fieldName": "data-label-next"
+              "description": "Next button text (default \"Next\")"
             },
             {
               "name": "data-label-page",
               "type": {
                 "text": "string"
               },
-              "description": "Page button name, {page} (default \"Page {page}\")",
-              "fieldName": "data-label-page"
+              "description": "Page button name, {page} (default \"Page {page}\")"
             },
             {
               "name": "data-label-status",
               "type": {
                 "text": "string"
               },
-              "description": "prev-next status, {page}/{total} (default \"Page {page} of {total}\")",
-              "fieldName": "data-label-status"
+              "description": "prev-next status, {page}/{total} (default \"Page {page} of {total}\")"
             },
             {
               "name": "data-label-load-more",
               "type": {
                 "text": "string"
               },
-              "description": "Load-more text, {n} remaining (default \"Load more ({n})\")",
-              "fieldName": "data-label-load-more"
+              "description": "Load-more text, {n} remaining (default \"Load more ({n})\")"
             },
             {
               "name": "data-label-no-more",
               "type": {
                 "text": "string"
               },
-              "description": "Exhausted load-more text (default \"No more\")",
-              "fieldName": "data-label-no-more"
+              "description": "Exhausted load-more text (default \"No more\")"
             },
             {
               "name": "data-label-missing",
               "type": {
                 "text": "string"
               },
-              "description": "Note shown when no target resolves (default \"No paginated target found\")",
-              "fieldName": "data-label-missing"
+              "description": "Note shown when no target resolves (default \"No paginated target found\")"
             }
           ],
           "superclass": {
@@ -21843,16 +22052,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Group label (moved onto the option group)",
-              "fieldName": "aria-label"
+              "description": "Group label (moved onto the option group)"
             },
             {
               "name": "data-label-vote",
               "type": {
                 "text": "string"
               },
-              "description": "/ data-label-votes / data-label-your-choice /",
-              "fieldName": "data-label-vote"
+              "description": "/ data-label-votes / data-label-your-choice /"
             }
           ],
           "superclass": {
@@ -22040,16 +22247,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "none|xs|s|m|l (gap, mapped to --size-* tokens)",
-              "fieldName": "data-offset"
+              "description": "none|xs|s|m|l (gap, mapped to --size-* tokens)"
             },
             {
               "name": "data-anchor-name",
               "type": {
                 "text": "string"
               },
-              "description": "output: the dashed-ident bound to the anchor",
-              "fieldName": "data-anchor-name"
+              "description": "output: the dashed-ident bound to the anchor"
             }
           ],
           "superclass": {
@@ -22236,40 +22441,35 @@
               "type": {
                 "text": "string"
               },
-              "description": "Heading text (default \"Most visited\")",
-              "fieldName": "data-label-heading"
+              "description": "Heading text (default \"Most visited\")"
             },
             {
               "name": "data-label-view",
               "type": {
                 "text": "string"
               },
-              "description": "Singular count noun (default \"view\")",
-              "fieldName": "data-label-view"
+              "description": "Singular count noun (default \"view\")"
             },
             {
               "name": "data-label-views",
               "type": {
                 "text": "string"
               },
-              "description": "Plural count noun (default \"views\")",
-              "fieldName": "data-label-views"
+              "description": "Plural count noun (default \"views\")"
             },
             {
               "name": "data-label-unavailable",
               "type": {
                 "text": "string"
               },
-              "description": "Message when the endpoint fails",
-              "fieldName": "data-label-unavailable"
+              "description": "Message when the endpoint fails"
             },
             {
               "name": "data-label-empty",
               "type": {
                 "text": "string"
               },
-              "description": "Message when there is no data yet",
-              "fieldName": "data-label-empty"
+              "description": "Message when there is no data yet"
             }
           ],
           "superclass": {
@@ -22661,16 +22861,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"vertical\" stacks the steps",
-              "fieldName": "data-direction"
+              "description": "\"vertical\" stacks the steps"
             },
             {
               "name": "data-label-announce",
               "type": {
                 "text": "string"
               },
-              "description": "Announced on a step change, {n}/{total}/{label} (default \"Step {n} of {total}: {label}\")",
-              "fieldName": "data-label-announce"
+              "description": "Announced on a step change, {n}/{total}/{label} (default \"Step {n} of {total}: {label}\")"
             }
           ],
           "superclass": {
@@ -22938,24 +23136,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"visible\" shows the caption under the code (default: visually hidden).",
-              "fieldName": "data-caption"
+              "description": "\"visible\" shows the caption under the code (default: visually hidden)."
             },
             {
               "name": "data-label-copied",
               "type": {
                 "text": "string"
               },
-              "description": "Announcement after copy() (default: \"QR code copied\").",
-              "fieldName": "data-label-copied"
+              "description": "Announcement after copy() (default: \"QR code copied\")."
             },
             {
               "name": "data-error",
               "type": {
                 "text": "string"
               },
-              "description": "(output) \"capacity\" or \"encoding\" when no code could be drawn.",
-              "fieldName": "data-error"
+              "description": "(output) \"capacity\" or \"encoding\" when no code could be drawn."
             }
           ],
           "superclass": {
@@ -23335,56 +23530,49 @@
               "type": {
                 "text": "string"
               },
-              "description": "Text content of the trigger (default 😀)",
-              "fieldName": "data-trigger-icon"
+              "description": "Text content of the trigger (default 😀)"
             },
             {
               "name": "data-trigger-label",
               "type": {
                 "text": "string"
               },
-              "description": "aria-label for the trigger (default \"Add reaction\")",
-              "fieldName": "data-trigger-label"
+              "description": "aria-label for the trigger (default \"Add reaction\")"
             },
             {
               "name": "aria-label",
               "type": {
                 "text": "string"
               },
-              "description": "Label for the toolbar (default data-label-toolbar, then \"Reactions\")",
-              "fieldName": "aria-label"
+              "description": "Label for the toolbar (default data-label-toolbar, then \"Reactions\")"
             },
             {
               "name": "data-label-toolbar",
               "type": {
                 "text": "string"
               },
-              "description": "Default toolbar label (default \"Reactions\")",
-              "fieldName": "data-label-toolbar"
+              "description": "Default toolbar label (default \"Reactions\")"
             },
             {
               "name": "data-label-dialog",
               "type": {
                 "text": "string"
               },
-              "description": "Palette dialog label (default \"Choose a reaction\")",
-              "fieldName": "data-label-dialog"
+              "description": "Palette dialog label (default \"Choose a reaction\")"
             },
             {
               "name": "data-label-count-one",
               "type": {
                 "text": "string"
               },
-              "description": "Count phrase for the \"one\" plural category (default \"{count} reaction\")",
-              "fieldName": "data-label-count-one"
+              "description": "Count phrase for the \"one\" plural category (default \"{count} reaction\")"
             },
             {
               "name": "data-label-count-other",
               "type": {
                 "text": "string"
               },
-              "description": "Count phrase for every other category (default \"{count} reactions\")",
-              "fieldName": "data-label-count-other"
+              "description": "Count phrase for every other category (default \"{count} reactions\")"
             }
           ],
           "superclass": {
@@ -23989,8 +24177,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "'top' (default) or 'bottom'. Observed (CSS).",
-              "fieldName": "data-position"
+              "description": "'top' (default) or 'bottom'. Observed (CSS)."
             }
           ],
           "superclass": {
@@ -24201,64 +24388,56 @@
               "type": {
                 "text": "string"
               },
-              "description": "Heading text (default \"Recently visited\")",
-              "fieldName": "data-label-heading"
+              "description": "Heading text (default \"Recently visited\")"
             },
             {
               "name": "data-label-explainer",
               "type": {
                 "text": "string"
               },
-              "description": "Privacy note under the heading",
-              "fieldName": "data-label-explainer"
+              "description": "Privacy note under the heading"
             },
             {
               "name": "data-label-pause",
               "type": {
                 "text": "string"
               },
-              "description": "Pause toggle label (default \"Pause tracking\")",
-              "fieldName": "data-label-pause"
+              "description": "Pause toggle label (default \"Pause tracking\")"
             },
             {
               "name": "data-label-anchors",
               "type": {
                 "text": "string"
               },
-              "description": "Anchor toggle label (default \"Show anchor visits\")",
-              "fieldName": "data-label-anchors"
+              "description": "Anchor toggle label (default \"Show anchor visits\")"
             },
             {
               "name": "data-label-clear",
               "type": {
                 "text": "string"
               },
-              "description": "Clear button label (default \"Clear history\")",
-              "fieldName": "data-label-clear"
+              "description": "Clear button label (default \"Clear history\")"
             },
             {
               "name": "data-label-empty",
               "type": {
                 "text": "string"
               },
-              "description": "Message when there is no history",
-              "fieldName": "data-label-empty"
+              "description": "Message when there is no history"
             },
             {
               "name": "data-label-anchor-one",
               "type": {
                 "text": "string"
               },
-              "description": "Count noun when Intl.PluralRules selects \"one\" (default \"anchor\")",
-              "fieldName": "data-label-anchor-one"
+              "description": "Count noun when Intl.PluralRules selects \"one\" (default \"anchor\")"
             },
             {
               "name": "data-label-anchor-other",
               "type": {
                 "text": "string"
               },
-              "description": "Count noun otherwise (default \"anchors\")",
-              "fieldName": "data-label-anchor-other"
+              "description": "Count noun otherwise (default \"anchors\")"
             }
           ],
           "superclass": {
@@ -24670,8 +24849,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the toolbar (default \"Text selection actions\")",
-              "fieldName": "data-label"
+              "description": "Accessible name of the toolbar (default \"Text selection actions\")"
             }
           ],
           "customElement": true
@@ -25305,8 +25483,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "English string overrides, see LABELS",
-              "fieldName": "data-label-*"
+              "description": "English string overrides, see LABELS"
             }
           ],
           "customElement": true
@@ -25722,8 +25899,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Mastodon instance (default: \"mastodon.social\")",
-              "fieldName": "mastodon-instance"
+              "description": "Mastodon instance (default: \"mastodon.social\")"
             },
             {
               "name": "tier",
@@ -25738,56 +25914,49 @@
               "type": {
                 "text": "string"
               },
-              "description": "Name of the share button group (default \"Share this page\")",
-              "fieldName": "data-label-share-page"
+              "description": "Name of the share button group (default \"Share this page\")"
             },
             {
               "name": "data-label-share-on",
               "type": {
                 "text": "string"
               },
-              "description": "Platform button name, {platform} token (default \"Share on {platform}\")",
-              "fieldName": "data-label-share-on"
+              "description": "Platform button name, {platform} token (default \"Share on {platform}\")"
             },
             {
               "name": "data-label-copy",
               "type": {
                 "text": "string"
               },
-              "description": "Copy button label (default \"Copy link\")",
-              "fieldName": "data-label-copy"
+              "description": "Copy button label (default \"Copy link\")"
             },
             {
               "name": "data-label-copied",
               "type": {
                 "text": "string"
               },
-              "description": "Visible copy confirmation (default \"Copied!\")",
-              "fieldName": "data-label-copied"
+              "description": "Visible copy confirmation (default \"Copied!\")"
             },
             {
               "name": "data-label-link-copied",
               "type": {
                 "text": "string"
               },
-              "description": "Announced after copying the link (default \"Link copied to clipboard\")",
-              "fieldName": "data-label-link-copied"
+              "description": "Announced after copying the link (default \"Link copied to clipboard\")"
             },
             {
               "name": "data-label-share-selection",
               "type": {
                 "text": "string"
               },
-              "description": "Selection-menu button name (default \"Share selection\")",
-              "fieldName": "data-label-share-selection"
+              "description": "Selection-menu button name (default \"Share selection\")"
             },
             {
               "name": "data-label-selection-copied",
               "type": {
                 "text": "string"
               },
-              "description": "Announced after copying a selection (default \"Selection copied\")",
-              "fieldName": "data-label-selection-copied"
+              "description": "Announced after copying a selection (default \"Selection copied\")"
             }
           ],
           "customElement": true
@@ -25974,32 +26143,28 @@
               "type": {
                 "text": "string"
               },
-              "description": "Dialog heading (default \"Keyboard shortcuts\")",
-              "fieldName": "data-label-title"
+              "description": "Dialog heading (default \"Keyboard shortcuts\")"
             },
             {
               "name": "data-label-general",
               "type": {
                 "text": "string"
               },
-              "description": "Group of the component's own shortcut (default \"General\")",
-              "fieldName": "data-label-general"
+              "description": "Group of the component's own shortcut (default \"General\")"
             },
             {
               "name": "data-label-self",
               "type": {
                 "text": "string"
               },
-              "description": "Label of the component's own shortcut (default \"Show keyboard shortcuts\")",
-              "fieldName": "data-label-self"
+              "description": "Label of the component's own shortcut (default \"Show keyboard shortcuts\")"
             },
             {
               "name": "data-label-close",
               "type": {
                 "text": "string"
               },
-              "description": "Close button name (default \"Close\")",
-              "fieldName": "data-label-close"
+              "description": "Close button name (default \"Close\")"
             }
           ],
           "superclass": {
@@ -26330,8 +26495,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "UI string overrides (see LABELS)",
-              "fieldName": "data-label-*"
+              "description": "UI string overrides (see LABELS)"
             }
           ],
           "customElement": true
@@ -27424,24 +27588,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "layout | section | dashboard | page | modal | redirect",
-              "fieldName": "data-page-type"
+              "description": "layout | section | dashboard | page | modal | redirect"
             },
             {
               "name": "data-template",
               "type": {
                 "text": "string"
               },
-              "description": "Template/view name (shown as badge)",
-              "fieldName": "data-template"
+              "description": "Template/view name (shown as badge)"
             },
             {
               "name": "data-status",
               "type": {
                 "text": "string"
               },
-              "description": "draft | ready | live | deprecated",
-              "fieldName": "data-status"
+              "description": "draft | ready | live | deprecated"
             }
           ],
           "superclass": {
@@ -27842,24 +28003,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Directory holding pagefind.js (default \"/pagefind/\")",
-              "fieldName": "data-pagefind-path"
+              "description": "Directory holding pagefind.js (default \"/pagefind/\")"
             },
             {
               "name": "data-base-url",
               "type": {
                 "text": "string"
               },
-              "description": "Pagefind baseUrl for result URLs (default: the directory above data-pagefind-path)",
-              "fieldName": "data-base-url"
+              "description": "Pagefind baseUrl for result URLs (default: the directory above data-pagefind-path)"
             },
             {
               "name": "data-label-*",
               "type": {
                 "text": "string"
               },
-              "description": "Override UI strings (dialog, placeholder, input, results, searching, empty, count, count-one, unavailable, error, untitled, navigate, select, close, powered)",
-              "fieldName": "data-label-*"
+              "description": "Override UI strings (dialog, placeholder, input, results, searching, empty, count, count-one, unavailable, error, untitled, navigate, select, close, powered)"
             }
           ],
           "customElement": true
@@ -28535,16 +28693,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the embedded frame",
-              "fieldName": "data-title"
+              "description": "Accessible name of the embedded frame"
             },
             {
               "name": "data-label-load|loading|error|note",
               "type": {
                 "text": "string"
               },
-              "description": "UI string overrides",
-              "fieldName": "data-label-load|loading|error|note"
+              "description": "UI string overrides"
             },
             {
               "name": "state",
@@ -29514,8 +29670,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Enable half-star increments",
-              "fieldName": "allow-half"
+              "description": "Enable half-star increments"
             },
             {
               "name": "readonly",
@@ -29538,40 +29693,35 @@
               "type": {
                 "text": "string"
               },
-              "description": "Radio label, CLDR \"one\" category (default \"{n} star\")",
-              "fieldName": "data-label-one"
+              "description": "Radio label, CLDR \"one\" category (default \"{n} star\")"
             },
             {
               "name": "data-label-other",
               "type": {
                 "text": "string"
               },
-              "description": "Radio label, other categories (default \"{n} stars\")",
-              "fieldName": "data-label-other"
+              "description": "Radio label, other categories (default \"{n} stars\")"
             },
             {
               "name": "data-label-readonly",
               "type": {
                 "text": "string"
               },
-              "description": "Read-only summary (default \"{label}: {value} out of {max}\")",
-              "fieldName": "data-label-readonly"
+              "description": "Read-only summary (default \"{label}: {value} out of {max}\")"
             },
             {
               "name": "data-label-required",
               "type": {
                 "text": "string"
               },
-              "description": "Validation message (default \"Please select a rating\")",
-              "fieldName": "data-label-required"
+              "description": "Validation message (default \"Please select a rating\")"
             },
             {
               "name": "data-label-cleared",
               "type": {
                 "text": "string"
               },
-              "description": "Clear announcement (default \"Rating cleared\")",
-              "fieldName": "data-label-cleared"
+              "description": "Clear announcement (default \"Rating cleared\")"
             }
           ],
           "superclass": {
@@ -29687,32 +29837,28 @@
               "type": {
                 "text": "string"
               },
-              "description": "xs | sm | md (default) | lg",
-              "fieldName": "data-size"
+              "description": "xs | sm | md (default) | lg"
             },
             {
               "name": "data-position",
               "type": {
                 "text": "string"
               },
-              "description": "before (default) | after | only",
-              "fieldName": "data-position"
+              "description": "before (default) | after | only"
             },
             {
               "name": "data-pulse",
               "type": {
                 "text": "string"
               },
-              "description": "on | off (override variant default animation)",
-              "fieldName": "data-pulse"
+              "description": "on | off (override variant default animation)"
             },
             {
               "name": "data-label-*",
               "type": {
                 "text": "string"
               },
-              "description": "Default hidden label per variant, e.g. data-label-online=\"En ligne\"",
-              "fieldName": "data-label-*"
+              "description": "Default hidden label per variant, e.g. data-label-online=\"En ligne\""
             }
           ],
           "superclass": {
@@ -30301,88 +30447,77 @@
               "type": {
                 "text": "string"
               },
-              "description": "Numeric min (numeric/formatted modes)",
-              "fieldName": "data-min"
+              "description": "Numeric min (numeric/formatted modes)"
             },
             {
               "name": "data-max",
               "type": {
                 "text": "string"
               },
-              "description": "Numeric max (numeric/formatted modes)",
-              "fieldName": "data-max"
+              "description": "Numeric max (numeric/formatted modes)"
             },
             {
               "name": "data-step",
               "type": {
                 "text": "string"
               },
-              "description": "Step increment (default 1)",
-              "fieldName": "data-step"
+              "description": "Step increment (default 1)"
             },
             {
               "name": "data-values",
               "type": {
                 "text": "string"
               },
-              "description": "Token-snap values, csv",
-              "fieldName": "data-values"
+              "description": "Token-snap values, csv"
             },
             {
               "name": "data-options",
               "type": {
                 "text": "string"
               },
-              "description": "Enum options: JSON [{value,label}] or csv",
-              "fieldName": "data-options"
+              "description": "Enum options: JSON [{value,label}] or csv"
             },
             {
               "name": "data-format",
               "type": {
                 "text": "string"
               },
-              "description": "number | currency | percent | duration | bytes",
-              "fieldName": "data-format"
+              "description": "number | currency | percent | duration | bytes"
             },
             {
               "name": "data-currency",
               "type": {
                 "text": "string"
               },
-              "description": "ISO 4217 code, for data-format=currency",
-              "fieldName": "data-currency"
+              "description": "ISO 4217 code, for data-format=currency"
             },
             {
               "name": "data-suffix",
               "type": {
                 "text": "string"
               },
-              "description": "Static suffix, e.g. \"px\"",
-              "fieldName": "data-suffix"
+              "description": "Static suffix, e.g. \"px\""
             },
             {
               "name": "data-show-label-",
               "type": {
                 "text": "boolean"
               },
-              "description": "In token mode, show token name (strip leading --)",
-              "fieldName": "data-show-label-"
+              "description": "In token mode, show token name (strip leading --)"
             },
             {
               "name": "data-accelerate-",
               "type": {
                 "text": "boolean"
               },
-              "description": "Enable long-press acceleration on +/- buttons",
-              "fieldName": "data-accelerate-"
+              "description": "Enable long-press acceleration on +/- buttons"
             },
             {
               "name": "aria-labelledby-",
               "type": {
                 "text": "string"
               },
-              "description": "Forwarded to the inner spinbutton",
-              "fieldName": "aria-labelledby-"
+              "description": "Forwarded to the inner spinbutton"
             }
           ],
           "superclass": {
@@ -31193,80 +31328,70 @@
               "type": {
                 "text": "string"
               },
-              "description": "Play button label (default \"Play\")",
-              "fieldName": "data-label-play"
+              "description": "Play button label (default \"Play\")"
             },
             {
               "name": "data-label-pause",
               "type": {
                 "text": "string"
               },
-              "description": "Pause button label (default \"Pause\")",
-              "fieldName": "data-label-pause"
+              "description": "Pause button label (default \"Pause\")"
             },
             {
               "name": "data-label-stop",
               "type": {
                 "text": "string"
               },
-              "description": "Stop button label (default \"Stop\")",
-              "fieldName": "data-label-stop"
+              "description": "Stop button label (default \"Stop\")"
             },
             {
               "name": "data-label-reader",
               "type": {
                 "text": "string"
               },
-              "description": "Control bar / icon trigger label (default \"Article reader\")",
-              "fieldName": "data-label-reader"
+              "description": "Control bar / icon trigger label (default \"Article reader\")"
             },
             {
               "name": "data-label-controls",
               "type": {
                 "text": "string"
               },
-              "description": "Icon-variant toolbar label (default \"Reader controls\")",
-              "fieldName": "data-label-controls"
+              "description": "Icon-variant toolbar label (default \"Reader controls\")"
             },
             {
               "name": "data-label-voice",
               "type": {
                 "text": "string"
               },
-              "description": "Voice select label (default \"Voice\")",
-              "fieldName": "data-label-voice"
+              "description": "Voice select label (default \"Voice\")"
             },
             {
               "name": "data-label-loading-voices",
               "type": {
                 "text": "string"
               },
-              "description": "Voice select placeholder (default \"Loading voices…\")",
-              "fieldName": "data-label-loading-voices"
+              "description": "Voice select placeholder (default \"Loading voices…\")"
             },
             {
               "name": "data-label-speed",
               "type": {
                 "text": "string"
               },
-              "description": "Speed slider label (default \"Speed\")",
-              "fieldName": "data-label-speed"
+              "description": "Speed slider label (default \"Speed\")"
             },
             {
               "name": "data-label-slower",
               "type": {
                 "text": "string"
               },
-              "description": "Icon toolbar slower button (default \"Slower\")",
-              "fieldName": "data-label-slower"
+              "description": "Icon toolbar slower button (default \"Slower\")"
             },
             {
               "name": "data-label-faster",
               "type": {
                 "text": "string"
               },
-              "description": "Icon toolbar faster button (default \"Faster\")",
-              "fieldName": "data-label-faster"
+              "description": "Icon toolbar faster button (default \"Faster\")"
             }
           ],
           "superclass": {
@@ -31693,8 +31818,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "i18n overrides for generated strings (see LABELS)",
-              "fieldName": "data-label-*"
+              "description": "i18n overrides for generated strings (see LABELS)"
             }
           ],
           "customElement": true
@@ -31909,88 +32033,77 @@
               "type": {
                 "text": "string"
               },
-              "description": "URL of a JSON array of { title, href|url, modified|date } for a \"recently updated pages\" feed",
-              "fieldName": "updates-src"
+              "description": "URL of a JSON array of { title, href|url, modified|date } for a \"recently updated pages\" feed"
             },
             {
               "name": "data-label-controls",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the controls nav (default \"Timeline controls\")",
-              "fieldName": "data-label-controls"
+              "description": "Accessible name of the controls nav (default \"Timeline controls\")"
             },
             {
               "name": "data-label-order",
               "type": {
                 "text": "string"
               },
-              "description": "Label of the order select (default \"Order\")",
-              "fieldName": "data-label-order"
+              "description": "Label of the order select (default \"Order\")"
             },
             {
               "name": "data-label-newest",
               "type": {
                 "text": "string"
               },
-              "description": "Option for the authored order (default \"Newest first\")",
-              "fieldName": "data-label-newest"
+              "description": "Option for the authored order (default \"Newest first\")"
             },
             {
               "name": "data-label-oldest",
               "type": {
                 "text": "string"
               },
-              "description": "Option for the reversed order (default \"Oldest first\")",
-              "fieldName": "data-label-oldest"
+              "description": "Option for the reversed order (default \"Oldest first\")"
             },
             {
               "name": "data-label-version",
               "type": {
                 "text": "string"
               },
-              "description": "Visible label of the version select (default \"Version\")",
-              "fieldName": "data-label-version"
+              "description": "Visible label of the version select (default \"Version\")"
             },
             {
               "name": "data-label-filter",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the version select (default \"Filter by version\")",
-              "fieldName": "data-label-filter"
+              "description": "Accessible name of the version select (default \"Filter by version\")"
             },
             {
               "name": "data-label-all",
               "type": {
                 "text": "string"
               },
-              "description": "\"All\" option text (default \"All versions\")",
-              "fieldName": "data-label-all"
+              "description": "\"All\" option text (default \"All versions\")"
             },
             {
               "name": "data-label-status",
               "type": {
                 "text": "string"
               },
-              "description": "Filter announcement; {count}, {total}, {version} (default \"Showing {count} of {total} entries for {version}\")",
-              "fieldName": "data-label-status"
+              "description": "Filter announcement; {count}, {total}, {version} (default \"Showing {count} of {total} entries for {version}\")"
             },
             {
               "name": "data-label-status-all",
               "type": {
                 "text": "string"
               },
-              "description": "Unfiltered announcement; {total} (default \"Showing all {total} entries\")",
-              "fieldName": "data-label-status-all"
+              "description": "Unfiltered announcement; {total} (default \"Showing all {total} entries\")"
             },
             {
               "name": "data-label-recent",
               "type": {
                 "text": "string"
               },
-              "description": "Feed heading (default \"Recently updated pages\")",
-              "fieldName": "data-label-recent"
+              "description": "Feed heading (default \"Recently updated pages\")"
             }
           ],
           "customElement": true
@@ -32843,112 +32956,98 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"12h\" or \"24h\" (default: from the nearest [lang]'s hour cycle)",
-              "fieldName": "data-format"
+              "description": "\"12h\" or \"24h\" (default: from the nearest [lang]'s hour cycle)"
             },
             {
               "name": "data-label-input",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the text input when no <label> or aria-label exists (default \"Time\")",
-              "fieldName": "data-label-input"
+              "description": "Accessible name for the text input when no <label> or aria-label exists (default \"Time\")"
             },
             {
               "name": "data-label-placeholder",
               "type": {
                 "text": "string"
               },
-              "description": "Placeholder for the text input (default \"Type a time…\")",
-              "fieldName": "data-label-placeholder"
+              "description": "Placeholder for the text input (default \"Type a time…\")"
             },
             {
               "name": "data-label-toggle",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the clock button (default \"Toggle time spinners\")",
-              "fieldName": "data-label-toggle"
+              "description": "Accessible name for the clock button (default \"Toggle time spinners\")"
             },
             {
               "name": "data-label-dialog",
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name for the spinner popup (default \"Choose time\")",
-              "fieldName": "data-label-dialog"
+              "description": "Accessible name for the spinner popup (default \"Choose time\")"
             },
             {
               "name": "data-label-hours",
               "type": {
                 "text": "string"
               },
-              "description": "Hours spinbutton name (default \"Hours\")",
-              "fieldName": "data-label-hours"
+              "description": "Hours spinbutton name (default \"Hours\")"
             },
             {
               "name": "data-label-minutes",
               "type": {
                 "text": "string"
               },
-              "description": "Minutes spinbutton name (default \"Minutes\")",
-              "fieldName": "data-label-minutes"
+              "description": "Minutes spinbutton name (default \"Minutes\")"
             },
             {
               "name": "data-label-seconds",
               "type": {
                 "text": "string"
               },
-              "description": "Seconds spinbutton name (default \"Seconds\")",
-              "fieldName": "data-label-seconds"
+              "description": "Seconds spinbutton name (default \"Seconds\")"
             },
             {
               "name": "data-label-period",
               "type": {
                 "text": "string"
               },
-              "description": "AM/PM button name prefix (default \"AM/PM\")",
-              "fieldName": "data-label-period"
+              "description": "AM/PM button name prefix (default \"AM/PM\")"
             },
             {
               "name": "data-label-empty",
               "type": {
                 "text": "string"
               },
-              "description": "Spinbutton value text while no time is set (default \"Not set\")",
-              "fieldName": "data-label-empty"
+              "description": "Spinbutton value text while no time is set (default \"Not set\")"
             },
             {
               "name": "data-label-required",
               "type": {
                 "text": "string"
               },
-              "description": "Validation message when required and empty (default \"Please select a time\")",
-              "fieldName": "data-label-required"
+              "description": "Validation message when required and empty (default \"Please select a time\")"
             },
             {
               "name": "data-label-range-underflow",
               "type": {
                 "text": "string"
               },
-              "description": "Message when before min; {time} = formatted min (default \"Choose a time at or after {time}\")",
-              "fieldName": "data-label-range-underflow"
+              "description": "Message when before min; {time} = formatted min (default \"Choose a time at or after {time}\")"
             },
             {
               "name": "data-label-range-overflow",
               "type": {
                 "text": "string"
               },
-              "description": "Message when after max; {time} = formatted max (default \"Choose a time at or before {time}\")",
-              "fieldName": "data-label-range-overflow"
+              "description": "Message when after max; {time} = formatted max (default \"Choose a time at or before {time}\")"
             },
             {
               "name": "data-label-step-mismatch",
               "type": {
                 "text": "string"
               },
-              "description": "Message when off-step; {lower}/{upper} = nearest valid times (default \"Choose a valid time. The nearest are {lower} and {upper}\")",
-              "fieldName": "data-label-step-mismatch"
+              "description": "Message when off-step; {lower}/{upper} = nearest valid times (default \"Choose a valid time. The nearest are {lower} and {upper}\")"
             }
           ],
           "superclass": {
@@ -33298,48 +33397,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "Accessible name of the stack (default \"Notifications\")",
-              "fieldName": "data-label-region"
+              "description": "Accessible name of the stack (default \"Notifications\")"
             },
             {
               "name": "data-label-dismiss",
               "type": {
                 "text": "string"
               },
-              "description": "Close button label (default \"Dismiss\")",
-              "fieldName": "data-label-dismiss"
+              "description": "Close button label (default \"Dismiss\")"
             },
             {
               "name": "data-label-info",
               "type": {
                 "text": "string"
               },
-              "description": "Spoken prefix for info toasts (default \"Info\")",
-              "fieldName": "data-label-info"
+              "description": "Spoken prefix for info toasts (default \"Info\")"
             },
             {
               "name": "data-label-success",
               "type": {
                 "text": "string"
               },
-              "description": "Spoken prefix for success toasts (default \"Success\")",
-              "fieldName": "data-label-success"
+              "description": "Spoken prefix for success toasts (default \"Success\")"
             },
             {
               "name": "data-label-warning",
               "type": {
                 "text": "string"
               },
-              "description": "Spoken prefix for warning toasts (default \"Warning\")",
-              "fieldName": "data-label-warning"
+              "description": "Spoken prefix for warning toasts (default \"Warning\")"
             },
             {
               "name": "data-label-error",
               "type": {
                 "text": "string"
               },
-              "description": "Spoken prefix for error toasts (default \"Error\")",
-              "fieldName": "data-label-error"
+              "description": "Spoken prefix for error toasts (default \"Error\")"
             }
           ],
           "customElement": true
@@ -33901,8 +33994,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "URL to pages.json (default lens convention)",
-              "fieldName": "data-lens-src"
+              "description": "URL to pages.json (default lens convention)"
             },
             {
               "name": "src",
@@ -33917,72 +34009,63 @@
               "type": {
                 "text": "string"
               },
-              "description": "URL to vocabulary.json (default /vocabulary.json)",
-              "fieldName": "data-vocabulary-src"
+              "description": "URL to vocabulary.json (default /vocabulary.json)"
             },
             {
               "name": "expand-all",
               "type": {
                 "text": "boolean"
               },
-              "description": "Render with every level expanded",
-              "fieldName": "expand-all"
+              "description": "Render with every level expanded"
             },
             {
               "name": "data-heading-level",
               "type": {
                 "text": "number"
               },
-              "description": "Heading level 1–6 (default 2); 0 renders no heading",
-              "fieldName": "data-heading-level"
+              "description": "Heading level 1–6 (default 2); 0 renders no heading"
             },
             {
               "name": "data-label-heading",
               "type": {
                 "text": "string"
               },
-              "description": "Heading text (default \"Topics\")",
-              "fieldName": "data-label-heading"
+              "description": "Heading text (default \"Topics\")"
             },
             {
               "name": "data-label-page",
               "type": {
                 "text": "string"
               },
-              "description": "Count template, plural \"one\" (default \"{count} page\")",
-              "fieldName": "data-label-page"
+              "description": "Count template, plural \"one\" (default \"{count} page\")"
             },
             {
               "name": "data-label-pages",
               "type": {
                 "text": "string"
               },
-              "description": "Count template, other plurals (default \"{count} pages\")",
-              "fieldName": "data-label-pages"
+              "description": "Count template, other plurals (default \"{count} pages\")"
             },
             {
               "name": "data-label-uncategorized",
               "type": {
                 "text": "string"
               },
-              "description": "Uncategorized node label",
-              "fieldName": "data-label-uncategorized"
+              "description": "Uncategorized node label"
             },
             {
               "name": "data-label-topic-link",
               "type": {
                 "text": "string"
               },
-              "description": "Topic page link text template (default \"{label} topic page\")",
-              "fieldName": "data-label-topic-link"
+              "description": "Topic page link text template (default \"{label} topic page\")"
             },
             {
               "name": "data-label-error",
               "type": {
                 "text": "string"
               },
-              "description": "Message when a data source fails to load",
-              "fieldName": "data-label-error"
+              "description": "Message when a data source fails to load"
             }
           ],
           "events": [
@@ -34201,8 +34284,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "URL to pages.json (or compatible)",
-              "fieldName": "data-lens-src"
+              "description": "URL to pages.json (or compatible)"
             },
             {
               "name": "src",
@@ -34217,8 +34299,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Text overrides (see DEFAULT_LABELS keys)",
-              "fieldName": "data-label-*"
+              "description": "Text overrides (see DEFAULT_LABELS keys)"
             }
           ],
           "customElement": true
@@ -34750,16 +34831,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"navigate\" (default) | \"swap\" | \"diff\"",
-              "fieldName": "data-action"
+              "description": "\"navigate\" (default) | \"swap\" | \"diff\""
             },
             {
               "name": "data-label-*",
               "type": {
                 "text": "string"
               },
-              "description": "English string overrides, see LABELS",
-              "fieldName": "data-label-*"
+              "description": "English string overrides, see LABELS"
             }
           ],
           "superclass": {
@@ -35448,8 +35527,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Override any UI string (see LABELS), e.g.",
-              "fieldName": "data-label-*"
+              "description": "Override any UI string (see LABELS), e.g."
             }
           ],
           "customElement": true
@@ -35570,56 +35648,49 @@
               "type": {
                 "text": "string"
               },
-              "description": "\"icon\" | \"compact\" | \"button\"",
-              "fieldName": "[variant=\"icon\"]"
+              "description": "\"icon\" | \"compact\" | \"button\""
             },
             {
               "name": "[label]",
               "type": {
                 "text": "string"
               },
-              "description": "Constant visible text for compact/button",
-              "fieldName": "[label]"
+              "description": "Constant visible text for compact/button"
             },
             {
               "name": "[server-sync]",
               "type": {
                 "text": "boolean"
               },
-              "description": "Turns on server-side sync for the whole",
-              "fieldName": "[server-sync]"
+              "description": "Turns on server-side sync for the whole"
             },
             {
               "name": "[data-label-watch=\"Watch",
               "type": {
                 "text": "string"
               },
-              "description": "for updates\"]    - Text when not watching",
-              "fieldName": "[data-label-watch=\"Watch"
+              "description": "for updates\"]    - Text when not watching"
             },
             {
               "name": "[data-label-watching=\"Watching\"]",
               "type": {
                 "text": "string"
               },
-              "description": "Text when watching",
-              "fieldName": "[data-label-watching=\"Watching\"]"
+              "description": "Text when watching"
             },
             {
               "name": "[data-label-action=\"Watch",
               "type": {
                 "text": "string"
               },
-              "description": "this page for updates\"] - Icon variant name + tooltip",
-              "fieldName": "[data-label-action=\"Watch"
+              "description": "this page for updates\"] - Icon variant name + tooltip"
             },
             {
               "name": "[data-label-stop=\"Stop",
               "type": {
                 "text": "string"
               },
-              "description": "watching this page\"]       - Icon variant tooltip when watching",
-              "fieldName": "[data-label-stop=\"Stop"
+              "description": "watching this page\"]       - Icon variant tooltip when watching"
             }
           ],
           "superclass": {
@@ -35817,40 +35888,42 @@
               "type": {
                 "text": "string"
               },
-              "description": "ISO date for first day of the week",
-              "fieldName": "data-start-date"
+              "description": "ISO date for first day of the week"
             },
             {
               "name": "data-days",
               "type": {
                 "text": "number"
               },
-              "description": "Number of day columns, 1-14 (default: 7)",
-              "fieldName": "data-days"
+              "description": "Number of day columns, 1-14 (default: 7)"
+            },
+            {
+              "name": "data-start-hour",
+              "type": {
+                "text": "number|\"auto\""
+              },
+              "description": "First visible hour (default: \"auto\")"
             },
             {
               "name": "data-end-hour",
               "type": {
                 "text": "number"
               },
-              "description": "Last visible hour (default: 19)",
-              "fieldName": "data-end-hour"
+              "description": "Last visible hour (default: 19)"
             },
             {
               "name": "data-label-continues",
               "type": {
                 "text": "string"
               },
-              "description": "Text appended to a clipped span's name",
-              "fieldName": "data-label-continues"
+              "description": "Text appended to a clipped span's name"
             },
             {
               "name": "data-label-time",
               "type": {
                 "text": "string"
               },
-              "description": "Name of the corner (hours) column header",
-              "fieldName": "data-label-time"
+              "description": "Name of the corner (hours) column header"
             }
           ],
           "customElement": true
@@ -35981,8 +36054,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "YouTube video ID (required)",
-              "fieldName": "video-id"
+              "description": "YouTube video ID (required)"
             },
             {
               "name": "title",
@@ -36053,8 +36125,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Play-button label template (default \"Play {title}\")",
-              "fieldName": "data-label-play"
+              "description": "Play-button label template (default \"Play {title}\")"
             },
             {
               "name": "state",

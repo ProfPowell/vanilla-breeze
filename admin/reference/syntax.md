@@ -3,10 +3,10 @@
 > Definitive catalog of every element, attribute, class, and data-attribute in Vanilla Breeze.
 > Machine-readable for LLM code generation. Human-scannable for quick lookup.
 >
-> **Last verified:** 2026-04-24 against commit `13e93ba0` (provenance Stage 4 shipped).
-> **Companion truth-sources:** `custom-elements.json` (auto-generated CEM, authoritative for web-component APIs), `admin/specs/meta-tag-contract-v1.md` (provenance contract), `admin/specs/canonical-document-v1.md` (signing canonicalization).
+> **Last verified:** v0.7.4 (9-layer cascade contract, design token inventory, 47 themes, and 98 core web components verified against source).
+> **Companion truth-sources:** `src/main.css` (canonical 9-layer declaration), `custom-elements.json` (auto-generated CEM, authoritative for web-component APIs), `admin/specs/layout-value-vocabulary-v1.md` (layout vocabulary), `admin/specs/meta-tag-contract-v1.md` (provenance contract), `admin/specs/canonical-document-v1.md` (signing canonicalization).
 
-**CSS Layer Order:** `tokens → reset → native-elements → custom-elements → web-components → charts → utils`
+**CSS Layer Order (`src/main.css`):** `tokens → reset → native-elements → custom-elements → web-components → utils → bundle-theme → bundle-effects → bundle-components`
 
 ---
 
@@ -29,7 +29,7 @@ All tokens are CSS custom properties on `:root`. Override any token to customize
 | `--size-2xl` | `3rem` | 48px |
 | `--size-3xl` | `4rem` | 64px |
 
-Legacy aliases: `--space-unit`, `--space-3xs` … `--space-3xl` map to `--size-*`.
+Legacy `--space-*` aliases were removed; Open Props numeric aliases `--size-2` (`--size-xs`) and `--size-3` (`--size-m`) remain in `src/tokens/spacing.css`.
 
 ### Typography (`src/tokens/typography.css`)
 
@@ -160,8 +160,8 @@ Legacy aliases: `--space-unit`, `--space-3xs` … `--space-3xl` map to `--size-*
 | `--radius-xl` | `1rem` | 16px |
 | `--radius-2xl` | `1.5rem` | 24px |
 | `--radius-full` | `9999px` | Pill shape |
-| `--radius-1` … `--radius-6` | Numeric aliases | Maps to xs–2xl |
-| `--radius-round` | Alias for full | Open Props compat |
+| `--radius-round`, `--radius-pill` | Aliases for `--radius-full` | Open Props compat |
+| `--radius-inner` | Computed concentric radius | `max(0px, calc(var(--_radius, var(--radius-m)) - var(--_inset, 0px)))` |
 
 ### Shadows (`src/tokens/shadows.css`)
 
@@ -173,9 +173,10 @@ Legacy aliases: `--space-unit`, `--space-3xs` … `--space-3xl` map to `--size-*
 | `--shadow-l` | Large (15px blur) |
 | `--shadow-xl` | Extra large (25px blur) |
 | `--shadow-2xl` | Dramatic (50px blur) |
-| `--shadow-1` … `--shadow-6` | Numeric aliases |
+| `--shadow-2` | Numeric alias for `--shadow-s` (Open Props compat) |
 | `--shadow-inner` | Inset shadow |
 | `--shadow-none` | No shadow |
+| `--shadow-flush` | Layered hairline + soft drop (border alternative) |
 
 ### Motion (`src/tokens/motion.css`)
 
@@ -186,14 +187,13 @@ Legacy aliases: `--space-unit`, `--space-3xs` … `--space-3xl` map to `--size-*
 | `--duration-normal` | `200ms` | Normal (0ms reduced) |
 | `--duration-slow` | `300ms` | Slow (0ms reduced) |
 | `--duration-slower` | `500ms` | Slower (0ms reduced) |
-| `--ease-1` … `--ease-5` | Cubic beziers | Subtle → dramatic |
-| `--ease-in-1` … `--ease-in-3` | Ease-in curves | Subtle → strong |
-| `--ease-out-1` … `--ease-out-5` | Ease-out curves | Subtle → strongest |
+| `--ease-3` | `cubic-bezier(0.4, 0, 0.2, 1)` | Standard easing |
+| `--ease-in-2` | `cubic-bezier(0.4, 0, 1, 1)` | Standard ease-in |
+| `--ease-out-3` | `cubic-bezier(0, 0, 0.3, 1)` | Standard ease-out |
 | `--ease-default` | `var(--ease-3)` | Default easing |
 | `--ease-in` | `var(--ease-in-2)` | Default ease-in |
 | `--ease-out` | `var(--ease-out-3)` | Default ease-out |
-| `--ease-elastic-1/2` | Bouncy curves | Light/heavy elastic |
-| `--ease-squish-1/2` | Squash/stretch | Light/heavy squish |
+| `--ease-elastic-1`, `--ease-elastic-2` | Bouncy curves | Light/heavy elastic |
 
 ### Extensions
 
@@ -220,15 +220,16 @@ Keyframe animations: `vb-fade-in`, `vb-fade-out`, `vb-slide-up`, `vb-slide-down`
 | `--surface-texture-opacity` | Texture overlay opacity (default 0.05) |
 | `--texture-noise` | SVG noise texture |
 | `--texture-grain` | Fine grain texture |
-| `--texture-dots` / `--texture-dots-size` | Dot pattern |
-| `--texture-grid` / `--texture-grid-size` | Grid pattern |
+| `--texture-dots` | Dot pattern |
+| `--texture-grid` | Grid pattern |
 | `--texture-lines` | Diagonal lines |
-| `--glass-blur` | Glassmorphism blur (default 0px) |
-| `--glass-opacity` | Glass opacity (default 0.15) |
+| `--glass-blur` | Glassmorphism blur (default 12px) |
+| `--glass-saturate` | Glass backdrop saturation (default 160%) |
+| `--glass-surface-opacity` | Glass surface opacity (`--opacity-75`) |
+| `--glass-border-opacity` | Glass border opacity (`--opacity-20`) |
 | `--glass-bg` | Glass background |
 | `--glass-border` | Glass border |
-| `--gradient-radial` | Radial gradient |
-| `--gradient-mesh` | 3-layer mesh gradient |
+| `--page-bg-gradient` | Page background gradient (default `none`) |
 
 #### Fonts (`src/tokens/extensions/fonts.css`)
 
@@ -252,13 +253,13 @@ Keyframe animations: `vb-fade-in`, `vb-fade-out`, `vb-slide-up`, `vb-slide-down`
 
 ### Themes (`src/tokens/themes/`)
 
-Applied via `data-theme` on `<html>` (or any element, scoped). Combine with `data-mode="dark"` for dark mode. Colour accents are a separate attribute, `data-accent`.
+Applied via `data-theme` on `<html>` (or any element, scoped; all themes self-declare `@layer bundle-theme`). Combine with `data-mode="dark"` for dark mode. Colour accents are a separate attribute, `data-accent`. 47 themes total across categories (`_access-system.css` handles system preferences; `_accents.css` defines `data-accent`):
 
 | Category | Themes |
 |----------|--------|
-| **Personality** (bundled) | `modern`, `minimal`, `classic` |
-| **Extreme** (on demand: `/cdn/themes/<name>.css`, auto-loaded by JS) | `brutalist`, `swiss`, `cyber`, `organic`, `editorial`, `terminal`, `kawaii`, `8bit`, `nes`, `win9x`, … |
-| **Accessibility** (bundled) | `a11y-high-contrast`, `a11y-large-text`, `a11y-dyslexia` (composable with any theme; a11y-dyslexia is light-only and uses self-hosted Atkinson Hyperlegible) |
+| **Personality** (bundled, 3) | `modern`, `minimal`, `classic` |
+| **Extreme** (on demand: `/cdn/themes/<name>.css`, auto-loaded by JS, 41) | `8bit`, `alpha1999`, `art-deco`, `bauhaus`, `brutalist`, `catppuccin-frappe`, `catppuccin-latte`, `catppuccin-macchiato`, `catppuccin-mocha`, `claymorphism`, `clinical`, `cottagecore`, `cyber`, `dawn`, `dracula`, `dusk`, `editorial`, `financial`, `genai`, `glassmorphism`, `government`, `gruvbox`, `high-noon`, `journal`, `kawaii`, `magna`, `midnight`, `nes`, `neumorphism`, `nord`, `organic`, `rose-pine`, `rough`, `solarized`, `startup`, `super2026`, `swiss`, `terminal`, `tokyo-night`, `vaporwave`, `win9x` |
+| **Accessibility** (bundled, 3) | `a11y-high-contrast`, `a11y-large-text`, `a11y-dyslexia` (composable with any theme; a11y-dyslexia is light-only and uses self-hosted Atkinson Hyperlegible) |
 
 Theme and runtime `<link>` hooks:
 
@@ -1320,29 +1321,42 @@ JavaScript-powered custom elements. Import via `vanilla-breeze.js`.
 > build (`npm run build:cem`). The entries below are the human-readable companion;
 > when a component is missing detail here, read its `api.json` and `logic.js`.
 
-### Component index (85 elements)
+### Component index (98 elements)
 
 | Element | Purpose | Detail below |
 |---------|---------|:------------:|
 | `<accordion-wc>` | Enhanced details/summary accordion | ✓ |
+| `<activity-feed>` | WAI-ARIA feed timeline of `<article data-activity>` entries with relative-time badges, date grouping, and infinite-scroll sentinel | |
+| `<ai-chat>` | On-device chat via Chrome LanguageModel API with inline endpoint and external deep-link fallbacks | |
+| `<ai-summary>` | Summarize wrapped content via Chrome Summarizer API with inline endpoint and external deep-link fallbacks | |
+| `<analytics-panel>` | Visitor-facing analytics privacy status and Pause / Resume control | |
 | `<audio-player>` | Custom-controls audio playback | |
 | `<audio-visualizer>` | Real-time audio waveform visualization | |
+| `<author-index>` | Author-grouped view of site content from `pages.json` or authored fallback markup, with diacritic-insensitive filter | |
+| `<brand-mark>` | Brand/logo display adding a managed `<picture data-brand-mark-img>` with optional dark-mode and compact variants | |
+| `<bread-crumb>` | Hierarchical navigation trail enhancing semantic `<ol>` markup or auto-generating from `pathname` with BreadcrumbList JSON-LD | |
+| `<calendar-wc>` | Standalone calendar display with rich cell content | |
 | `<card-list>` | Data-driven repeating card list | ✓ |
 | `<carousel-wc>` | Slideshow / carousel with autoplay, indicators | ✓ |
 | `<change-set>` | Change-tracking surface for `<ins>`/`<del>` blocks (provenance lens) | |
 | `<chart-wc>` | Charting wrapper around `src/charts/` types | |
 | `<chat-input>` | Chat composer (textarea, attachments, send) | |
 | `<chat-window>` | Threaded chat surface (works with `<chat-message>`) | |
-| `<color-palette>` | Swatch grid for theme/brand color demos | |
+| `<color-picker>` | Form-associated color picker with saturation/lightness area, hue slider, HEX/RGB/HSL/OKLCH inputs, swatches, Copy and EyeDropper | |
 | `<combo-box>` | Accessible autocomplete combobox | ✓ |
 | `<command-palette>` / `<command-group>` / `<command-item>` | Cmd+K command surface | ✓ |
+| `<comment-box>` | Form-associated comment composer wrapping `<markdown-editor>` + Submit / Cancel buttons | |
+| `<comment-thread>` | Threaded discussion container enhancing `<article data-comment>` children with reply/edit/delete actions and `<reaction-bar>` support | |
+| `<comment-wc>` | Experimental inline "Add comment" action for `<selection-menu>` (pins to companion `<review-surface>` when present) | |
 | `<compare-surface>` | Before/after image slider | ✓ |
 | `<consent-banner>` | Cookie / privacy consent banner | |
+| `<content-lens>` | Universal switchable host for VB lens components (`activeLens`, `setLens(name)`) | |
 | `<content-swap>` | Flippable / swap front-and-back content | ✓ |
 | `<context-menu>` | Right-click context menu | ✓ |
 | `<data-table>` | Sortable, filterable, selectable table | ✓ |
 | `<date-picker>` | Form-associated date picker (combobox text entry + calendar popup) over `<input type="date">` | ✓ |
 | `<day-view>` | Hour-grid schedule for one day (calendar-event children) | ✓ |
+| `<diagram-wc>` | Declarative Mermaid diagram renderer with VB token-driven theming, lazy load, and HTML-first fenced code blocks | |
 | `<drag-surface>` | Drag-and-drop reorder zone (`group`, `orientation`, `disabled`, `data-move-controls`; children `draggable="true"` + `data-id`, optional `data-drag-handle`) | |
 | `<drop-down>` | Generic dropdown menu | ✓ |
 | `<emoji-picker>` | Emoji search & insert popover | ✓ |
@@ -1389,7 +1403,8 @@ JavaScript-powered custom elements. Import via `vanilla-breeze.js`.
 | `<site-search>` | Pagefind-backed search in a native modal `<dialog>` (combobox + listbox + `role=status` count); `data-pagefind-path` (default `/pagefind/`), `data-base-url`; `data-label-*`; page-level Cmd/Ctrl+K opens the first visible instance | ✓ |
 | `<slide-accept>` | Slide-to-confirm (form-associated). A tap on the handle, or Enter / Space / End, also confirms (WCAG 2.5.7); the authored text is the default label | ✓ |
 | `<social-embed>` | Click-to-load social post embed: authored fallback link + real `<button data-embed-load>` ("Load {provider} {noun}") + host note; on load a sandboxed iframe built from the validated URL (https + exact host allowlist; no oEmbed HTML, no platform script) — `bluesky` (bsky.app/profile/{handle\|did}/post/{rkey} → embed.bsky.app; handle → DID via public.api.bsky.app), `mastodon` (any https instance /@user/{id} → /embed, tightest sandbox), `x` (→ platform.twitter.com/embed/Tweet.html), `instagram` (→ /p/{code}/embed/), `youtube` (→ `<youtube-player video-id title start poster>`, renders at once, thumbnail fetched up front unless `poster`); `url` (required), `provider`, `theme` light\|dark\|auto (X + Bluesky only; re-render on `vb:theme-change`), `activate` click\|visible\|eager, `data-title`, `poster` (YouTube only), `data-label-load`/`loading`/`error`/`note`; `state` idle/loading/loaded/error/unsupported; focus moves into the frame after a button load, stays on the retry button on error; reconnect after load keeps the embed (YouTube: the inner player re-renders its facade); static `SocialEmbed.register(name, provider)` (re-inits `unsupported` instances); exports `createEmbedFrame`, `loadScript` (failed loads retryable), `fetchOEmbed` | |
-| `<spacing-specimen>` | Token specimen — spacing scale demo | |
+| `<social-feed>` | Unified scrolling stream of Bluesky, Mastodon, and GitHub posts over a Cook-rendered `<activity-feed>` (`accounts`, `tags`, `items`, `height`, `hide-counts`); refreshes once per page view and loads more batches on scroll | |
+| `<social-links>` | CSS-styled row of profile links over a build-time `<ul>` (`services`, `variant` icon\|label\|icon-label, `color`) | |
 | `<split-surface>` | Resizable split-pane | ✓ |
 | `<star-rating>` | Star rating input (works on `[data-rating]` too) | ✓ |
 | `<status-wc>` | State dot + label: `data-variant` live\|recording\|streaming\|error\|online\|running\|away\|paused\|busy\|offline\|stopped (or custom via CSS), `data-size`, `data-position` before\|after\|only, `data-pulse`; never colour-only — with no slot text a visually hidden default label per variant is rendered (`data-label-<variant>`, else `aria-label`, else English name) and follows `data-variant`; `role="status"`/`aria-live="polite"` unless author role/aria-live or `data-live="off"`; `status-wc:change` `{ variant, previousVariant }` only for post-upgrade changes; `.variant`; 1px darker ring in light mode (`--status-dot-ring`), forced colours system-colour dot | |
@@ -1403,7 +1418,6 @@ JavaScript-powered custom elements. Import via `vanilla-breeze.js`.
 | `<tool-tip>` | Anchor-positioned rich tooltip | ✓ |
 | `<topic-map>` | SKOS concept tree from `data-lens-src` pages.json (`concepts: []`) + `data-vocabulary-src` (default `/vocabulary.json`): native `<details>` per concept, text-only summary with distinct-page count per subtree (`data-label-page`/`-pages`, `{count}`, Intl.PluralRules), `p.topic-link` to `/topics/{id}/` (`data-label-topic-link` "{label} topic page") in the body; `expand-all`; `data-heading-level` (default 2, `0` = none) + `data-label-heading`; `data-label-uncategorized`/`-error`; http(s)/relative links only; cycle-safe; `.data = { pages, vocabulary }` + `topic-map:data-changed`; JS-built (no-JS shows fallback only) | |
 | `<trust-filter>` | Provenance lens over `data-lens-src` pages.json: checkbox groups provenance (space tokens) / review / status / "Has signature" (declared `vb:signature`, not verified — see page-info); OR within, AND across; both signature values = no filter; only `output[data-trust-filter-count]` is live ("{count} of {total} pages"), list in sibling `ul[data-trust-filter-results]`; no ids; `data-label-*` (form, provenance, review, status, signed, yes, no, clear, page/pages, has-signature, error, no-source); http(s)/relative links only; `trust-filter:change` `{ selected, count }` on reader input/reset only | |
-| `<type-specimen>` | Token specimen — typography scale demo | |
 | `<version-switcher>` | Switch between versions of a page (releases or history): inline / `data-src` / `vb:versions-manifest` data, navigate / swap / diff actions, archived banner, page-info mount; URL-checked entries, same-origin sanitized swap; `data-label-*` + Intl dates | ✓ |
 | `<video-player>` | Custom-controls video over a light-DOM `<video>` (+ optional `ol.track-list` playlist): `autoplay` (first connect only; skipped under prefers-reduced-motion), `loop` (single: video.loop; playlist: wrap), `shuffle`, `muted`, `captions`; host becomes `tabindex=0` `role=group` "Video player" with `aria-keyshortcuts`; shortcuts (Space/K, ←/→ 10s, ↑/↓ volume, M, F, C) only when the host has focus, never from its own controls or with Ctrl/Cmd/Alt; seek slider ←/→ 5s; `aria-valuetext` "0:05 of 3:20" / volume "37%"; mute `aria-pressed`; `data-label-*` (player, controls, play-video, play, pause, seek, skip-back, skip-forward, mute, volume, speed `{rate}`, captions, fullscreen, exit-fullscreen, playing, paused, ended, buffering, time-of `{current}`/`{duration}`) + locale digits from closest `[lang]` (Intl.DurationFormat, NumberFormat fallback); controls always LTR; state `state` (idle/playing/paused/buffering/ended), `controls` (auto-hide flag, never cleared while focus is inside), `data-fullscreen` (this player only); `.src`, `.currentTime`; events `video-player:play` `{ currentTime, src }`, `:pause`, `:ended`, `:track-change` `{ src, title }`, `:fullscreen` `{ active }`, `:speed` `{ rate }`, `:captions` `{ active, label }`, `:src-changed` `{ src, source }` | |
 | `<watch-wc>` | One-tag watch-this-page toggle over `[data-watch-page]` (`aria-pressed`): `variant` icon\|compact\|button, `label`, `server-sync`, `data-label-*`; no-JS fallback children | ✓ |
