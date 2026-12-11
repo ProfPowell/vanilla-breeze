@@ -181,6 +181,13 @@ test('text on primary is derived from the fill; theme overrides reach AA', () =>
       const own = {};
       rule.each((n) => { if (n.type === 'decl' && /^--color-(primary|text-on-primary)$/.test(n.prop)) own[n.prop] = n.value.trim(); });
       if (!own['--color-text-on-primary']) return;
+      // Forced-colors mode pairs OS system color keywords (Highlight/HighlightText),
+      // whose contrast is guaranteed by the user's high-contrast palette, not oklch().
+      if (rule.parent?.type === 'atrule' && /forced-colors:\s*active/.test(rule.parent.params)) {
+        assert.equal(own['--color-primary'], 'Highlight', `${rel}: pair forced-colors --color-text-on-primary with Highlight`);
+        assert.equal(own['--color-text-on-primary'], 'HighlightText', `${rel}: forced-colors --color-text-on-primary must be HighlightText`);
+        return;
+      }
       const primary = (own['--color-primary'] ?? '').replace(/var\(--hue-primary,\s*([\d.]+)\)/, '$1');
       assert.match(primary, /^oklch\(/, `${rel}: set --color-primary beside --color-text-on-primary so the pair can be checked`);
       checked++;

@@ -302,6 +302,18 @@ class MarkdownViewer extends VBElement {
       this.#contentEl.innerHTML = String(html ?? '');
     }
 
+    // GFM task-list checkboxes emitted by marked have no associated label.
+    for (const input of this.#contentEl.querySelectorAll('li > input[type="checkbox"]')) {
+      if (input.hasAttribute('aria-label') || input.hasAttribute('aria-labelledby') || input.closest('label')) continue;
+      const text = input.parentElement?.textContent?.trim();
+      input.setAttribute('aria-label', text || 'Task item');
+    }
+
+    // Horizontally scrollable code blocks need keyboard access (WCAG 2.1.1).
+    for (const pre of this.#contentEl.querySelectorAll('pre')) {
+      if (!pre.hasAttribute('tabindex')) pre.setAttribute('tabindex', '0');
+    }
+
     // Theme propagation
     this.#propagateTheme();
 

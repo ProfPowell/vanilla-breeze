@@ -118,6 +118,8 @@ class PageTour extends VBElement {
   #announcer = null;
   /** @type {Element | null} */
   #returnFocus = null;
+  /** @type {Element | null} */
+  #pendingReturnFocus = null;
   /** The current step's target (the only element layout sync reads). @type {HTMLElement | null} */
   #currentTarget = null;
   /** Anchor name the current target had before the tour claimed it. */
@@ -149,7 +151,11 @@ class PageTour extends VBElement {
     // Wire the Layer 3 start button if present
     const startBtn = this.querySelector('.page-tour-start-btn');
     if (startBtn) {
-      this.listen(startBtn, 'click', (e) => { e.preventDefault(); this.start(); });
+      this.listen(startBtn, 'click', (e) => {
+        e.preventDefault();
+        this.#pendingReturnFocus = startBtn;
+        this.start();
+      });
     }
 
     // Wire external data-tour="id" buttons
@@ -157,7 +163,11 @@ class PageTour extends VBElement {
       this.listen(document, 'click', (e) => {
         const target = /** @type {Element | null} */ (e.target);
         const trigger = target?.closest?.(`[data-tour="${CSS.escape(this.id)}"]`);
-        if (trigger) { e.preventDefault(); this.start(); }
+        if (trigger) {
+          e.preventDefault();
+          this.#pendingReturnFocus = trigger;
+          this.start();
+        }
       });
     }
 
@@ -199,6 +209,8 @@ class PageTour extends VBElement {
   // -----------------------------------------------------------
 
   start(stepIndex = 0) {
+    const pendingReturnFocus = this.#pendingReturnFocus;
+    this.#pendingReturnFocus = null;
     const requested = Math.min(Math.max(0, Number(stepIndex) || 0), this.#steps.length - 1);
 
     // Already running: just move to the requested step (no second overlay)
@@ -220,7 +232,9 @@ class PageTour extends VBElement {
       PageTour.#activeTour.stop();
     }
 
-    this.#returnFocus = document.activeElement;
+    // Explicit trigger element takes precedence over document.activeElement
+    // because macOS WebKit/Safari does not focus <button> on pointer click.
+    this.#returnFocus = pendingReturnFocus ?? document.activeElement;
     this.#active = true;
     PageTour.#activeTour = this;
 
@@ -795,6 +809,8 @@ class PageTour extends VBElement {
     const outside = !active || !all.includes(active);
     const idx = outside ? -1 : all.indexOf(active);
 
+    // Manage Tab stepping explicitly so macOS WebKit/Safari (where native Tab
+    // skips buttons by default) stays trapped inside the tour dialog.
     e.preventDefault();
     if (e.shiftKey) {
       (outside || active === first ? last : all[idx - 1]).focus();
