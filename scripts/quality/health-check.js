@@ -15,8 +15,9 @@
  */
 
 import { execSync } from 'child_process';
-import { readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
+import { checkInternalLinks } from './link-checker.js';
 
 // Colors for terminal output
 const colors = {
@@ -43,7 +44,7 @@ const quietMode = args.includes('--quiet');
  * @param {string[]} ignoreDirs - Directories to ignore
  * @returns {number} File count
  */
-function countFiles(dir, ext, ignoreDirs = ['node_modules', '.git', '.beads', 'test/fixtures/invalid']) {
+function countFiles(dir, ext, ignoreDirs = ['node_modules', '.git', '.beads', 'dist', 'site/dist', 'tests/unit/fixtures/invalid']) {
   let count = 0;
 
   function scan(currentDir) {
@@ -107,11 +108,11 @@ function runCommand(command, allowFailure = true) {
  * @returns {object} Check result
  */
 function checkHtml() {
-  const fileCount = countFiles('.', '.html');
+  const fileCount = countFiles('demos', '.html');
 
   try {
     // Run html-validate with JSON output
-    const result = runCommand("npx html-validate '**/*.html' --formatter json 2>/dev/null || true");
+    const result = runCommand("npx --no html-validate 'demos/**/*.html' --formatter json 2>/dev/null || true");
     let errorCount = 0;
     let warningCount = 0;
 
@@ -145,10 +146,10 @@ function checkHtml() {
  * @returns {object} Check result
  */
 function checkCss() {
-  const fileCount = countFiles('.', '.css');
+  const fileCount = countFiles('src', '.css');
 
   try {
-    const result = runCommand("npx stylelint '**/*.css' --formatter json --ignore-pattern 'node_modules/**' --ignore-pattern 'test/fixtures/invalid/**' 2>/dev/null || true");
+    const result = runCommand("npx --no stylelint 'src/**/*.css' --config .claude/.stylelintrc.json --formatter json 2>/dev/null || true");
     let errorCount = 0;
     let warningCount = 0;
 
@@ -186,10 +187,10 @@ function checkCss() {
  * @returns {object} Check result
  */
 function checkJavaScript() {
-  const fileCount = countFiles('.', '.js');
+  const fileCount = countFiles('src', '.js');
 
   try {
-    const result = runCommand("npx eslint '**/*.js' --format json --ignore-pattern 'node_modules' --ignore-pattern 'test/fixtures/invalid/**' 2>/dev/null || true");
+    const result = runCommand("npx --no eslint 'src/**/*.js' --config .claude/eslint.config.js --ignore-pattern 'src/htmlvalidate/' --ignore-pattern 'src/vendor/' --ignore-pattern 'src/web-components/social-feed/core.js' --ignore-pattern 'src/web-components/social-feed/fetch.js' --format json 2>/dev/null || true");
     let errorCount = 0;
     let warningCount = 0;
 
@@ -254,7 +255,7 @@ function checkImages() {
  */
 function checkSpelling() {
   try {
-    const result = runCommand("npx cspell '**/*.html' --config .config/cspell.json --quiet 2>&1 || true");
+    const result = runCommand("npx --no cspell 'demos/**/*.html' --config .claude/.cspell.json --quiet 2>&1 || true");
     const issues = (result.output.match(/Unknown word/gi) || []).length;
 
     return {
@@ -274,17 +275,9 @@ function checkSpelling() {
  */
 function checkLinks() {
   try {
-    const result = runCommand('npx link-checker examples --json 2>/dev/null || true');
-    let brokenCount = 0;
-
-    if (result.output.trim()) {
-      try {
-        const parsed = JSON.parse(result.output);
-        brokenCount = parsed.brokenLinks?.length || 0;
-      } catch {
-        brokenCount = (result.output.match(/broken|404|not found/gi) || []).length;
-      }
-    }
+    const targetDir = existsSync('site/dist/pages') ? 'site/dist/pages' : 'demos';
+    const result = checkInternalLinks(targetDir);
+    const brokenCount = result.brokenLinks.length;
 
     return {
       name: 'Links',
@@ -493,7 +486,7 @@ function printDashboard(results) {
   // Overall status
   if (failCount > 0) {
     console.log(`${colors.red}${colors.bold}Overall: NEEDS ATTENTION${colors.reset}`);
-    console.log(`${colors.dim}Run 'npm run lint:all' for detailed error output${colors.reset}`);
+    console.log(`${colors.dim}Run 'npm run check' for detailed error output${colors.reset}`);
   } else if (warnCount > 0) {
     console.log(`${colors.yellow}${colors.bold}Overall: GOOD (with warnings)${colors.reset}`);
   } else {

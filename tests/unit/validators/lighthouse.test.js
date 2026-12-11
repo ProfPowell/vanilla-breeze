@@ -1,25 +1,15 @@
 import { describe, it } from 'node:test';
-import { execSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert';
 
 /**
- * Lighthouse CI Tests
+ * Lighthouse CI Config Tests
  *
- * Note: These tests verify that the Lighthouse CLI is available and configured.
- * Full Lighthouse audits require a running server and are typically run as
- * part of CI/CD pipelines or via `npm run lighthouse`.
+ * Validates lighthouserc.json and the ad-hoc `npm run lighthouse` script
+ * (`npx @lhci/cli autorun`). @lhci/cli is intentionally not installed as a
+ * local devDependency because it pulls deprecated rimraf/glob/inflight trees.
  */
-
-function checkLighthouseCLI() {
-  try {
-    const output = execSync('npx --no lhci --version', { encoding: 'utf8', stdio: 'pipe' });
-    return { available: true, version: output.trim() };
-  } catch (error) {
-    return { available: false, error: error.message };
-  }
-}
 
 function loadConfig() {
   const configPath = resolve(process.cwd(), 'lighthouserc.json');
@@ -27,22 +17,7 @@ function loadConfig() {
 }
 
 describe('Lighthouse CI', () => {
-  describe('setup', () => {
-    it('has @lhci/cli installed', () => {
-      const result = checkLighthouseCLI();
-      assert.strictEqual(
-        result.available,
-        true,
-        `Lighthouse CLI not available: ${result.error || 'unknown error'}`
-      );
-    });
-
-    it('reports version information', () => {
-      const result = checkLighthouseCLI();
-      assert.ok(result.version, 'Should report a version number');
-      assert.match(result.version, /\d+\.\d+\.\d+/, 'Version should be semver format');
-    });
-
+  describe('configuration', () => {
     it('has lighthouserc.json configuration file', () => {
       const configPath = resolve(process.cwd(), 'lighthouserc.json');
 
@@ -59,6 +34,18 @@ describe('Lighthouse CI', () => {
       assert.ok(config.ci.collect, 'Config should have collect settings');
       assert.ok(config.ci.assert, 'Config should have assert settings');
       assert.ok(config.ci.assert.assertions, 'Config should have assertions');
+    });
+
+    it('targets the local test server URL (http://127.0.0.1:8123)', () => {
+      const config = loadConfig();
+      const urls = config.ci.collect.url;
+
+      assert.ok(Array.isArray(urls) && urls.length > 0, 'collect.url should be a non-empty array');
+      assert.strictEqual(
+        urls[0],
+        'http://127.0.0.1:8123',
+        'collect.url should match scripts/test-server.mjs (http://127.0.0.1:8123)'
+      );
     });
 
     it('has required budget thresholds configured', () => {
@@ -96,15 +83,15 @@ describe('Lighthouse CI', () => {
   });
 
   describe('npm script', () => {
-    it('has lighthouse script in package.json', () => {
+    it('has ad-hoc lighthouse script in package.json', () => {
       const pkgPath = resolve(process.cwd(), 'package.json');
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 
       assert.ok(pkg.scripts.lighthouse, 'package.json should have lighthouse script');
       assert.match(
         pkg.scripts.lighthouse,
-        /lhci/,
-        'lighthouse script should invoke lhci'
+        /npx @lhci\/cli autorun/,
+        'lighthouse script should invoke @lhci/cli ad-hoc via npx'
       );
     });
   });

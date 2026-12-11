@@ -6,13 +6,8 @@ import { resolve } from 'node:path';
 const fixturesDir = resolve(import.meta.dirname, 'fixtures');
 const projectRoot = resolve(import.meta.dirname, '../..');
 
-// pa11y shells out to puppeteer's Chromium (~/.cache/puppeteer/), which
-// isn't installed in GitHub Actions. Full a11y coverage lives in the
-// Playwright-based quality-report job; skip pa11y subtests in CI so
-// quality-gate stays meaningful.
-const skipPa11yInCI = process.env.CI === 'true'
-  ? { skip: 'pa11y needs puppeteer Chromium; covered by quality-report via Playwright' }
-  : {};
+// Browser-backed accessibility checks run via Playwright + @axe-core/playwright
+// in tests/unit/validators/pa11y.test.js and the blocking CI component-tests job.
 
 function runValidator(command, file, cwd = projectRoot) {
   try {
@@ -28,22 +23,17 @@ describe('integration', () => {
     const validFile = `${fixturesDir}/valid/minimal.html`;
 
     it('passes html-validate', () => {
-      const result = runValidator(`npx html-validate "FILE"`, validFile);
+      const result = runValidator(`npx --no html-validate "FILE"`, validFile);
       assert.strictEqual(result.passed, true, `html-validate failed: ${result.output}`);
     });
 
     it('passes htmlhint', () => {
-      const result = runValidator(`npx htmlhint "FILE"`, validFile);
+      const result = runValidator(`npx --no htmlhint "FILE"`, validFile);
       assert.strictEqual(result.passed, true, `htmlhint failed: ${result.output}`);
     });
 
-    it('passes pa11y', skipPa11yInCI, () => {
-      const result = runValidator(`npx pa11y "FILE"`, validFile);
-      assert.strictEqual(result.passed, true, `pa11y failed: ${result.output}`);
-    });
-
     it('passes cspell', () => {
-      const result = runValidator(`npx cspell "FILE" --config .claude/.cspell.json`, validFile);
+      const result = runValidator(`npx --no cspell "FILE" --config .claude/.cspell.json`, validFile);
       assert.strictEqual(result.passed, true, `cspell failed: ${result.output}`);
     });
   });
@@ -52,23 +42,18 @@ describe('integration', () => {
     const semanticFile = `${fixturesDir}/valid/full-semantic.html`;
 
     it('all structure validators pass', () => {
-      const htmlValidate = runValidator(`npx html-validate "FILE"`, semanticFile);
-      const htmlhint = runValidator(`npx htmlhint "FILE"`, semanticFile);
+      const htmlValidate = runValidator(`npx --no html-validate "FILE"`, semanticFile);
+      const htmlhint = runValidator(`npx --no htmlhint "FILE"`, semanticFile);
 
       assert.strictEqual(htmlValidate.passed, true, `html-validate: ${htmlValidate.output}`);
       assert.strictEqual(htmlhint.passed, true, `htmlhint: ${htmlhint.output}`);
-    });
-
-    it('accessibility validator passes', skipPa11yInCI, () => {
-      const result = runValidator(`npx pa11y "FILE"`, semanticFile);
-      assert.strictEqual(result.passed, true, `pa11y failed: ${result.output}`);
     });
   });
 
   describe('validators catch expected errors', () => {
     it('html-validate catches XHTML violations', () => {
       const result = runValidator(
-        `npx html-validate "FILE"`,
+        `npx --no html-validate "FILE"`,
         `${fixturesDir}/invalid/html-validate/uppercase-tag.html`
       );
       assert.strictEqual(result.passed, false, 'Should catch uppercase tags');
@@ -76,18 +61,10 @@ describe('integration', () => {
 
     it('htmlhint catches missing doctype', () => {
       const result = runValidator(
-        `npx htmlhint "FILE"`,
+        `npx --no htmlhint "FILE"`,
         `${fixturesDir}/invalid/htmlhint/no-doctype.html`
       );
       assert.strictEqual(result.passed, false, 'Should catch missing doctype');
-    });
-
-    it('pa11y catches accessibility issues', skipPa11yInCI, () => {
-      const result = runValidator(
-        `npx pa11y "FILE"`,
-        `${fixturesDir}/invalid/pa11y/missing-label.html`
-      );
-      assert.strictEqual(result.passed, false, 'Should catch missing labels');
     });
   });
 });

@@ -13,8 +13,8 @@
  * - Font file sizes
  *
  * @example
- * node scripts/resource-budget.js [files...]
- * node scripts/resource-budget.js examples/pages/
+ * node scripts/quality/resource-budget.js [files...]
+ * node scripts/quality/resource-budget.js demos/examples/
  * npm run lint:budget
  */
 
@@ -471,14 +471,14 @@ function main() {
 ${colors.cyan}Resource Budget Checker${colors.reset}
 
 Usage:
-  node scripts/resource-budget.js [options] [files...]
+  node scripts/quality/resource-budget.js [options] [files...]
 
 Options:
   --help, -h    Show this help
 
 Examples:
-  node scripts/resource-budget.js examples/pages/
-  node scripts/resource-budget.js examples/pages/homepage/index.html
+  node scripts/quality/resource-budget.js demos/examples/
+  node scripts/quality/resource-budget.js demos/patterns/
   npm run lint:budget
 
 Budgets:
@@ -497,7 +497,7 @@ Budgets:
   const paths = args.filter(arg => !arg.startsWith('-'));
 
   if (paths.length === 0) {
-    const defaultDirs = ['examples'];
+    const defaultDirs = ['demos/examples', 'demos/patterns', 'demos/snippets'];
     for (const dir of defaultDirs) {
       try {
         files = files.concat(findHtmlFiles(dir));

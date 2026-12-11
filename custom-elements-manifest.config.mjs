@@ -45,17 +45,22 @@ function hoistFileJsdocPlugin() {
       }
       const description = descLines.join('\n').trim();
 
-      // Extract @attr tags
-      const attrRegex = /@attr\s+\{(\w+)\}\s+(\S+)\s*-?\s*(.*)/g;
+      // Extract @attr tags (supports union types like {string|number} or {'a'|'b'})
+      const attrRegex = /@attr\s+\{([^}]+)\}\s+(\S+)\s*-?\s*(.*)/g;
       const attrs = [];
       let match;
       while ((match = attrRegex.exec(jsdocText)) !== null) {
-        attrs.push({
-          name: match[2].trim(),
-          type: { text: match[1] },
+        const name = match[2].trim();
+        const attr = {
+          name,
+          type: { text: match[1].trim() },
           description: match[3].trim(),
-          fieldName: match[2].trim(),
-        });
+        };
+        // Only emit fieldName for valid non-kebab JS identifiers
+        if (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)) {
+          attr.fieldName = name;
+        }
+        attrs.push(attr);
       }
 
       // Extract @fires tags
@@ -159,7 +164,11 @@ function registerComponentPlugin() {
 }
 
 export default {
-  globs: ['src/web-components/*/logic.js'],
+  globs: [
+    'src/web-components/*/logic.js',
+    'src/web-components/icon-wc/icon-wc.js',
+    'src/custom-elements/mobile-menu/logic.js',
+  ],
   exclude: ['node_modules', 'dist', 'site'],
   outdir: '.',
   plugins: [hoistFileJsdocPlugin(), registerComponentPlugin(), sortModulesPlugin()],
