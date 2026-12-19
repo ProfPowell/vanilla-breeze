@@ -257,6 +257,14 @@ let _appliedBrand = '';
 /** @type {'light'|'dark'|null} Scheme the page forced via an authored `data-mode`. */
 let _pageMode = null;
 
+/**
+ * Set once a brand or mode was applied with { persist: false }. A page-local
+ * pick wins for the rest of the page's life, so the cross-tab storage handler
+ * stops applying incoming brand/mode to this document.
+ * @type {boolean}
+ */
+let _pageLocal = false;
+
 /** @type {string|null} The authored `data-theme-source` ('site' = the site owner chose the theme). */
 let _themeSource = null;
 
@@ -332,6 +340,8 @@ export const ThemeManager = {
 
     window.addEventListener('storage', async (e) => {
       if (e.key !== `vb:${NS}:${KEY}` || !e.newValue) return;
+      // A page-local (unsaved) pick wins over what another tab saved.
+      if (_pageLocal) return;
 
       let next;
       try {
@@ -531,10 +541,12 @@ export const ThemeManager = {
   /**
    * Set color mode preference
    * @param {'auto' | 'light' | 'dark'} mode
+   * @param {{ persist?: boolean }} [options] - persist: false applies the mode
+   *   to this page only (nothing is saved; cross-tab sync stops for this page)
    */
-  setMode(mode) {
+  setMode(mode, { persist = true } = {}) {
     _pageMode = null; // the visitor's choice beats the page's forced mode
-    const updated = this.save({ mode });
+    const updated = persist ? this.save({ mode }) : this._holdLocally({ mode });
     this.apply(updated);
   },
 
@@ -542,17 +554,32 @@ export const ThemeManager = {
    * Set brand theme
    * Loads theme CSS if needed before applying.
    * @param {string} brand - Theme name (e.g., 'ocean', 'forest', 'sunset')
+   * @param {{ persist?: boolean }} [options] - persist: false applies the brand
+   *   to this page only (nothing is saved; cross-tab sync stops for this page)
    * @returns {Promise<void>}
    */
-  async setBrand(brand) {
+  async setBrand(brand, { persist = true } = {}) {
     try {
       await ensureThemeLoaded(brand);
     } catch (err) {
       console.warn(`[VB] Theme "${brand}" failed to load, using default`, err);
       brand = 'default';
     }
-    const updated = this.save({ brand });
+    const updated = persist ? this.save({ brand }) : this._holdLocally({ brand });
     this.apply(updated);
+  },
+
+  /**
+   * Update the in-memory state without writing to VBStore, and stop the
+   * storage-event handler from overriding it. Used by { persist: false }.
+   * @private
+   * @param {Partial<VBThemePrefs>} prefs
+   * @returns {VBThemePrefs}
+   */
+  _holdLocally(prefs) {
+    _pageLocal = true;
+    _state = { ...(_state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
+    return _state;
   },
 
   /**

@@ -1,0 +1,96 @@
+/**
+ * ThemeManager: apply a brand or mode without saving it.
+ *
+ * setMode/setBrand take { persist: false } so a page-scoped picker can
+ * change one page only. Loads a fresh copy of the module on a plain page.
+ */
+
+import { test, expect } from 'playwright/test';
+
+const STORE_KEY = 'vb:theme:current';
+
+/** Load a fresh ThemeManager on a page with no theme preference stored. */
+async function boot(page) {
+  /* A bare page, so the only ThemeManager is the one loaded below. */
+  await page.route('**/__tm-blank.html', (route) => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><html lang="en"><head><title>tm</title></head><body></body></html>',
+  }));
+  await page.goto('/__tm-blank.html');
+  await page.evaluate(async () => {
+    localStorage.clear();
+    const { ThemeManager } = await import('/src/lib/theme-manager.js');
+    await ThemeManager.init();
+    window.__TM = ThemeManager;
+  });
+}
+
+const stored = (page) => page.evaluate((k) => localStorage.getItem(k), STORE_KEY);
+
+test.describe('ThemeManager persist:false', () => {
+  test('setBrand with persist:false applies but does not save', async ({ page }) => {
+    await boot(page);
+    const before = await stored(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+    expect(await stored(page)).toBe(before);
+  });
+
+  test('setMode with persist:false applies but does not save', async ({ page }) => {
+    await boot(page);
+    const before = await stored(page);
+    await page.evaluate(() => window.__TM.setMode('dark', { persist: false }));
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+    expect(await stored(page)).toBe(before);
+  });
+
+  test('persist:false still fires vb:theme-change and updates state', async ({ page }) => {
+    await boot(page);
+    const detail = await page.evaluate(async () => {
+      const got = new Promise((r) => window.addEventListener('vb:theme-change', (e) => r(e.detail), { once: true }));
+      window.__TM.setMode('dark', { persist: false });
+      return got;
+    });
+    expect(detail.mode).toBe('dark');
+    expect(await page.evaluate(() => window.__TM.load().mode)).toBe('dark');
+  });
+
+  test('a storage event does not override a page-local pick', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => {
+      const data = { mode: 'light', brand: 'swiss', v: 1 };
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'vb:theme:current',
+        newValue: JSON.stringify({ data }),
+      }));
+    });
+    await page.waitForTimeout(300);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /swiss/);
+  });
+
+  test('a storage event still applies when nothing was page-local', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      const data = { mode: 'light', brand: 'swiss', v: 1 };
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'vb:theme:current',
+        newValue: JSON.stringify({ data }),
+      }));
+    });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /swiss/);
+  });
+
+  test('setBrand with no options still saves', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('nord'));
+    await expect.poll(() => stored(page)).toContain('nord');
+  });
+
+  test('setMode with no options still saves', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setMode('dark'));
+    await expect.poll(() => stored(page)).toContain('dark');
+  });
+});
