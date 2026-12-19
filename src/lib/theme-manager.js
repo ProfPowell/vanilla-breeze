@@ -248,6 +248,14 @@ const SEED_PROPERTIES = [
 /** @type {VBThemePrefs|null} In-memory cache populated on init() */
 let _state = null;
 
+/**
+ * The prefs last read from or written to the store. save() merges onto this,
+ * never onto _state, so an unsaved ({ persist: false }) pick can't leak into
+ * the store through a later save of something else.
+ * @type {object|null}
+ */
+let _saved = null;
+
 /** Brand the page pinned via `<html data-theme>` before init() rewrote it. */
 let _pinnedBrand = '';
 
@@ -285,6 +293,7 @@ export const ThemeManager = {
     this._initPromise = (async () => {
       const stored = normalizeStored(await VBStore.get(NS, KEY));
       _state = stored ? { ...DEFAULTS, ...stored } : { ...DEFAULTS };
+      _saved = { ..._state };
       // A brand the page pinned via <html data-theme="…"> is this page's
       // default; only an explicit, different stored brand replaces it.
       // Read from the authored snapshot: the boot script may already have
@@ -372,6 +381,7 @@ export const ThemeManager = {
       }
 
       _state = merged;
+      _saved = { ...merged };
       this.apply(/** @type {Partial<VBThemePrefs>} */ (_state || {}));
     });
   },
@@ -393,9 +403,12 @@ export const ThemeManager = {
    * @returns {VBThemePrefs} - Updated full preferences
    */
   save(prefs) {
+    const toStore = { ...(_saved ?? _state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
+    _saved = toStore;
+    VBStore.set(NS, KEY, toStore).catch(() => { /* ignore */ });
+    // What is applied keeps any unsaved pick, plus the incoming prefs.
     const updated = { ...(_state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
     _state = updated;
-    VBStore.set(NS, KEY, updated).catch(() => { /* ignore */ });
     return updated;
   },
 
@@ -706,6 +719,7 @@ export const ThemeManager = {
    */
   reset() {
     _state = { ...DEFAULTS, brand: _pinnedBrand || DEFAULTS.brand };
+    _saved = null;
     _pageMode = pageModeFrom(authoredRoot().mode);
     VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
     const root = document.documentElement;

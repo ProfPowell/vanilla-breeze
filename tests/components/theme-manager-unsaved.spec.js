@@ -93,4 +93,33 @@ test.describe('ThemeManager persist:false', () => {
     await page.evaluate(() => window.__TM.setMode('dark'));
     await expect.poll(() => stored(page)).toContain('dark');
   });
+
+  const storedData = async (page) => JSON.parse(await stored(page))?.data;
+
+  test('a later save does not store an unsaved brand', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => window.__TM.setBorderStyle('sharp'));
+    await expect.poll(async () => (await storedData(page))?.borderStyle).toBe('sharp');
+    expect((await storedData(page)).brand).toBe('default');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+    expect(await page.evaluate(() => window.__TM.load().brand)).toBe('nord');
+  });
+
+  test('a later save does not store an unsaved mode', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setMode('dark', { persist: false }));
+    await page.evaluate(() => window.__TM.setAccent('ocean'));
+    await expect.poll(async () => (await storedData(page))?.accent).toBe('ocean');
+    expect((await storedData(page)).mode).toBe('auto');
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  });
+
+  test('a later setBrand with default persist saves it', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => window.__TM.setBrand('swiss'));
+    await expect.poll(async () => (await storedData(page))?.brand).toBe('swiss');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /swiss/);
+  });
 });
