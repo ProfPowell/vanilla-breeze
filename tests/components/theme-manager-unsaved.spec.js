@@ -133,16 +133,38 @@ test.describe('ThemeManager persist:false', () => {
     expect((await storedData(page)).brand).toBe('default');
   });
 
-  test('reset() on a page-local page leaves the store alone', async ({ page }) => {
+  test('reset() on a page-local page still clears the store', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => window.__TM.setBrand('swiss'));
     await expect.poll(async () => (await storedData(page))?.brand).toBe('swiss');
-    const before = await stored(page);
     await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
     await page.evaluate(() => window.__TM.reset());
-    await page.waitForTimeout(200);
-    expect(await stored(page)).toBe(before);
+    await expect.poll(() => stored(page)).toBeNull();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /nord/);
+    // A later persisting change stores defaults plus that change, never the pick.
+    await page.evaluate(() => window.__TM.setBorderStyle('sharp'));
+    await expect.poll(async () => (await storedData(page))?.borderStyle).toBe('sharp');
+    expect((await storedData(page)).brand).toBe('default');
+  });
+
+  test('a page-local page keeps other tabs\' saved prefs for its next save', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => {
+      const data = { mode: 'light', brand: 'swiss', accent: 'teal', v: 1 };
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'vb:theme:current',
+        newValue: JSON.stringify({ data }),
+      }));
+    });
+    await page.waitForTimeout(200);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+    await page.evaluate(() => window.__TM.setBorderStyle('sharp'));
+    await expect.poll(async () => (await storedData(page))?.borderStyle).toBe('sharp');
+    const data = await storedData(page);
+    expect(data.accent).toBe('teal');
+    expect(data.brand).not.toBe('nord');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
   });
 
   test('reset() on a normal page still clears the store', async ({ page }) => {

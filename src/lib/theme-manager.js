@@ -352,9 +352,6 @@ export const ThemeManager = {
 
     window.addEventListener('storage', async (e) => {
       if (e.key !== `vb:${NS}:${KEY}` || !e.newValue) return;
-      // A page-local (unsaved) pick wins over what another tab saved.
-      if (_pageLocal) return;
-
       let next;
       try {
         const envelope = JSON.parse(e.newValue);
@@ -363,6 +360,13 @@ export const ThemeManager = {
         return;
       }
       if (!next) return;
+
+      // A page-local (unsaved) pick wins over what another tab saved on screen,
+      // but a later save from this page must build on the newer saved prefs.
+      if (_pageLocal) {
+        _saved = { ...DEFAULTS, ..._saved, ...next };
+        return;
+      }
 
       // A mode change from another tab does not show while this page forces
       // its own mode (_pageMode wins in effectiveModeFor); setMode() here does.
@@ -723,12 +727,10 @@ export const ThemeManager = {
   reset() {
     _state = { ...DEFAULTS, brand: _pinnedBrand || DEFAULTS.brand };
     _pageMode = pageModeFrom(authoredRoot().mode);
-    // A page-local page leaves the store alone: its pick was never saved,
-    // and the reader's saved theme still applies elsewhere.
-    if (!_pageLocal) {
-      _saved = { ..._state };
-      VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
-    }
+    // Always clear the store: a removal writes nothing, so no unsaved pick
+    // can leak. _pageLocal stays as it is; the page still shows its own state.
+    _saved = { ..._state };
+    VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
     const root = document.documentElement;
     root.style.removeProperty('--page-bg-color');
     root.style.removeProperty('--page-bg-gradient');

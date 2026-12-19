@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-19
+
 ### Security
 - **`/go/email` no longer sends for a browser (breaking).** It accepted a recipient from any caller, so a deployment with a mail key was an open relay. It now requires a server secret (`GO_EMAIL_SECRET`, at least 16 characters) and answers 401 until one is set. Contact forms use the new `/go/contact`, which sends only to the address in the server's `CONTACT_TO`. `data-vb-email-to` is removed, `data-vb-email-form` is now a boolean attribute, and the three reference implementations follow the same contract. If you deployed one of them with a mail key, update it.
 - **The mail endpoints never report a delivery they cannot make (breaking).** With no mail transport configured they used to record the message and answer 202. They now answer 503, unless record-only mode is asked for by name with `GO_EMAIL_RECORD_ONLY=1`.
@@ -39,6 +41,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Page patterns and themes in the agent documentation.** `llms.txt` now links one file per page pattern (33, generated from the patterns docs: navbar, hero, pricing, contact form, footer and the rest) and a `themes.md` listing every theme and accent with the tokens to style with. The rules and the skill now tell an agent to start from patterns, give content a width, choose a theme, write the small token-based CSS a pattern shows, and look at the rendered page as well as running the checker.
 - **An agent skill** in the Agent Skills format, at `skills/vanilla-breeze/SKILL.md` in the package and the repository: a six-step procedure (read the installed docs, choose what exists, native HTML first, add layout and components, run `vb-check`, check without JavaScript). Install with `npx skills add ProfPowell/vanilla-breeze --skill vanilla-breeze`.
 - **Documentation for coding agents.** The build now generates `llms.txt` (how to load Vanilla Breeze, the rules for writing markup, one line per layout and component), one Markdown file per component from its manifest (example, attributes and values, structure, events, keyboard), `attributes.md`, `native-elements.md` and a single `llms-full.txt`. They ship in the package under `dist/cdn/llms/` (exports `vanilla-breeze/llms.txt`, `vanilla-breeze/llms-full.txt`, `vanilla-breeze/llms/*`) and are served at `/llms.txt`, `/llms-full.txt` and `/cdn/llms/`. See [AI Agents](https://vanilla-breeze.com/docs/integrations/ai-agents/).
+- **`<theme-picker scope="page">`**: choices change only the current page and are never saved. The default, `scope="site"`, is unchanged, and an unknown value means `site`. See [Page-only choices](https://vanilla-breeze.com/docs/elements/web-components/theme-picker/#page-only).
+- **`ThemeManager.setBrand(brand, { persist })` and `ThemeManager.setMode(mode, { persist })`.** With `persist: false` the choice is applied and announced (`vb:theme-change`) but not written to storage. The page then ignores changes from other tabs, and a later save never carries the unsaved pick.
 
 ### Changed
 - **`data-error` names the outcome (breaking).** It is `invalid`, `denied`, `busy` or `failure`; it used to be empty for field errors and `network` for everything else. A selector such as `form[data-error="network"]` becomes `form[data-error="failure"]`.
@@ -105,13 +109,6 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`data-layout="center"` (and `<layout-center>`) no longer collapses inside a stack, cover or grid.** A `<section>` or `<article>` with `data-layout="center"` placed directly in a flex or grid parent shrank to its padding, wrapping text one character per line, unless it also had `data-layout-gap`. It now takes the available width in every parent.
 - **Pattern examples pass `vb-check`:** the checkout, registration and sign-in patterns no longer use `<div>` for layout, the chat patterns no longer use inline styles, and a few missing `scope`, `aria-label` and `autocomplete` values are corrected.
 - **`<color-picker>` no longer pulls focus back into its panel** when focus moved elsewhere (or the panel closed) in the frame after it opened.
-
-
-## [0.7.5] - 2026-12-19
-
-### Added
-- **`<theme-picker scope="page">`**: choices change only the current page and are never saved. The default, `scope="site"`, is unchanged, and an unknown value means `site`. See [Page-only choices](https://vanilla-breeze.com/docs/elements/web-components/theme-picker/#page-only).
-- **`ThemeManager.setBrand(brand, { persist })` and `ThemeManager.setMode(mode, { persist })`.** With `persist: false` the choice is applied and announced (`vb:theme-change`) but not written to storage. The page then ignores changes from other tabs, and a later save never carries the unsaved pick.
 
 ## [0.7.4] - 2026-11-20
 
