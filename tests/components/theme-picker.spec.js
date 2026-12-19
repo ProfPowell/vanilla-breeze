@@ -141,10 +141,30 @@ test.describe('theme-picker', () => {
       for (const attrs of ['', 'scope="site"', 'scope="bogus"']) {
         await page.unroute('**/__scope.html').catch(() => {});
         await open(page, attrs);
+        expect(await stored(page)).toBeNull();
         await page.locator('theme-picker select.theme-select').selectOption('nord');
         await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
         await expect.poll(() => stored(page)).toContain('nord');
       }
+    });
+
+    test('scope="page" set after the picker is live: the next pick is not saved', async ({ page }) => {
+      await open(page, '');
+      await page.locator('theme-picker').evaluate((el) => el.setAttribute('scope', 'page'));
+      await page.locator('theme-picker select.theme-select').selectOption('nord');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+      expect(await stored(page)).toBeNull();
+    });
+
+    test('scope="page" with swatches: a pick applies, is not saved, reload restores the pinned theme', async ({ page }) => {
+      await open(page, 'scope="page" swatches');
+      await page.locator('theme-picker label.swatch-cell', { has: page.locator('input[value="nord"]') }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+      expect(await stored(page)).toBeNull();
+      await page.reload();
+      await waitForUpgrade(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', /8bit/);
+      expect(await stored(page)).toBeNull();
     });
   });
 });

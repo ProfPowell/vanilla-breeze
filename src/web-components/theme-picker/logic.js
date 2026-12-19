@@ -65,8 +65,8 @@ class ThemePicker extends VBElement {
   #isOpen = false;
   #isInline = false;
   #swatches = false;
-  /** `site` saves a pick; `page` changes this page only and saves nothing. */
-  #scope = 'site';
+  /** `scope="page"` changes this page only and saves nothing; read at each pick so a live change counts. */
+  get #persist() { return this.getAttribute('scope') !== 'page'; }
   /** Theme groups to offer: every group, or the `themes` list as one group. */
   #groups = THEME_GROUPS;
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -85,7 +85,6 @@ class ThemePicker extends VBElement {
   setup() {
     this.#isInline = this.getAttribute('variant') === 'inline';
     this.#swatches = this.hasAttribute('swatches');
-    this.#scope = this.getAttribute('scope') === 'page' ? 'page' : 'site';
     this.#groups = this.#resolveGroups();
     this.#initAsync(++this.#gen);
     return true;
@@ -356,7 +355,7 @@ class ThemePicker extends VBElement {
   };
 
   #handleModeChange = (e) => {
-    ThemeManager.setMode(e.target.value, { persist: this.#scope !== 'page' });
+    ThemeManager.setMode(e.target.value, { persist: this.#persist });
     this.#autoDismiss();
   };
 
@@ -382,7 +381,7 @@ class ThemePicker extends VBElement {
     if (cell) cell.setAttribute('aria-busy', 'true');
 
     try {
-      await ThemeManager.setBrand(e.target.value, { persist: this.#scope !== 'page' });
+      await ThemeManager.setBrand(e.target.value, { persist: this.#persist });
     } catch {
       // Graceful degradation — page renders with default colors
       console.warn('[VB] Theme load failed, using default');
@@ -398,7 +397,7 @@ class ThemePicker extends VBElement {
     select.disabled = true;
 
     try {
-      await ThemeManager.setBrand(select.value, { persist: this.#scope !== 'page' });
+      await ThemeManager.setBrand(select.value, { persist: this.#persist });
     } catch {
       console.warn('[VB] Theme load failed, using default');
     } finally {
