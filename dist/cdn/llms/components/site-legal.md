@@ -4,7 +4,7 @@ Legal and compliance content container for copyright, license, privacy, and term
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/site-legal/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

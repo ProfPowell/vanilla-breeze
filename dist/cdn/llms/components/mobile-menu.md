@@ -4,7 +4,7 @@ Breakpoint observer for a header menu. Sets [data-mobile] at or below the breakp
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/mobile-menu/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

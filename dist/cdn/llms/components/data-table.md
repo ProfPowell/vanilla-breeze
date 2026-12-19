@@ -4,7 +4,7 @@ Enhanced HTML table with sorting, filtering, pagination, row expansion, and sele
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/data-table/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

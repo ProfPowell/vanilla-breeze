@@ -4,7 +4,7 @@ Auto-fit responsive grid: as many columns as fit the minimum width, then wrap. A
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/grid/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

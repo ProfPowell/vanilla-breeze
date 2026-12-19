@@ -4,7 +4,7 @@ Private reader notes on highlights: a note action inside selection-menu, a page-
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/note-wc/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

@@ -3,7 +3,7 @@
 Sign up form patterns with multi-step flows, social authentication, and password requirements. Accessible and progressively enhanced.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/forms/registration/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

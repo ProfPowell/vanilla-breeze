@@ -3,7 +3,7 @@
 Login form patterns with social authentication, two-factor input, and responsive layouts. Accessible and progressively enhanced.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/forms/sign-in/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

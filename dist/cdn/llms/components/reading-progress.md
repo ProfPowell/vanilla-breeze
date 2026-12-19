@@ -4,7 +4,7 @@ Decorative fixed-position scroll progress bar (CSS scroll-timeline for the docum
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/reading-progress/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

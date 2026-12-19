@@ -4,7 +4,7 @@ Content wrapper for chat messages with typography, code block styling, and CSS-o
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/chat-bubble/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

@@ -3,7 +3,7 @@
 Skeleton loading patterns to display placeholder content while data is being fetched. Reduce perceived load time with animated placeholders.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/feedback/skeleton/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

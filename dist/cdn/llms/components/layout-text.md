@@ -4,7 +4,7 @@ Long-form reading container: a readable measure plus vertical rhythm between dir
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/layout-text/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

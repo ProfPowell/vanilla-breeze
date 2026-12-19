@@ -4,7 +4,7 @@ Positioned overlay centred over (or pinned to an edge or corner of) its containi
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/imposter/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

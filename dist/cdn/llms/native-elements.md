@@ -1,4 +1,4 @@
-# Vanilla Breeze 0.7.4: native elements
+# Vanilla Breeze 0.7.5: native elements
 
 Native HTML elements are styled with no classes. These pages document the variants and attributes Vanilla Breeze adds to each.
 

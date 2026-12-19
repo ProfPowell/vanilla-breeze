@@ -5,7 +5,7 @@ Stepper for values <input type="number"> + data-stepper cannot reach: formatted 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Form-associated: takes part in form submission and validation.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/stepper-wc/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

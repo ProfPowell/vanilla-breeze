@@ -3,7 +3,7 @@
 User profile patterns with avatar displays, stats, activity feeds, and action buttons. Build profile pages and user cards for your applications.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/application/profile/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

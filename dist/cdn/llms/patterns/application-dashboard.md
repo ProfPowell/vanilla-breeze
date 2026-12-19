@@ -3,7 +3,7 @@
 Dashboard layouts with stat cards, charts, and data tables. Build comprehensive admin interfaces and analytics views.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/application/dashboard/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

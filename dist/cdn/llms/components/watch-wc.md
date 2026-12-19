@@ -4,7 +4,7 @@ Drop-in wrapper for the data-watch-page button. Renders an icon, compact, or ful
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/watch-wc/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

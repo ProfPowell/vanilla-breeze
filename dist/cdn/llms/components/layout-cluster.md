@@ -4,7 +4,7 @@ Horizontal wrapping flex row for groups of short items — tags, buttons, metada
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/cluster/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

@@ -4,7 +4,7 @@ Tooltip or hover card composed on <pop-over>: hover/focus with delay, interestfo
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/tooltip/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

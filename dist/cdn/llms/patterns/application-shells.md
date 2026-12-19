@@ -3,7 +3,7 @@
 Application shell layouts for web apps, dashboards, and admin interfaces. Header, sidebar, and content area patterns.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/application/shells/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

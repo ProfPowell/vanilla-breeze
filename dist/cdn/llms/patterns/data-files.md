@@ -3,7 +3,7 @@
 Render uploaded or downloadable files as accessible rows, links, or cards. Uses [data-file] with icon-wc, native download links, and optional status/actions.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/data/files/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

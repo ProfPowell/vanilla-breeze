@@ -4,7 +4,7 @@ Aggregated most-visited lens. Reads /api/analytics/popular (or any { pages: [{ u
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/popularity-index/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

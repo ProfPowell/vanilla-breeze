@@ -3,7 +3,7 @@
 Animated chevron at the bottom of a hero nudging readers to scroll. Pure CSS, reduced-motion aware.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/scroll/scroll-down-indicator/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

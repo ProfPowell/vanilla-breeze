@@ -3,7 +3,7 @@
 Testimonial section patterns for landing pages and marketing sites. Quote cards, avatar grids, and carousel layouts.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/testimonials/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

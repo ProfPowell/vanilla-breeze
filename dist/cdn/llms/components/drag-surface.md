@@ -4,7 +4,7 @@ Accessible drag-and-drop reorder surface with keyboard reorder, optional single-
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/drag-surface/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

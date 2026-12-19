@@ -1,4 +1,4 @@
-# Vanilla Breeze 0.7.4: themes
+# Vanilla Breeze 0.7.5: themes
 
 A theme changes colour, type, shape and shadow for the whole page or for one element and its descendants. Pick one that suits the content; do not restyle components by hand to get a look a theme already provides.
 

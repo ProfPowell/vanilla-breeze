@@ -3,7 +3,7 @@
 Error page patterns for 404, 500, and maintenance states. Guide users with clear messaging and helpful actions.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/feedback/error-pages/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

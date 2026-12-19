@@ -3,7 +3,7 @@
 Page navigation patterns for multi-page content, tables, and search results.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/pagination/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

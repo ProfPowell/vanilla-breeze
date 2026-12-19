@@ -3,7 +3,7 @@
 Header navigation patterns with dropdowns, search, and mobile responsive menus.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/navbar/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

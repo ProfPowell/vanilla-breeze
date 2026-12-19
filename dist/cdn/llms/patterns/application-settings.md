@@ -3,7 +3,7 @@
 Settings page patterns with grouped sections, sidebar navigation, and tabbed interfaces for application preferences and configuration.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/application/settings/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

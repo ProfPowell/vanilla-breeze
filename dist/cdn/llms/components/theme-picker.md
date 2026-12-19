@@ -4,7 +4,7 @@ Theme selection: color mode and theme (a select of every theme, or a short list 
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/theme-picker/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 
@@ -23,6 +23,7 @@ Theme selection: color mode and theme (a select of every theme, or a short list 
 | --- | --- | --- | --- |
 | `variant` | `popover`, `inline` | `popover` | popover: trigger + floating panel; inline: always-visible panel |
 | `themes` | string |  | Space-separated theme ids to offer, in that order (default: every theme). Unknown ids are ignored; the visitor's current theme is added if it is not listed |
+| `scope` | `site`, `page` | `site` | page: choices change only this page and are not saved |
 | `swatches` | boolean |  | Theme chooser is a grid of colour swatches instead of a <select>; meant for a short themes list |
 | `open` | boolean |  | Reflected state only — set by open()/close()/toggle(), not intended as initial markup (popover variant only) |
 | `data-label-panel` | string | `Theme settings` | Panel aria-label (i18n override) |

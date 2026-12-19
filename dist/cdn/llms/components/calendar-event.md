@@ -4,7 +4,7 @@ CSS-only event block for <day-view>, <week-view> and the <calendar-wc> day detai
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/calendar-event/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Example
 

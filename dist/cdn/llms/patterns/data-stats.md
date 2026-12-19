@@ -3,7 +3,7 @@
 Metric cards and stat displays with numbers, labels, and change indicators. Perfect for dashboards and data summaries.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/data/stats/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

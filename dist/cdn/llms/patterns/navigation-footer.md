@@ -3,7 +3,7 @@
 Footer navigation patterns with links, social icons, multi-column layouts, and newsletter signup forms.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/footer/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 

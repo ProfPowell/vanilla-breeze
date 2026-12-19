@@ -3,7 +3,7 @@
 Empty state patterns for when there's no content to display. State-driven feedback with semantic HTML.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/feedback/empty-states/
-- Vanilla Breeze 0.7.4
+- Vanilla Breeze 0.7.5
 
 ## Overview
 
