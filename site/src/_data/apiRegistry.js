@@ -18754,6 +18754,18 @@ export default {
         "description": "Space-separated theme ids to offer, in that order (default: every theme). Unknown ids are ignored; the visitor's current theme is added if it is not listed"
       },
       {
+        "name": "scope",
+        "kind": "host-api",
+        "purpose": "config",
+        "type": "enum",
+        "values": [
+          "site",
+          "page"
+        ],
+        "default": "site",
+        "description": "page: choices change only this page and are not saved"
+      },
+      {
         "name": "swatches",
         "kind": "host-api",
         "purpose": "visual-variant",

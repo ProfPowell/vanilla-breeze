@@ -64,6 +64,15 @@ crumbLabel: Web Components
   </section>
 
   <section>
+    <h2 id="page-only">Page-only choices</h2>
+    <p>By default a pick is saved and follows the visitor to every page. Add <code>scope="page"</code> and a pick changes only the page it is made on: nothing is written to storage, other tabs are not affected, and a reload brings back the theme the page was published with. Use it where the page's own look matters, such as a post that offers a few themes to try.</p>
+
+    <code-block language="html" show-lines label="Try a theme on this page only" data-escape><html data-theme="8bit">
+...
+<theme-picker variant="inline" scope="page" themes="8bit nord"></theme-picker></code-block>
+  </section>
+
+  <section>
     <h2>Trigger Variants</h2>
 
     <h3>Text Button</h3>
@@ -113,6 +122,12 @@ crumbLabel: Web Components
           <td>theme ids, space-separated</td>
           <td>every theme</td>
           <td>The themes to offer, in that order</td>
+        </tr>
+        <tr>
+          <td><code>scope</code></td>
+          <td><code>site</code>, <code>page</code></td>
+          <td><code>site</code></td>
+          <td><code>page</code>: choices change only this page and are not saved (see <a href="#page-only">Page-only choices</a>)</td>
         </tr>
         <tr>
           <td><code>swatches</code></td>
@@ -191,6 +206,10 @@ ThemeManager.setBrand('swiss');
 
 // Set a color accent (no control in the picker; see the accent table below)
 ThemeManager.setAccent('ocean');
+
+// Apply a brand or mode for this page only; nothing is saved
+ThemeManager.setBrand('nord', { persist: false });
+ThemeManager.setMode('dark', { persist: false });
 
 // Toggle between light and dark
 ThemeManager.toggleMode();

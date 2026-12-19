@@ -11,6 +11,7 @@
  *
  * @attr {string} variant - Display variant: 'popover' (default), 'inline'
  * @attr {string} themes - Space-separated theme ids to offer, in that order (default: every theme)
+ * @attr {string} scope - 'site' (default) or 'page': with 'page', choices change only this page and are not saved
  * @attr {boolean} swatches - Theme chooser is a grid of swatches instead of a <select>; meant for a short `themes` list
  * @attr {boolean} open - Reflected state only — set by open()/close()/toggle() methods, not intended as initial markup (popover variant only)
  * @attr {string} data-label-* - i18n overrides for generated strings (see LABELS)
@@ -64,6 +65,8 @@ class ThemePicker extends VBElement {
   #isOpen = false;
   #isInline = false;
   #swatches = false;
+  /** `site` saves a pick; `page` changes this page only and saves nothing. */
+  #scope = 'site';
   /** Theme groups to offer: every group, or the `themes` list as one group. */
   #groups = THEME_GROUPS;
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -82,6 +85,7 @@ class ThemePicker extends VBElement {
   setup() {
     this.#isInline = this.getAttribute('variant') === 'inline';
     this.#swatches = this.hasAttribute('swatches');
+    this.#scope = this.getAttribute('scope') === 'page' ? 'page' : 'site';
     this.#groups = this.#resolveGroups();
     this.#initAsync(++this.#gen);
     return true;
@@ -352,7 +356,7 @@ class ThemePicker extends VBElement {
   };
 
   #handleModeChange = (e) => {
-    ThemeManager.setMode(e.target.value);
+    ThemeManager.setMode(e.target.value, { persist: this.#scope !== 'page' });
     this.#autoDismiss();
   };
 
@@ -378,7 +382,7 @@ class ThemePicker extends VBElement {
     if (cell) cell.setAttribute('aria-busy', 'true');
 
     try {
-      await ThemeManager.setBrand(e.target.value);
+      await ThemeManager.setBrand(e.target.value, { persist: this.#scope !== 'page' });
     } catch {
       // Graceful degradation — page renders with default colors
       console.warn('[VB] Theme load failed, using default');
@@ -394,7 +398,7 @@ class ThemePicker extends VBElement {
     select.disabled = true;
 
     try {
-      await ThemeManager.setBrand(select.value);
+      await ThemeManager.setBrand(select.value, { persist: this.#scope !== 'page' });
     } catch {
       console.warn('[VB] Theme load failed, using default');
     } finally {

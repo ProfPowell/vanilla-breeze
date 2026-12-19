@@ -1829,6 +1829,7 @@ module.exports = {
     attributes: {
       "variant": { enum: ["popover", "inline"] },
       "themes": {},
+      "scope": { enum: ["site", "page"] },
       "swatches": { boolean: true },
       "open": { boolean: true },
       "data-label-panel": {},

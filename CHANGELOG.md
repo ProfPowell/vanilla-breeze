@@ -107,6 +107,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`<color-picker>` no longer pulls focus back into its panel** when focus moved elsewhere (or the panel closed) in the frame after it opened.
 
 
+## [0.7.5] - 2026-12-19
+
+### Added
+- **`<theme-picker scope="page">`**: choices change only the current page and are never saved. The default, `scope="site"`, is unchanged, and an unknown value means `site`. See [Page-only choices](https://vanilla-breeze.com/docs/elements/web-components/theme-picker/#page-only).
+- **`ThemeManager.setBrand(brand, { persist })` and `ThemeManager.setMode(mode, { persist })`.** With `persist: false` the choice is applied and announced (`vb:theme-change`) but not written to storage. The page then ignores changes from other tabs, and a later save never carries the unsaved pick.
+
 ## [0.7.4] - 2026-11-20
 
 0.7.4 gives the Ambient pack weather. A page names one feed URL on its own site, and the pack sets `data-weather` from it, uses its sunrise and sunset for dawn and dusk, and never shows a stale observation. Helpers for producing the feed from Open-Meteo are included.

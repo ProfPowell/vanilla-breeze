@@ -107,4 +107,44 @@ test.describe('theme-picker', () => {
     expect(sources.title).toBe(false);
     expect(sources.modeGroup).toBe(true);
   });
+
+  test.describe('scope', () => {
+    const STORE_KEY = 'vb:theme:current';
+    const fixture = (attrs) => `<!doctype html><html lang="en" data-theme="8bit"><head><meta charset="UTF-8"><title>scope</title>
+<link rel="stylesheet" href="/src/main.css"></head><body>
+<theme-picker variant="inline" themes="8bit nord" ${attrs}></theme-picker>
+<script type="module" src="/src/main.js"></script></body></html>`;
+
+    async function open(page, attrs) {
+      await page.route('**/__scope.html', (route) => route.fulfill({ contentType: 'text/html', body: fixture(attrs) }));
+      await page.goto('/__scope.html');
+      await waitForUpgrade(page);
+      await page.evaluate((k) => localStorage.removeItem(k), STORE_KEY);
+    }
+    const stored = (page) => page.evaluate((k) => localStorage.getItem(k), STORE_KEY);
+
+    test('scope="page": a pick applies, is not saved, and a reload brings back the pinned theme', async ({ page }) => {
+      await open(page, 'scope="page"');
+      await page.locator('theme-picker select.theme-select').selectOption('nord');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+      expect(await stored(page)).toBeNull();
+      await page.locator('theme-picker label.seg', { has: page.locator('input[value="dark"]') }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+      expect(await stored(page)).toBeNull();
+      await page.reload();
+      await waitForUpgrade(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', /8bit/);
+      expect(await stored(page)).toBeNull();
+    });
+
+    test('scope="site" (and an unknown value): a pick is saved', async ({ page }) => {
+      for (const attrs of ['', 'scope="site"', 'scope="bogus"']) {
+        await page.unroute('**/__scope.html').catch(() => {});
+        await open(page, attrs);
+        await page.locator('theme-picker select.theme-select').selectOption('nord');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', /nord/);
+        await expect.poll(() => stored(page)).toContain('nord');
+      }
+    });
+  });
 });
