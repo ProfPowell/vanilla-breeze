@@ -293,7 +293,6 @@ export const ThemeManager = {
     this._initPromise = (async () => {
       const stored = normalizeStored(await VBStore.get(NS, KEY));
       _state = stored ? { ...DEFAULTS, ...stored } : { ...DEFAULTS };
-      _saved = { ..._state };
       // A brand the page pinned via <html data-theme="…"> is this page's
       // default; only an explicit, different stored brand replaces it.
       // Read from the authored snapshot: the boot script may already have
@@ -318,6 +317,10 @@ export const ThemeManager = {
         // fails is a network error — fall back to the pin, then default.
         if (_state.brand !== _pinnedBrand) _state.brand = _pinnedBrand || DEFAULTS.brand;
       }
+
+      // What save() merges onto: the resolved initial state, so a default
+      // save stores what it always did.
+      _saved = { ..._state };
 
       this.apply(_state);
       this._watchSystemPreference();
@@ -719,9 +722,13 @@ export const ThemeManager = {
    */
   reset() {
     _state = { ...DEFAULTS, brand: _pinnedBrand || DEFAULTS.brand };
-    _saved = null;
     _pageMode = pageModeFrom(authoredRoot().mode);
-    VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
+    // A page-local page leaves the store alone: its pick was never saved,
+    // and the reader's saved theme still applies elsewhere.
+    if (!_pageLocal) {
+      _saved = { ..._state };
+      VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
+    }
     const root = document.documentElement;
     root.style.removeProperty('--page-bg-color');
     root.style.removeProperty('--page-bg-gradient');

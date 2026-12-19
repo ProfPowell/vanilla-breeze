@@ -10,11 +10,12 @@ import { test, expect } from 'playwright/test';
 const STORE_KEY = 'vb:theme:current';
 
 /** Load a fresh ThemeManager on a page with no theme preference stored. */
-async function boot(page) {
+async function boot(page, htmlAttrs = '') {
   /* A bare page, so the only ThemeManager is the one loaded below. */
+  await page.unroute('**/__tm-blank.html').catch(() => {});
   await page.route('**/__tm-blank.html', (route) => route.fulfill({
     contentType: 'text/html',
-    body: '<!doctype html><html lang="en"><head><title>tm</title></head><body></body></html>',
+    body: `<!doctype html><html lang="en"${htmlAttrs}><head><title>tm</title></head><body></body></html>`,
   }));
   await page.goto('/__tm-blank.html');
   await page.evaluate(async () => {
@@ -121,5 +122,41 @@ test.describe('ThemeManager persist:false', () => {
     await page.evaluate(() => window.__TM.setBrand('swiss'));
     await expect.poll(async () => (await storedData(page))?.brand).toBe('swiss');
     await expect(page.locator('html')).toHaveAttribute('data-theme', /swiss/);
+  });
+
+  test('reset() then an unsaved pick is not leaked by a later save', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.reset());
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => window.__TM.setBorderStyle('sharp'));
+    await expect.poll(async () => (await storedData(page))?.borderStyle).toBe('sharp');
+    expect((await storedData(page)).brand).toBe('default');
+  });
+
+  test('reset() on a page-local page leaves the store alone', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('swiss'));
+    await expect.poll(async () => (await storedData(page))?.brand).toBe('swiss');
+    const before = await stored(page);
+    await page.evaluate(() => window.__TM.setBrand('nord', { persist: false }));
+    await page.evaluate(() => window.__TM.reset());
+    await page.waitForTimeout(200);
+    expect(await stored(page)).toBe(before);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /nord/);
+  });
+
+  test('reset() on a normal page still clears the store', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__TM.setBrand('swiss'));
+    await expect.poll(async () => (await storedData(page))?.brand).toBe('swiss');
+    await page.evaluate(() => window.__TM.reset());
+    await expect.poll(() => stored(page)).toBeNull();
+  });
+
+  test('a pinned page saves the resolved brand with a default save', async ({ page }) => {
+    await boot(page, ' data-theme="nord"');
+    await page.evaluate(() => window.__TM.setMode('dark'));
+    await expect.poll(async () => (await storedData(page))?.mode).toBe('dark');
+    expect((await storedData(page)).brand).toBe('nord');
   });
 });
