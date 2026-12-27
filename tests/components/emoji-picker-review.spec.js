@@ -43,7 +43,8 @@ const BASIC = `
   <emoji-picker id="ep" for="msg">
     <button data-trigger type="button" aria-label="Insert emoji">😀</button>
   </emoji-picker>
-  <button type="button" id="outside">Outside</button>`;
+  <!-- tabindex="0" keeps the outside button in macOS WebKit's default Tab order -->
+  <button type="button" id="outside" tabindex="0">Outside</button>`;
 
 const focusedInfo = (page) => page.evaluate(() => {
   const a = /** @type {HTMLElement} */ (document.activeElement);

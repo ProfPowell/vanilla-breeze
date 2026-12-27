@@ -17,7 +17,7 @@
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -165,6 +165,51 @@ describe('VBElement lifecycle, raf/cancelRaf, & _reinit()', () => {
       if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame;
       else setGlobal('cancelAnimationFrame', prevCancelRaf);
     }
+  });
+
+  it('no web component registers this.listen()/this.raf() synchronously before returning false from setup()', () => {
+    const wcDir = resolve(root, 'src/web-components');
+    const offenders = [];
+
+    for (const entry of readdirSync(wcDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      let src;
+      try {
+        src = readFileSync(resolve(wcDir, entry.name, 'logic.js'), 'utf8');
+      } catch {
+        continue;
+      }
+      const lines = src.split('\n');
+      let inSetup = false;
+      let depth = 0;
+      let sawTracked = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!inSetup && /^\s*setup\s*\(\s*\)\s*\{/.test(line)) {
+          inSetup = true;
+          sawTracked = false;
+          depth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+          if (depth <= 0) inSetup = false;
+          continue;
+        }
+        if (!inSetup) continue;
+        const code = line.replace(/\/\/.*$/, '');
+        // Only count synchronous top-level/conditional calls before return false
+        // (calls inside async .then(...) callbacks execute after setup() returns)
+        if (depth === 1 && /\bthis\.(listen|raf)\s*\(/.test(code)) sawTracked = true;
+        if (depth === 1 && /\breturn\s+false\b/.test(code) && sawTracked) {
+          offenders.push(`${entry.name}/logic.js:${i + 1}`);
+        }
+        depth += (code.match(/\{/g) || []).length - (code.match(/\}/g) || []).length;
+        if (depth <= 0) inSetup = false;
+      }
+    }
+
+    assert.deepEqual(
+      offenders,
+      [],
+      'components returning false from setup() must not rely on sync this.listen()/this.raf() (VBElement clears them)',
+    );
   });
 
   it('guards :upgraded microtask with isConnected', async () => {

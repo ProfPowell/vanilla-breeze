@@ -121,7 +121,8 @@ class EmojiPicker extends VBElement {
 
   #isOpen = false;
   #built = false;
-  #hostBound = false;
+  /** @type {AbortController | null} */
+  #hostAbort = null;
   #selecting = false;
   #builtExtended = -1;
   /** Bumped on every connect/disconnect so a stale data load does nothing */
@@ -167,16 +168,20 @@ class EmojiPicker extends VBElement {
   }
 
   setup() {
-    if (this.#hostBound) return false;
-    this.#hostBound = true;
+    if (this.#hostAbort) return false;
+    this.#hostAbort = new AbortController();
+    const { signal } = this.#hostAbort;
     this.#ensureTrigger();
 
-    // One delegated listener per event type on the host. The trigger works
-    // before the data has loaded: a click then queues the open.
-    this.listen(this, 'click', this.#handleClick);
-    this.listen(this, 'keydown', this.#handleKeyDown);
-    this.listen(this, 'focusout', this.#handleFocusOut);
-    this.listen(this, 'focusin', this.#handleFocusIn);
+    // One delegated listener per event type on the host. Bound with a private
+    // AbortController rather than this.listen() because setup() returns false
+    // to defer data-upgraded until the emoji module resolves, and VBElement
+    // clears this.listen() entries whenever setup() returns false.
+    // The trigger works before the data has loaded: a click then queues the open.
+    this.addEventListener('click', this.#handleClick, { signal });
+    this.addEventListener('keydown', this.#handleKeyDown, { signal });
+    this.addEventListener('focusout', this.#handleFocusOut, { signal });
+    this.addEventListener('focusin', this.#handleFocusIn, { signal });
 
     const gen = ++this.#gen;
     loadEmojiModule().then((data) => {
@@ -188,7 +193,9 @@ class EmojiPicker extends VBElement {
       this.setAttribute('data-upgraded', '');
       this.#resolveReady();
       queueMicrotask(() => {
-        this.dispatchEvent(new CustomEvent('emoji-picker:upgraded', { bubbles: true }));
+        if (this.isConnected) {
+          this.dispatchEvent(new CustomEvent('emoji-picker:upgraded', { bubbles: true }));
+        }
       });
       const pending = this.#pending;
       this.#pending = null;
@@ -203,7 +210,8 @@ class EmojiPicker extends VBElement {
 
   teardown() {
     this.#gen++;
-    this.#hostBound = false;
+    this.#hostAbort?.abort();
+    this.#hostAbort = null;
     this.#pending = null;
     if (this.#searchTimer) {
       clearTimeout(this.#searchTimer);
@@ -295,6 +303,9 @@ class EmojiPicker extends VBElement {
     this.#grid.id = `${base}-listbox`;
     this.#grid.setAttribute('role', 'listbox');
     this.#grid.setAttribute('aria-label', this.#label('Emoji'));
+    // Prevent Firefox from inserting the scrollable listbox itself as a Tab
+    // stop ahead of the roving tabindex="0" option inside it.
+    this.#grid.tabIndex = -1;
 
     this.#recentGroup = this.#makeGroup('recent');
     this.#grid.appendChild(this.#recentGroup);
