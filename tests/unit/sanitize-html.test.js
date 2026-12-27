@@ -19,7 +19,8 @@ import { MXSS_CORPUS } from './fixtures/mxss-corpus.js';
 
 /** @type {any} */
 let parse5 = null;
-try { parse5 = await import('parse5'); } catch { /* optional: skip parser tests */ }
+const parse5Module = 'parse5';
+try { parse5 = await import(parse5Module); } catch { /* optional: skip parser tests */ }
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const wrappers = new WeakMap();

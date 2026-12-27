@@ -24,16 +24,17 @@
  *   --dry-run         Compute everything but don't write files.
  *
  * Environment:
- *   VB_PRIVATE_KEY_JWK   Path to a JWK file with the signing key.
+ *   VB_PRIVATE_KEY_JWK   Inline ECDSA P-256 JWK JSON string (when trimmed value
+ *                        starts with `{`) or path to a JWK file with the signing key.
  *                        Default in local dev: scripts/demo-keys/vb-release-demo.private.jwk
  *   VB_ALLOW_DEMO_KEY    Set to `1` to explicitly allow the public demo key
  *                        when `CF_PAGES=1` or `CI=true`.
  *
  * Production / CI guard:
- *   When `CF_PAGES=1` or `CI=true` and `VB_PRIVATE_KEY_JWK` is unset (or points
- *   to a demo key), the signer fails with a non-zero exit code unless
- *   `VB_ALLOW_DEMO_KEY=1` is explicitly set. Local development continues to
- *   fall back to the committed demo key.
+ *   When `CF_PAGES=1` or `CI=true` and `VB_PRIVATE_KEY_JWK` is unset (or supplies
+ *   a demo key via path or inline JSON), the signer fails with a non-zero exit
+ *   code unless `VB_ALLOW_DEMO_KEY=1` is explicitly set. Local development
+ *   continues to fall back to the committed demo key.
  *
  * The signer skips:
  *   - HTML files with no <article data-signable> or other [data-signable]
@@ -110,17 +111,23 @@ export function isProductionOrCI(env = process.env) {
 }
 
 /**
- * Resolve the private signing JWK path, failing closed in CI / Cloudflare Pages
+ * Resolve the private signing JWK file path, failing closed in CI / Cloudflare Pages
  * unless `VB_PRIVATE_KEY_JWK` is set or `VB_ALLOW_DEMO_KEY=1` is explicitly enabled.
  *
+ * Returns `null` when `VB_PRIVATE_KEY_JWK` contains an inline JWK JSON string
+ * (trimmed value starts with `{`).
+ *
  * @param {Record<string, string | undefined>} [env]
- * @returns {string}
+ * @returns {string | null}
  */
 export function resolvePrivateKeyPath(env = process.env) {
   const configured = typeof env?.VB_PRIVATE_KEY_JWK === 'string'
     ? env.VB_PRIVATE_KEY_JWK.trim()
     : '';
   if (configured) {
+    if (configured.startsWith('{')) {
+      return null;
+    }
     return resolve(configured);
   }
 
@@ -128,7 +135,8 @@ export function resolvePrivateKeyPath(env = process.env) {
     throw new Error(
       `Refusing to fall back to the committed public demo signing key in CI/Cloudflare Pages ` +
       `(CF_PAGES=${env?.CF_PAGES ?? ''}, CI=${env?.CI ?? ''}). ` +
-      `Set VB_PRIVATE_KEY_JWK to a production JWK path, or set VB_ALLOW_DEMO_KEY=1 to explicitly allow the demo key.`
+      `Set VB_PRIVATE_KEY_JWK to an inline JWK JSON string or a production JWK file path, ` +
+      `or set VB_ALLOW_DEMO_KEY=1 to explicitly allow the demo key.`
     );
   }
 
@@ -138,21 +146,55 @@ export function resolvePrivateKeyPath(env = process.env) {
 /**
  * Load and import the ECDSA P-256 private key for page signing.
  *
+ * `VB_PRIVATE_KEY_JWK` may be either an inline JWK JSON string (when its
+ * trimmed value starts with `{`) or a filesystem path to a JWK file.
+ *
  * @param {{ keyId?: string | null, keyUrl?: string | null }} [args]
  * @param {Record<string, string | undefined>} [env]
- * @returns {Promise<{ key: CryptoKey, kid: string, keyUrl: string, isDemo: boolean, sourcePath: string }>}
+ * @returns {Promise<{ key: CryptoKey, kid: string, keyUrl: string, isDemo: boolean, sourcePath: string | null }>}
  */
 export async function loadPrivateKey(args = {}, env = process.env) {
   const path = resolvePrivateKeyPath(env);
-  if (!existsSync(path)) {
-    throw new Error(`Private key not found: ${path}`);
+  /** @type {any} */
+  let jwk;
+  let sourceLabel;
+
+  if (path === null) {
+    const raw = (env?.VB_PRIVATE_KEY_JWK ?? '').trim();
+    try {
+      jwk = JSON.parse(raw);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Invalid inline JWK JSON in VB_PRIVATE_KEY_JWK: ${msg}`);
+    }
+    if (!jwk || typeof jwk !== 'object' || Array.isArray(jwk)) {
+      throw new Error('Invalid inline JWK JSON in VB_PRIVATE_KEY_JWK: expected a JSON object');
+    }
+    sourceLabel = 'env:VB_PRIVATE_KEY_JWK';
+  } else {
+    if (!existsSync(path)) {
+      throw new Error(`Private key not found: ${path}`);
+    }
+    try {
+      jwk = JSON.parse(await readFile(path, 'utf-8'));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Invalid JWK JSON in ${path}: ${msg}`);
+    }
+    if (!jwk || typeof jwk !== 'object' || Array.isArray(jwk)) {
+      throw new Error(`Invalid JWK JSON in ${path}: expected a JSON object`);
+    }
+    sourceLabel = relative(ROOT, path);
   }
-  const jwk = JSON.parse(await readFile(path, 'utf-8'));
-  const isDemo = Boolean(jwk.metadata?.warning?.toLowerCase().includes('demo'));
+
+  const isDemo = Boolean(
+    typeof jwk.metadata?.warning === 'string' &&
+    jwk.metadata.warning.toLowerCase().includes('demo')
+  );
 
   if (isDemo && isProductionOrCI(env) && env?.VB_ALLOW_DEMO_KEY !== '1') {
     throw new Error(
-      `Refusing to sign with a demo key (${relative(ROOT, path)}) in CI/Cloudflare Pages. ` +
+      `Refusing to sign with a demo key (${sourceLabel}) in CI/Cloudflare Pages. ` +
       `Provide a non-demo key via VB_PRIVATE_KEY_JWK, or set VB_ALLOW_DEMO_KEY=1 to override.`
     );
   }
@@ -308,7 +350,8 @@ async function main(argv) {
   if (!args.quiet) {
     const mode = args.strict ? 'strict' : 'lenient';
     const demo = keyOpts.isDemo ? ' [DEMO KEY]' : '';
-    console.log(`[sign-pages] mode=${mode} kid=${keyOpts.kid} src=${relative(ROOT, keyOpts.sourcePath)}${demo}`);
+    const src = keyOpts.sourcePath ? relative(ROOT, keyOpts.sourcePath) : 'env:VB_PRIVATE_KEY_JWK';
+    console.log(`[sign-pages] mode=${mode} kid=${keyOpts.kid} src=${src}${demo}`);
     console.log(`[sign-pages] dist=${relative(ROOT, distDir)}  key-url=${keyOpts.keyUrl}`);
   }
 

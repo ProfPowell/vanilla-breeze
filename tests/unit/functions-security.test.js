@@ -453,6 +453,52 @@ describe('scripts/sign-pages.js CI / production signing guard', () => {
     assert.equal(resolvePrivateKeyPath({ CI: 'true', VB_ALLOW_DEMO_KEY: '1' }), DEMO_KEY_PATH);
   });
 
+  it('accepts an inline non-demo JWK JSON string in CF_PAGES=1', async () => {
+    const pair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['sign', 'verify'],
+    );
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const inlineJwk = JSON.stringify({ ...jwk, kid: 'cf-prod-2026' });
+
+    assert.equal(resolvePrivateKeyPath({ CF_PAGES: '1', VB_PRIVATE_KEY_JWK: inlineJwk }), null);
+
+    const keyOpts = await loadPrivateKey({}, { CF_PAGES: '1', VB_PRIVATE_KEY_JWK: `  ${inlineJwk}\n` });
+    assert.equal(keyOpts.kid, 'cf-prod-2026');
+    assert.equal(keyOpts.keyUrl, '/.well-known/content-keys/cf-prod-2026.jwk');
+    assert.equal(keyOpts.isDemo, false);
+    assert.equal(keyOpts.sourcePath, null);
+
+    const html = '<!doctype html><html lang="en"><head><title>Inline</title></head><body><article data-signable><p>Signed inline</p></article></body></html>';
+    const result = await signPage(html, keyOpts);
+    assert.equal(result.signed, true);
+  });
+
+  it('rejects an inline demo JWK in CF_PAGES=1 unless VB_ALLOW_DEMO_KEY=1', async () => {
+    const demoJson = readFileSync(DEMO_KEY_PATH, 'utf-8');
+
+    await assert.rejects(
+      () => loadPrivateKey({}, { CF_PAGES: '1', VB_PRIVATE_KEY_JWK: demoJson }),
+      /Refusing to sign with a demo key/i,
+    );
+
+    const allowed = await loadPrivateKey({}, {
+      CF_PAGES: '1',
+      VB_ALLOW_DEMO_KEY: '1',
+      VB_PRIVATE_KEY_JWK: demoJson,
+    });
+    assert.equal(allowed.isDemo, true);
+    assert.equal(allowed.sourcePath, null);
+  });
+
+  it('rejects malformed inline JWK JSON with a clear error', async () => {
+    await assert.rejects(
+      () => loadPrivateKey({}, { CF_PAGES: '1', VB_PRIVATE_KEY_JWK: '{not-valid-json' }),
+      /Invalid inline JWK JSON in VB_PRIVATE_KEY_JWK/i,
+    );
+  });
+
   it('preserves lowercase doctype when signing pages via exported signPage', async () => {
     const keyOpts = await loadPrivateKey({}, {});
     const html = '<!doctype html><html lang="en"><head><title>Test</title></head><body><article data-signable><p>Hello</p></article></body></html>';

@@ -81,7 +81,12 @@ jobs:
       - name: Install site dependencies
         run: cd site && npm ci
 
+      # CI builds are not deployed; allow the committed demo signing key here.
+      # Cloudflare Pages production still fails closed without VB_PRIVATE_KEY_JWK
+      # (or explicit VB_ALLOW_DEMO_KEY=1 for preview builds).
       - name: Build site
+        env:
+          VB_ALLOW_DEMO_KEY: '1'
         run: npm run build
 
       - name: Bundle size budget check
