@@ -94,7 +94,11 @@ Pages dashboard (Settings → Environment variables) or with
 | `VB_ALLOW_DEMO_KEY` | `scripts/sign-pages.js` | Optional (`1` for preview/demo builds only) | Set `VB_ALLOW_DEMO_KEY=1` to explicitly allow `scripts/sign-pages.js` to fall back to the committed public demo key in CI or Cloudflare Pages preview builds. Never enable in production signing environments. |
 
 ```sh
-# Example secret provisioning via Wrangler
+# Guided interactive setup (generates P-256 JWK keypair & pipes secrets via stdin)
+npm run setup:cf-secrets
+npm run setup:cf-secrets -- --dry-run
+
+# Or provision individual secrets directly via Wrangler
 npx wrangler pages secret put VB_ADMIN_TOKEN
 npx wrangler pages secret put GO_EMAIL_SECRET
 npx wrangler pages secret put CONTACT_TO
