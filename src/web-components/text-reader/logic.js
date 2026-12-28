@@ -434,7 +434,7 @@ class TextReader extends VBElement {
     toolbar.hidden = false;
     if (toolbar.popover && !toolbar.matches(':popover-open')) toolbar.showPopover();
     toolbar.style.visibility = 'hidden';
-    requestAnimationFrame(() => {
+    this.raf(() => {
       this.#positionToolbar();
       toolbar.style.visibility = '';
     });
@@ -697,7 +697,7 @@ class TextReader extends VBElement {
     speechSynthesis.cancel();
     this.#stopKeepAlive();
     // Small delay to let cancel settle
-    requestAnimationFrame(() => this.#speak(idx));
+    this.raf(() => this.#speak(idx));
   }
 
   // ---------- Chrome keep-alive ----------

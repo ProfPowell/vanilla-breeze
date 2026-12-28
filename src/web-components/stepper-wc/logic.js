@@ -172,7 +172,7 @@ class StepperWc extends VBElement {
     this.#syncName();
     // A <label for> parsed after the element is not in internals.labels yet:
     // re-sync next frame and whenever the spinbutton takes focus.
-    requestAnimationFrame(() => { if (this.isConnected) this.#syncName(); });
+    this.raf(() => this.#syncName());
     this.listen(this.#valueEl, 'focus', () => this.#syncName());
     // Activating a <label for> clicks the host; move focus to the spinbutton.
     this.listen(this, 'click', (e) => {

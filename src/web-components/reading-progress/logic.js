@@ -73,7 +73,7 @@ class ReadingProgress extends VBElement {
     this.#update();
     const onScroll = () => {
       if (this.#rafId) return;
-      this.#rafId = requestAnimationFrame(() => {
+      this.#rafId = this.raf(() => {
         this.#rafId = 0;
         this.#update();
       });
@@ -83,7 +83,7 @@ class ReadingProgress extends VBElement {
   }
 
   teardown() {
-    if (this.#rafId) cancelAnimationFrame(this.#rafId);
+    if (this.#rafId) this.cancelRaf(this.#rafId);
     this.#rafId = 0;
     this.#lookup?.disconnect();
     this.#lookup = null;

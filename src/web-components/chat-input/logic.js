@@ -90,7 +90,7 @@ class ChatInput extends VBElement {
 
     // Autofocus
     if (this.hasAttribute('autofocus')) {
-      requestAnimationFrame(() => this.#textarea?.focus());
+      this.raf(() => this.#textarea?.focus());
     }
     return true;
   }

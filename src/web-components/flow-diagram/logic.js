@@ -161,6 +161,8 @@ class FlowDiagram extends VBElement {
   #cachedSteps = [];
   /** @type {string|null} URL currently being fetched */
   #loading = null;
+  /** @type {AbortController|null} */
+  #abortController = null;
   #id = `fd-${++uid}`;
 
   setup() {
@@ -240,6 +242,8 @@ class FlowDiagram extends VBElement {
   }
 
   teardown() {
+    this.#abortController?.abort();
+    this.#abortController = null;
     if (this.#titleEl) { this.#titleEl.remove(); this.#titleEl = null; }
     if (this.#container) { this.#container.remove(); this.#container = null; }
     if (this.#liveRegion) { this.#liveRegion.remove(); this.#liveRegion = null; }
@@ -508,14 +512,34 @@ class FlowDiagram extends VBElement {
 
   /* ── JSON loading ──────────────────────────────── */
 
+  /** @param {string} raw */
+  #resolveSrcUrl(raw) {
+    const parsed = new URL(raw, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!this.hasAttribute('allow-cross-origin')
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    return parsed.href;
+  }
+
   /** @param {string|null} url */
   async _loadSrc(url) {
     if (!url || this.#loading === url) return;
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     this.#loading = url;
     try {
-      const res = await fetch(url);
+      const resolved = this.#resolveSrcUrl(url);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (controller.signal.aborted || !this.isConnected) return;
       if (this.getAttribute('src') !== url) return; // superseded
 
       const fresh = document.createElement('ol');
@@ -525,9 +549,11 @@ class FlowDiagram extends VBElement {
       else this.appendChild(fresh);
       if (typeof data?.title === 'string') this.dataset.title = data.title;
     } catch (err) {
+      if (/** @type {Error} */ (err)?.name === 'AbortError' || controller.signal.aborted) return;
       console.warn(`[flow-diagram] Failed to load src="${url}":`, err);
       return;
     } finally {
+      if (this.#abortController === controller) this.#abortController = null;
       if (this.#loading === url) this.#loading = null;
     }
     if (this.isConnected) this.#refresh();
@@ -539,7 +565,7 @@ class FlowDiagram extends VBElement {
   #announce(msg) {
     if (!this.#liveRegion) return;
     this.#liveRegion.textContent = '';
-    requestAnimationFrame(() => {
+    this.raf(() => {
       if (this.#liveRegion) this.#liveRegion.textContent = msg;
     });
   }

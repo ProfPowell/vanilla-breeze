@@ -55,6 +55,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { safeHref as _safeHref } from '../../lib/escape-html.js';
 import { viewTransitionSwap } from '../../lib/vb-view-transition.js';
 
 /** Page-type display config */
@@ -75,20 +76,8 @@ const STATUS_META = {
   deprecated: { label: 'Deprecated', cssClass: 'sm-status--deprecated' },
 };
 
-/**
- * Only http(s), relative and fragment hrefs from JSON become link targets.
- * @param {unknown} href
- * @returns {string|null}
- */
-function safeHref(href) {
-  if (typeof href !== 'string' || !href.trim()) return null;
-  try {
-    const u = new URL(href, document.baseURI);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? href : null;
-  } catch {
-    return null;
-  }
-}
+/** Only http(s), relative and fragment hrefs from JSON become link targets. */
+const safeHref = (href) => _safeHref(href, { allowMailto: false });
 
 let uidCounter = 0;
 
@@ -99,6 +88,8 @@ class SiteMap extends VBElement {
   #uid = `sm-${++uidCounter}`;
   /** True while the toolbar itself writes data-orientation / data-detail */
   #syncingAttr = false;
+  /** @type {AbortController | null} */
+  #abortController = null;
 
   /** @type {HTMLElement | null} */
   #treeContainer = null;
@@ -201,6 +192,8 @@ class SiteMap extends VBElement {
   }
 
   teardown() {
+    this.#abortController?.abort();
+    this.#abortController = null;
     if ((this.getAttribute('mode') || 'nav-enhance') !== 'ia-tree') {
       this.#teardownNavEnhance();
       return;
@@ -425,22 +418,24 @@ class SiteMap extends VBElement {
     summary.textContent = `${this.#nodeCount} pages \u00B7 ${this.#maxDepth} levels deep`;
     this.#headerEl.appendChild(summary);
 
-    // Expand/Collapse all button
-    const toggleAll = document.createElement('button');
-    toggleAll.className = 'sm-toggle-all';
-    toggleAll.setAttribute('type', 'button');
-    toggleAll.textContent = 'Collapse all';
-    toggleAll.addEventListener('click', () => {
-      const allExpanded = this.querySelectorAll('li[aria-expanded="true"]').length > 0;
-      if (allExpanded) {
-        this.#collapseAll();
-        toggleAll.textContent = 'Expand all';
-      } else {
-        this.#expandAll();
-        toggleAll.textContent = 'Collapse all';
-      }
-    });
-    this.#headerEl.appendChild(toggleAll);
+    // Expand/Collapse all button (tree mode only — visual mode has its own SVG toolbar)
+    if (this.dataset.view !== 'visual') {
+      const toggleAll = document.createElement('button');
+      toggleAll.className = 'sm-toggle-all';
+      toggleAll.setAttribute('type', 'button');
+      toggleAll.textContent = 'Collapse all';
+      toggleAll.addEventListener('click', () => {
+        const allExpanded = this.querySelectorAll('li[aria-expanded="true"]').length > 0;
+        if (allExpanded) {
+          this.#collapseAll();
+          toggleAll.textContent = 'Expand all';
+        } else {
+          this.#expandAll();
+          toggleAll.textContent = 'Collapse all';
+        }
+      });
+      this.#headerEl.appendChild(toggleAll);
+    }
 
     this.insertBefore(this.#headerEl, this.firstChild);
   }
@@ -1450,12 +1445,14 @@ class SiteMap extends VBElement {
       }
     });
 
-    this.listen(window, 'pointerup', () => {
+    const endDrag = () => {
       if (!ds.dragging) return;
       ds.dragging = false;
       const s = this.querySelector('svg[role="tree"]');
       if (s) /** @type {SVGElement} */ (s).style.cursor = 'grab';
-    });
+    };
+    this.listen(window, 'pointerup', endDrag);
+    this.listen(window, 'pointercancel', endDrag);
 
     // Suppress click if we dragged
     this.listen(this, 'click', (e) => {
@@ -1720,12 +1717,32 @@ class SiteMap extends VBElement {
 
   // ── JSON loading ────────────────────────────────────
 
+  /** @param {string} raw */
+  #resolveSrcUrl(raw) {
+    const parsed = new URL(raw, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!this.hasAttribute('allow-cross-origin')
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    return parsed.href;
+  }
+
   async _loadSrc(url) {
     if (!url) return;
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     try {
-      const res = await fetch(url);
+      const resolved = this.#resolveSrcUrl(url);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (controller.signal.aborted || !this.isConnected) return;
       if (data.title && !this.getAttribute('title')) {
         this.#syncingAttr = true;
         this.setAttribute('title', String(data.title));
@@ -1733,7 +1750,10 @@ class SiteMap extends VBElement {
       }
       this._setPages(data.pages || []);
     } catch (err) {
+      if (/** @type {Error} */ (err)?.name === 'AbortError' || controller.signal.aborted) return;
       console.warn(`[site-map] Failed to load src="${url}":`, err);
+    } finally {
+      if (this.#abortController === controller) this.#abortController = null;
     }
   }
 
@@ -1862,8 +1882,13 @@ class SiteMap extends VBElement {
 
     for (const link of links) {
       if (!link.hasAttribute('href')) continue;
-      const href = new URL(link.href, window.location.origin).pathname;
-      if (href === current) {
+      let parsed;
+      try {
+        parsed = new URL(link.getAttribute('href') || '', window.location.href);
+      } catch {
+        continue;
+      }
+      if (parsed.origin === window.location.origin && parsed.pathname === current) {
         link.setAttribute('aria-current', 'page');
       }
     }
@@ -1919,14 +1944,22 @@ class SiteMap extends VBElement {
   async #loadFromSrc() {
     const url = this.getAttribute('src');
     if (!url) return;
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
 
     try {
-      const res = await fetch(url);
+      const resolved = this.#resolveSrcUrl(url);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) return;
       const data = await res.json();
+      if (controller.signal.aborted || !this.isConnected) return;
       this.#renderFromData(data);
     } catch {
-      /* Network error — fall back to static HTML */
+      /* Network error or abort — fall back to static HTML */
+    } finally {
+      if (this.#abortController === controller) this.#abortController = null;
     }
   }
 

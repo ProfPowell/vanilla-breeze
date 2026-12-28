@@ -42,6 +42,7 @@
  */
 import { VBElement } from '../../lib/vb-element.js';
 import { registerComponent } from '../../lib/bundle-registry.js';
+import { escapeHtml } from '../../lib/escape-html.js';
 
 const LABELS = {
   region: 'Notifications',
@@ -248,7 +249,7 @@ class ToastMsg extends VBElement {
     toast.className = 'toast';
     toast.setAttribute('data-variant', variant);
 
-    const esc = (s) => this.#escapeHtml(s);
+    const esc = escapeHtml;
     toast.innerHTML = `
       <span class="icon" aria-hidden="true">${ICONS[variant]}</span>
       <span class="message"><span class="variant-label">${esc(this.#label(variant))}: </span>${esc(message)}</span>
@@ -270,7 +271,7 @@ class ToastMsg extends VBElement {
     this.appendChild(toast);
     this.#visible.push(toast);
 
-    requestAnimationFrame(() => {
+    this.raf(() => {
       if (toast.getAttribute('data-state') !== 'hiding') toast.setAttribute('data-state', 'visible');
     });
 
@@ -377,12 +378,6 @@ class ToastMsg extends VBElement {
     const attr = this.getAttribute('max');
     const n = attr !== null ? parseInt(attr, 10) : NaN;
     return Number.isFinite(n) && n > 0 ? n : 5;
-  }
-
-  #escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text ?? '';
-    return div.innerHTML;
   }
 }
 

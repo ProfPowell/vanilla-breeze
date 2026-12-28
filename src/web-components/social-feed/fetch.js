@@ -53,8 +53,20 @@ const expectShape = (ok, url) => {
   if (!ok) throw new Error(`Unexpected response shape from ${url}`);
 };
 
+const MASTODON_HOST_RE = /^[a-z0-9.-]+(?::\d+)?$/i;
+
+function isValidMastodonHost(host) {
+  if (!host || !MASTODON_HOST_RE.test(host)) return false;
+  const hostname = host.split(':')[0];
+  if (!hostname || hostname.startsWith('.') || hostname.endsWith('.') || hostname.includes('..')) return false;
+  return true;
+}
+
 function splitMastodon(handle) {
-  const [user, instance] = String(handle).replace(/^@/, '').split('@');
+  const parts = String(handle).replace(/^@/, '').split('@');
+  if (parts.length !== 2) return { user: '', instance: '' };
+  const [user, instance] = parts;
+  if (!user || !isValidMastodonHost(instance)) return { user: '', instance: '' };
   return { user, instance };
 }
 

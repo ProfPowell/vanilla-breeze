@@ -241,7 +241,7 @@ class LineChart extends Cartesian {
             fill: 'black',
             class: ['plot-node-label', `plot-node-label-${index}`],
           });
-          textNode.innerHTML = value;
+          textNode.innerHTML = escapeHtml(value);
           subchartNoStretch.appendChild(textNode);
         }
       });

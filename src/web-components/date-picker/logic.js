@@ -989,7 +989,7 @@ class DatePicker extends VBElement {
         e.preventDefault();
         e.stopPropagation();
         if (!this.#isOpen) this.#open();
-        requestAnimationFrame(() => { if (this.#focusedDate) this.#focusDate(this.#focusedDate); });
+        this.raf(() => { if (this.#focusedDate) this.#focusDate(this.#focusedDate); });
         return;
       case 'Escape':
         e.preventDefault();

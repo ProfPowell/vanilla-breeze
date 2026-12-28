@@ -56,11 +56,16 @@ function parseJson(value, fallback = null) {
   }
 }
 
+const UNSAFE_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function mergeDeep(target, source) {
   if (!source || typeof source !== 'object' || Array.isArray(source)) return target;
   for (const key of Object.keys(source)) {
+    if (UNSAFE_MERGE_KEYS.has(key)) continue;
     if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
-      if (!target[key] || typeof target[key] !== 'object') target[key] = {};
+      if (!Object.prototype.hasOwnProperty.call(target, key) || !target[key] || typeof target[key] !== 'object') {
+        target[key] = {};
+      }
       mergeDeep(target[key], source[key]);
     } else {
       target[key] = source[key];
@@ -562,4 +567,4 @@ class ChartWc extends VBElement {
 }
 
 registerComponent('chart-wc', ChartWc);
-export {ChartWc};
+export {ChartWc, mergeDeep};

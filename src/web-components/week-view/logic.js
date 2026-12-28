@@ -161,7 +161,7 @@ class WeekView extends VBElement {
   }
 
   teardown() {
-    if (this.#raf) cancelAnimationFrame(this.#raf);
+    if (this.#raf) this.cancelRaf(this.#raf);
     this.#raf = 0;
     this.#ro?.disconnect();
     this.#ro = null;
@@ -170,7 +170,7 @@ class WeekView extends VBElement {
 
   /** Re-measure and re-position spanning events */
   refresh() {
-    if (this.#raf) cancelAnimationFrame(this.#raf);
+    if (this.#raf) this.cancelRaf(this.#raf);
     this.#raf = 0;
     this.#positionSpanningEvents();
   }
@@ -443,7 +443,7 @@ class WeekView extends VBElement {
 
   #schedulePosition() {
     if (this.#raf) return;
-    this.#raf = requestAnimationFrame(() => {
+    this.#raf = this.raf(() => {
       this.#raf = 0;
       this.#positionSpanningEvents();
     });

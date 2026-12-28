@@ -1,5 +1,6 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { escapeHtml, escapeAttr, safeHref as _safeHref } from '../../lib/escape-html.js';
 
 /**
  * author-index: Author-grouped view of site content.
@@ -62,14 +63,7 @@ export function uniqueSlug(name, used, isTaken = () => false) {
  * @returns {string | null}
  */
 export function safeHref(raw) {
-  const s = String(raw ?? '').trim();
-  if (!s) return null;
-  try {
-    const { protocol } = new URL(s, 'https://author-index.invalid/');
-    return protocol === 'http:' || protocol === 'https:' ? s : null;
-  } catch {
-    return null;
-  }
+  return _safeHref(raw, { allowMailto: false });
 }
 
 /** Pure: clamp a heading-level attribute to 1-6 (default 2). @param {string | null} v */
@@ -238,13 +232,6 @@ class AuthorIndex extends VBElement {
     status.classList.toggle('visually-hidden', !(q && shown === 0));
     status.toggleAttribute('data-empty', !!q && shown === 0);
   }
-}
-
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-}
-function escapeAttr(s) {
-  return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 }
 
 registerComponent('author-index', AuthorIndex);

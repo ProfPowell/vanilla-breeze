@@ -129,7 +129,8 @@ class SelectionMenu extends VBElement {
     this.#observer = null;
     if (this.#selectionTimer) clearTimeout(this.#selectionTimer);
     this.#selectionTimer = null;
-    cancelAnimationFrame(this.#frame);
+    this.cancelRaf(this.#frame);
+    this.#frame = 0;
     if (this.#markedTarget?.getAttribute('data-selection-menu') === this.id) {
       this.#markedTarget.removeAttribute('data-selection-menu');
     }
@@ -228,7 +229,7 @@ class SelectionMenu extends VBElement {
   #onPointerUp = (/** @type {PointerEvent} */ e) => {
     this.#pointerDown = false;
     this.#pointerType = e.pointerType || 'mouse';
-    requestAnimationFrame(() => {
+    this.raf(() => {
       if (!this.isConnected) return;
       this.#checkSelection();
     });
@@ -307,8 +308,8 @@ class SelectionMenu extends VBElement {
     /** @type {any} */ (this.#popover).show();
     this.#visible = true;
     this.#syncRoving();
-    cancelAnimationFrame(this.#frame);
-    this.#frame = requestAnimationFrame(() => this.#position());
+    this.cancelRaf(this.#frame);
+    this.#frame = this.raf(() => this.#position());
   }
 
   #position() {
@@ -348,8 +349,8 @@ class SelectionMenu extends VBElement {
 
   #onViewportChange = () => {
     if (!this.#visible) return;
-    cancelAnimationFrame(this.#frame);
-    this.#frame = requestAnimationFrame(() => this.#position());
+    this.cancelRaf(this.#frame);
+    this.#frame = this.raf(() => this.#position());
   };
 
   /**
@@ -361,7 +362,8 @@ class SelectionMenu extends VBElement {
     if (this.#popover) /** @type {any} */ (this.#popover).hide();
     this.#visible = false;
     this.#selection = null;
-    cancelAnimationFrame(this.#frame);
+    this.cancelRaf(this.#frame);
+    this.#frame = 0;
     // The selection usually survives a dismiss (and focus/range restore
     // can fire selectionchange): don't reopen until the user acts again.
     this.#suppressSelection = true;

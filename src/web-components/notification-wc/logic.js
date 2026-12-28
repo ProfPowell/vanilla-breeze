@@ -46,6 +46,7 @@ import { VBElement } from '../../lib/vb-element.js';
 import { VBStore } from '../../lib/vb-store.js';
 import { VBService, VBServiceError } from '../../lib/vb-service.js';
 import { announce } from '../../lib/announce.js';
+import { escapeHtml, safeHref as _safeHref } from '../../lib/escape-html.js';
 
 const TYPE_ICONS = {
   update: 'package',
@@ -82,27 +83,8 @@ const LABELS = {
   'variant-error': 'Error:',
 };
 
-function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
-
-/**
- * Allow only http(s) and relative URLs. Returns the original string when
- * safe, null otherwise (javascript:, data:, vbscript:, malformed…).
- * @param {unknown} url
- * @returns {string|null}
- */
-function safeHref(url) {
-  if (typeof url !== 'string' || !url.trim()) return null;
-  try {
-    const { protocol } = new URL(url, location.href);
-    return protocol === 'http:' || protocol === 'https:' ? url : null;
-  } catch {
-    return null;
-  }
-}
+/** Allow only http(s) and relative URLs. */
+const safeHref = (url) => _safeHref(url, { allowMailto: false });
 
 /**
  * Locale-aware date formatting with the document language. Date-only

@@ -220,9 +220,16 @@ class ComboBox extends VBElement {
 
   #collectOptions() {
     this.#options = /** @type {HTMLElement[]} */ (Array.from(this.#listbox.querySelectorAll(':scope > li[data-value]')));
+    const selectedSet = this.#isMultiple
+      ? new Set(this.#selectedTags.map(t => t.value))
+      : null;
     this.#options.forEach((option, index) => {
       option.setAttribute('role', 'option');
-      option.setAttribute('aria-selected', 'false');
+      const val = option.dataset.value ?? '';
+      const isSelected = selectedSet
+        ? selectedSet.has(val)
+        : (this.#selectedValue !== '' && val === this.#selectedValue);
+      option.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       if (!option.id) option.id = `${this.#listbox.id}-option-${index}`;
     });
     this.#filteredOptions = [...this.#options];
@@ -311,7 +318,7 @@ class ComboBox extends VBElement {
   #announce(message) {
     if (!this.#liveRegion) return;
     this.#liveRegion.textContent = '';
-    requestAnimationFrame(() => { this.#liveRegion.textContent = message; });
+    this.raf(() => { if (this.#liveRegion) this.#liveRegion.textContent = message; });
   }
 
   // --- Event handlers ---

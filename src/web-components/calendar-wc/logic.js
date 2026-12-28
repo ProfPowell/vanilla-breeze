@@ -422,10 +422,10 @@ class CalendarWc extends VBElement {
     // Title area: month label + year dropdown
     this.#titleContainer = document.createElement('span');
     this.#titleContainer.className = 'calendar-title';
-    this.#titleContainer.setAttribute('aria-live', 'polite');
 
     this.#monthLabel = document.createElement('span');
     this.#monthLabel.className = 'calendar-month';
+    this.#monthLabel.setAttribute('aria-live', 'polite');
 
     this.#yearSelect = document.createElement('select');
     this.#yearSelect.className = 'calendar-year';
@@ -1367,11 +1367,11 @@ class CalendarWc extends VBElement {
     };
     let raf = 0;
     this._detailCleanup = () => {
-      cancelAnimationFrame(raf);
+      this.cancelRaf(raf);
       document.removeEventListener('mousedown', onClick);
     };
     // Use mousedown + rAF to skip the current event that opened the overlay
-    raf = requestAnimationFrame(() => {
+    raf = this.raf(() => {
       document.addEventListener('mousedown', onClick);
     });
 
@@ -1450,23 +1450,24 @@ class CalendarWc extends VBElement {
     }
 
     // Walk in the key's direction, skipping disabled days, until an
-    // enabled day is found or a min/max bound is hit.
+    // enabled day is found or a min/max bound is hit. Avoid re-rendering
+    // on every disabled day when crossing into a fully disabled month.
     for (let tries = 0; tries < 366; tries++, newDate = addDays(newDate, step)) {
       if (this.#minDate && newDate < this.#minDate) return;
       if (this.#maxDate && newDate > this.#maxDate) return;
+      if (!this.#isSelectable(newDate)) continue;
 
-      const newM = newDate.getMonth();
-      const newY = newDate.getFullYear();
-      const lastVis = this.#offsetMonth(this.#monthCount - 1);
-      const inView = (newY > this.#viewYear || (newY === this.#viewYear && newM >= this.#viewMonth)) &&
-                     (newY < lastVis.year || (newY === lastVis.year && newM <= lastVis.month));
       const newISO = toISO(newDate);
-      if (!inView) {
-        // Shift view so the new date is visible
-        this.#viewMonth = newM;
-        this.#viewYear = newY;
+      if (!this.#isInView(newDate)) {
+        // Shift view so the new date is visible (single render + navigate event)
+        this.#viewMonth = newDate.getMonth();
+        this.#viewYear = newDate.getFullYear();
         this.#focusISO = newISO;
         this.#renderMonth();
+        this.dispatchEvent(new CustomEvent('calendar:navigate', {
+          bubbles: true,
+          detail: { year: this.#viewYear, month: this.#viewMonth + 1 }
+        }));
       }
 
       const newBtn = /** @type {HTMLButtonElement | null} */ (

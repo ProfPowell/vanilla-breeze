@@ -98,6 +98,7 @@ class SocialFeed extends VBElement {
   #queue = Promise.resolve();
   /** @type {Promise<void> | null} */
   #refresh = null;
+  #appliedHeight = false;
 
   setup() {
     if (document.readyState === 'loading' && !this.querySelector(':scope > script.social-feed-state')) {
@@ -142,7 +143,13 @@ class SocialFeed extends VBElement {
 
   #applyHeight() {
     const h = (this.getAttribute('height') || '').trim();
-    if (HEIGHT.test(h)) this.style.setProperty('--social-feed-height', h);
+    if (HEIGHT.test(h)) {
+      this.style.setProperty('--social-feed-height', h);
+      this.#appliedHeight = true;
+    } else if (this.#appliedHeight) {
+      this.style.removeProperty('--social-feed-height');
+      this.#appliedHeight = false;
+    }
   }
 
   /** @returns {HTMLElement | null} */

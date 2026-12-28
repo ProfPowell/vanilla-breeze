@@ -393,7 +393,8 @@ class ContextMenuWc extends VBElement {
     /** @type {any} */ (this.#popover).show();
 
     // After render, clamp to viewport edges.
-    requestAnimationFrame(() => {
+    this.raf(() => {
+      if (!this.#popover) return;
       const rect = this.#popover.getBoundingClientRect();
       const adjustedX = (x + rect.width > window.innerWidth)
         ? x - rect.width

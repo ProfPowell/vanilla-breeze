@@ -1,5 +1,6 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { escapeHtml, escapeAttr, safeHref as _safeHref } from '../../lib/escape-html.js';
 
 /**
  * topic-map: SKOS-aware hierarchical view of site concepts.
@@ -62,14 +63,7 @@ const DEFAULT_LABELS = {
  * @returns {string | null} The safe href, or null.
  */
 export function safeHref(raw) {
-  const s = String(raw ?? '').trim();
-  if (!s) return null;
-  try {
-    const { protocol } = new URL(s, 'https://topic-map.invalid/');
-    return protocol === 'http:' || protocol === 'https:' ? s : null;
-  } catch {
-    return null;
-  }
+  return _safeHref(raw, { allowMailto: false });
 }
 
 /**
@@ -153,6 +147,8 @@ export function buildTopicGraph(pages, vocab) {
 class TopicMap extends VBElement {
   /** Bumped per setup/teardown so stale fetches never render. */
   #gen = 0;
+  /** @type {AbortController | null} */
+  #abortController = null;
 
   setup() {
     const gen = ++this.#gen;
@@ -167,6 +163,8 @@ class TopicMap extends VBElement {
 
   teardown() {
     this.#gen++;
+    this.#abortController?.abort();
+    this.#abortController = null;
   }
 
   // ── Data API (HTML-first / JS-first dual contract) ──────────────
@@ -198,11 +196,16 @@ class TopicMap extends VBElement {
   }
 
   async #loadFromSrc(pagesSrc, vocabSrc, gen) {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
+    const allowCrossOrigin = this.hasAttribute('allow-cross-origin');
     const [pagesPayload, vocabPayload] = await Promise.all([
-      fetchJson(pagesSrc),
-      fetchJson(vocabSrc),
+      fetchJson(pagesSrc, { signal: controller.signal, allowCrossOrigin }),
+      fetchJson(vocabSrc, { signal: controller.signal, allowCrossOrigin }),
     ]);
-    if (gen !== this.#gen) return;
+    if (this.#abortController === controller) this.#abortController = null;
+    if (controller.signal.aborted || gen !== this.#gen || !this.isConnected) return;
 
     const failed = pagesPayload.error ? [pagesSrc, pagesPayload.error]
       : vocabPayload.error ? [vocabSrc, vocabPayload.error] : null;
@@ -337,9 +340,27 @@ class TopicMap extends VBElement {
   }
 }
 
-async function fetchJson(url) {
+/**
+ * @param {string} url
+ * @param {{ signal?: AbortSignal, allowCrossOrigin?: boolean }} [opts]
+ */
+async function fetchJson(url, { signal, allowCrossOrigin = false } = {}) {
   try {
-    const res = await fetch(url);
+    const parsed = new URL(url, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!allowCrossOrigin
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    const res = await fetch(parsed.href, { signal });
+    if (res.url && !allowCrossOrigin
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && new URL(res.url).origin !== location.origin) {
+      throw new Error(`Refused cross-origin redirect ${res.url}`);
+    }
     if (!res.ok) throw new Error(`status ${res.status}`);
     return { data: await res.json() };
   } catch (err) {
@@ -354,13 +375,6 @@ function pageKey(p) {
 function asArray(value) {
   if (value == null) return [];
   return Array.isArray(value) ? value : [value];
-}
-
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-}
-function escapeAttr(s) {
-  return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 }
 
 registerComponent('topic-map', TopicMap);

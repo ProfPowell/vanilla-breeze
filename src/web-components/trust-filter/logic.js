@@ -1,5 +1,6 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { safeHref as _safeHref } from '../../lib/escape-html.js';
 
 /**
  * trust-filter: Provenance lens — filter pages by vb:provenance, vb:review,
@@ -52,14 +53,7 @@ const DIMENSIONS = /** @type {const} */ (['provenance', 'review', 'status', 'sig
  * @returns {string | null} The safe href, or null.
  */
 export function safeHref(raw) {
-  const s = String(raw ?? '').trim();
-  if (!s) return null;
-  try {
-    const { protocol } = new URL(s, 'https://trust-filter.invalid/');
-    return protocol === 'http:' || protocol === 'https:' ? s : null;
-  } catch {
-    return null;
-  }
+  return _safeHref(raw, { allowMailto: false });
 }
 
 /** Pure: space-separated provenance tokens. @param {unknown} v */
@@ -94,6 +88,8 @@ class TrustFilter extends VBElement {
   #selected = emptySelection();
   /** Bumped per setup/teardown so stale fetches never render. */
   #gen = 0;
+  /** @type {AbortController | null} */
+  #abortController = null;
 
   setup() {
     const gen = ++this.#gen;
@@ -109,21 +105,44 @@ class TrustFilter extends VBElement {
 
   teardown() {
     this.#gen++;
+    this.#abortController?.abort();
+    this.#abortController = null;
+  }
+
+  /** @param {string} raw */
+  #resolveSrcUrl(raw) {
+    const parsed = new URL(raw, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!this.hasAttribute('allow-cross-origin')
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    return parsed.href;
   }
 
   async #loadFromSrc(src, gen) {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     let payload;
     try {
-      const res = await fetch(src);
+      const resolved = this.#resolveSrcUrl(src);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) throw new Error(`status ${res.status}`);
       payload = await res.json();
     } catch (err) {
-      if (gen !== this.#gen) return;
+      if (/** @type {Error} */ (err)?.name === 'AbortError' || controller.signal.aborted || gen !== this.#gen) return;
       console.warn(`[trust-filter] could not load ${src}:`, err);
       this.#renderError(this.#label('error'));
       return;
+    } finally {
+      if (this.#abortController === controller) this.#abortController = null;
     }
-    if (gen !== this.#gen) return;
+    if (gen !== this.#gen || !this.isConnected) return;
     const pages = Array.isArray(payload) ? payload : payload?.pages;
     this.#pages = Array.isArray(pages) ? pages.filter((p) => p && typeof p === 'object') : [];
     this.#renderShell();

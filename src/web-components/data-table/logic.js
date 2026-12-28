@@ -131,6 +131,8 @@ class DataTable extends VBElement {
   // -- Data API state --
   /** @type {Array<Record<string, unknown>>} */
   #rows = [];
+  /** @type {Array<Record<string, unknown>> | null} Rows assigned before connect */
+  #pendingRows = null;
   /** @type {Map<unknown, Element>} */
   #rowNodes = new Map();
   /** @type {Array<{ key: string, label: string, sort?: string }>} */
@@ -179,12 +181,28 @@ class DataTable extends VBElement {
     // .rows = [...] assignment diffs against existing nodes (preserving
     // selection / expansion / inline-edit state for keys that persist).
     this.#rowNodes.clear();
-    this.#rows = [];
-    for (const tr of this.#allRows) {
-      const id = tr.getAttribute('data-id') || tr.getAttribute('data-key');
-      if (!id) continue;
-      this.#rowNodes.set(id, tr);
-      this.#rows.push({ id });
+    if (this.#pendingRows !== null) {
+      const pending = this.#pendingRows;
+      this.#pendingRows = null;
+      this.#tbody.replaceChildren();
+      diffByKey({
+        newItems: pending,
+        nodes: this.#rowNodes,
+        keyOf: (row) => row.id,
+        renderItem: (row) => this._renderRow(row),
+        containerFor: () => this.#tbody,
+      });
+      this.#rows = pending;
+      this.#allRows = [...this.#tbody.querySelectorAll(DATA_ROWS)];
+      this.#filteredRows = [...this.#allRows];
+    } else {
+      this.#rows = [];
+      for (const tr of this.#allRows) {
+        const id = tr.getAttribute('data-id') || tr.getAttribute('data-key');
+        if (!id) continue;
+        this.#rowNodes.set(id, tr);
+        this.#rows.push({ id });
+      }
     }
 
     // Read column-derived metadata (weights, rollups, heatmaps) once.
@@ -244,6 +262,11 @@ class DataTable extends VBElement {
    */
   set rows(value) {
     const next = value || [];
+    if (!this.#tbody) {
+      this.#rows = next;
+      this.#pendingRows = next;
+      return;
+    }
     const result = diffByKey({
       newItems: next,
       nodes: this.#rowNodes,
@@ -540,7 +563,7 @@ class DataTable extends VBElement {
       const a = this.#getSortValue(rows[i - 1].children[columnIndex], sortType);
       const b = this.#getSortValue(rows[i].children[columnIndex], sortType);
       const cmp = typeof a === 'string'
-        ? a.localeCompare(b) * multiplier
+        ? a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }) * multiplier
         : (a - b) * multiplier;
       if (cmp > 0) return false;
     }
@@ -837,7 +860,7 @@ class DataTable extends VBElement {
 
   #handleSelectAllChange = (e) => {
     const isChecked = e.target.checked;
-    const selectableRows = this.#tbody.querySelectorAll('tr[data-selectable]');
+    const selectableRows = this.#tbody.querySelectorAll('tr[data-selectable]:not([data-state-hidden])');
 
     selectableRows.forEach(row => {
       const checkbox = row.querySelector('[data-action="select-row"]');
@@ -888,13 +911,13 @@ class DataTable extends VBElement {
       return;
     }
 
-    const selectableRows = this.#tbody.querySelectorAll('tr[data-selectable]');
-    const selectedRows = this.#tbody.querySelectorAll('tr[data-selectable][data-state-selected]');
+    const selectableRows = this.#tbody.querySelectorAll('tr[data-selectable]:not([data-state-hidden])');
+    const selectedRows = this.#tbody.querySelectorAll('tr[data-selectable]:not([data-state-hidden])[data-state-selected]');
 
     const totalCount = selectableRows.length;
     const selectedCount = selectedRows.length;
 
-    if (selectedCount === 0) {
+    if (totalCount === 0 || selectedCount === 0) {
       this.#selectAllCheckbox.checked = false;
       this.#selectAllCheckbox.indeterminate = false;
     } else if (selectedCount === totalCount) {

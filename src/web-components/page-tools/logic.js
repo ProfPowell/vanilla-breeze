@@ -99,7 +99,7 @@ class PageTools extends VBElement {
   teardown() {
     this.#observer?.disconnect();
     this.#observer = null;
-    cancelAnimationFrame(this.#rovingRaf);
+    this.cancelRaf(this.#rovingRaf);
     this.#rovingRaf = 0;
     /* Restore tools from popover if collapsed */
     if (this.#collapsed) this.#expand();
@@ -176,7 +176,7 @@ class PageTools extends VBElement {
 
   #scheduleRoving() {
     if (this.#rovingRaf) return;
-    this.#rovingRaf = requestAnimationFrame(() => {
+    this.#rovingRaf = this.raf(() => {
       this.#rovingRaf = 0;
       this.#applyRoving();
     });

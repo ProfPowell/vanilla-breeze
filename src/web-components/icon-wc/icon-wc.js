@@ -241,6 +241,10 @@ class IconWc extends HTMLElement {
     disconnectedCallback() {
         this.removeAttribute('data-upgraded');
         IconWc.#instances.delete(this);
+        if (IconWc.#instances.size === 0 && IconWc.#observer) {
+            IconWc.#observer.disconnect();
+            IconWc.#observer = null;
+        }
         if (this.#onThemeChange) {
             window.removeEventListener('vb:theme-change', this.#onThemeChange);
             this.#onThemeChange = null;

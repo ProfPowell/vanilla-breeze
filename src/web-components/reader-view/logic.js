@@ -319,7 +319,7 @@ class ReaderView extends VBElement {
       this.#applyFontSizeToColumns();
       this.#applyInert();
       if (!initial && !wasPages) pager.focus({ preventScroll: true });
-      requestAnimationFrame(() => {
+      this.raf(() => {
         this.#recalcPages(anchorRatio);
       });
     } else {
@@ -341,7 +341,7 @@ class ReaderView extends VBElement {
         if (restoreFocus || focusLost) this.#modeToggle()?.focus({ preventScroll: true });
 
         // Keep the reader's place: map the page ratio onto the window scroll
-        requestAnimationFrame(() => {
+        this.raf(() => {
           const rect = scroller.getBoundingClientRect();
           const span = rect.height - window.innerHeight;
           const top = window.scrollY + rect.top + (span > 0 ? anchorRatio * span : 0);
@@ -397,7 +397,7 @@ class ReaderView extends VBElement {
     this.#applyColumnCount();
     this.#updateChromeState();
     if (this.#mode === 'pages') {
-      requestAnimationFrame(() => this.#recalcPages(ratio));
+      this.raf(() => this.#recalcPages(ratio));
     }
     this.#persistState();
   }
@@ -555,7 +555,7 @@ class ReaderView extends VBElement {
     this.#applyFontSizeToColumns();
     this.#updateFontButtons();
     if (this.#mode === 'pages') {
-      requestAnimationFrame(() => this.#recalcPages(ratio));
+      this.raf(() => this.#recalcPages(ratio));
     }
     this.#persistState();
     this.#emit('reader-view:font', {
@@ -681,7 +681,7 @@ class ReaderView extends VBElement {
   #setupResizeObserver() {
     this.#ro = new ResizeObserver(() => {
       if (this.#mode !== 'pages') return;
-      requestAnimationFrame(() => {
+      this.raf(() => {
         this.#applyColumnCount();
         this.#recalcPages(this.#getProgressRatio());
       });
@@ -700,7 +700,7 @@ class ReaderView extends VBElement {
     if (!window.visualViewport) return;
     this.#viewportHandler = () => {
       if (this.#mode === 'pages') {
-        requestAnimationFrame(() => this.#recalcPages());
+        this.raf(() => this.#recalcPages());
       }
     };
     this.listen(window.visualViewport, 'resize', this.#viewportHandler);

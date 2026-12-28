@@ -63,16 +63,16 @@ class PageToc extends VBElement {
     this.listen(this, 'click', this.#handleClick);
 
     // Delay to ensure headings are processed by heading-links
-    this.#raf = requestAnimationFrame(() => {
+    this.#raf = this.raf(() => {
       this.#raf = 0;
       this.#init();
     });
   }
 
   teardown() {
-    cancelAnimationFrame(this.#raf);
+    this.cancelRaf(this.#raf);
     this.#raf = 0;
-    cancelAnimationFrame(this.#liveRaf);
+    this.cancelRaf(this.#liveRaf);
     this.#liveRaf = 0;
     clearTimeout(this.#resizeTimer);
     this.#reset();
@@ -102,7 +102,7 @@ class PageToc extends VBElement {
    */
   refresh() {
     if (!this.isConnected) return;
-    cancelAnimationFrame(this.#raf);
+    this.cancelRaf(this.#raf);
     this.#raf = 0;
     this.#init();
   }
@@ -267,7 +267,7 @@ class PageToc extends VBElement {
     this.#scopeObserver = new MutationObserver((records) => {
       if (records.every(r => this.contains(r.target))) return;
       if (this.#liveRaf) return;
-      this.#liveRaf = requestAnimationFrame(() => {
+      this.#liveRaf = this.raf(() => {
         this.#liveRaf = 0;
         const next = this.#collectHeadings(container);
         const same = next.length === this.#headings.length

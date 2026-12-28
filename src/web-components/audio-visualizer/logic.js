@@ -161,7 +161,7 @@ class AudioVisualizerElement extends VBElement {
 
     // Colours come from custom properties: re-resolve them when the theme or
     // colour scheme changes instead of calling getComputedStyle every frame.
-    const recolor = () => requestAnimationFrame(() => {
+    const recolor = () => this.raf(() => {
       this.#readColors()
       if (!this.#rafId) this.#drawFrame()
     })
@@ -346,15 +346,15 @@ class AudioVisualizerElement extends VBElement {
         this.#rafId = null
         return
       }
-      this.#rafId = requestAnimationFrame(draw)
+      this.#rafId = this.raf(draw)
       this.#drawFrame()
     }
-    this.#rafId = requestAnimationFrame(draw)
+    this.#rafId = this.raf(draw)
   }
 
   #stopAnimation() {
     if (this.#rafId) {
-      cancelAnimationFrame(this.#rafId)
+      this.cancelRaf(this.#rafId)
       this.#rafId = null
     }
   }

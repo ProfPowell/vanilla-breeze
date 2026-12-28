@@ -391,7 +391,7 @@ class GeoMap extends VBElement {
         this.#layout();
         if (this.interactive === 'eager' && !this.#userExited && this.#canInteract && !this.#consentPending && this.#center) {
             const gen = this.#renderGen;
-            requestAnimationFrame(() => {
+            this.raf(() => {
                 if (gen === this.#renderGen) this.#activate({ focus: false });
             });
         }
@@ -419,7 +419,8 @@ class GeoMap extends VBElement {
         }
         this.#ro?.disconnect();
         this.#ro = null;
-        cancelAnimationFrame(this.#resizeFrame);
+        this.cancelRaf(this.#resizeFrame);
+        this.#resizeFrame = 0;
         this.#modeObserver?.disconnect();
         this.#modeObserver = null;
         this.#darkQuery?.removeEventListener('change', this.#onSchemeChange);
@@ -430,8 +431,8 @@ class GeoMap extends VBElement {
     #watchSize() {
         if (typeof ResizeObserver !== 'function') return;
         this.#ro = new ResizeObserver(() => {
-            cancelAnimationFrame(this.#resizeFrame);
-            this.#resizeFrame = requestAnimationFrame(() => this.#layout());
+            this.cancelRaf(this.#resizeFrame);
+            this.#resizeFrame = this.raf(() => this.#layout());
         });
         this.#ro.observe(this);
     }

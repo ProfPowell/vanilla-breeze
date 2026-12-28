@@ -38,6 +38,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { sanitizeToFragment } from '../../lib/sanitize-html.js';
+import { safeHref as _safeHref } from '../../lib/escape-html.js';
 // Compose the reply-form (when the author's <template data-reply-form> uses it).
 import '../comment-box/logic.js';
 
@@ -51,16 +52,8 @@ const UNITS = [
   ['minute', 60],
 ];
 
-/** Only http(s) and relative URLs may become a profile link. */
-function safeHref(href) {
-  if (!href) return null;
-  try {
-    const url = new URL(href, document.baseURI);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? href : null;
-  } catch {
-    return null;
-  }
-}
+/** Only http(s) and relative URLs may become a profile link or avatar src. */
+const safeHref = (href) => _safeHref(href, { allowMailto: false });
 
 let uid = 0;
 
@@ -159,7 +152,7 @@ class CommentThread extends VBElement {
 
     const author = comment.dataset.author || 'Unknown';
     const authorHref = safeHref(comment.dataset.authorHref);
-    const avatar = comment.dataset.authorAvatar;
+    const avatar = safeHref(comment.dataset.authorAvatar);
 
     if (avatar) {
       // <user-avatar> is CSS-only: the picture is a child <img>. It is
@@ -282,7 +275,7 @@ class CommentThread extends VBElement {
     this.#activeReplyForm = wrapper;
 
     // Focus the form's editor for keyboard users.
-    requestAnimationFrame(() => form.focus?.());
+    this.raf(() => form.focus?.());
   }
 
   /** The reply-form wrapper an event came from, if it is ours. */
@@ -493,7 +486,12 @@ class CommentThread extends VBElement {
 
   /** Remove a comment from the thread. */
   removeComment(id) {
-    this.#findComment(id)?.remove();
+    const comment = this.#findComment(id);
+    if (!comment) return;
+    if (this.#activeReplyForm && comment.contains(this.#activeReplyForm)) {
+      this.#activeReplyForm = null;
+    }
+    comment.remove();
   }
 }
 

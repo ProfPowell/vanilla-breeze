@@ -1,6 +1,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { updateRelativeTimes } from '../../lib/time-relative.js';
+import { safeHref as _safeHref } from '../../lib/escape-html.js';
 
 /**
  * time-index: Interactive changelog/timeline component
@@ -43,9 +44,10 @@ let timeIndexSeq = 0;
 
 /** Allow only http(s) URLs (relative ones resolve against the page). */
 function safeHref(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const checked = _safeHref(raw, { allowMailto: false });
+  if (!checked) return null;
   try {
-    const url = new URL(raw, document.baseURI);
+    const url = new URL(checked, document.baseURI);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
   } catch {
     return null;
@@ -74,6 +76,8 @@ class TimeIndex extends VBElement {
   /** @type {boolean} */
   #isReversed = false;
   #feedPending = false;
+  /** @type {AbortController | null} */
+  #abortController = null;
 
   setup() {
     this.#titleTimes(this);
@@ -84,6 +88,11 @@ class TimeIndex extends VBElement {
     if (updatesSrc && !this.#feedPending && !this.querySelector(':scope > section[data-recent-pages]')) {
       this.#loadRecentUpdates(updatesSrc);
     }
+  }
+
+  teardown() {
+    this.#abortController?.abort();
+    this.#abortController = null;
   }
 
   /**
@@ -246,11 +255,23 @@ class TimeIndex extends VBElement {
   }
 
   async #loadRecentUpdates(url) {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     this.#feedPending = true;
     try {
-      const res = await fetch(url);
+      const parsed = new URL(url, document.baseURI);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      if (!this.hasAttribute('allow-cross-origin')
+        && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+        && parsed.origin !== location.origin) return;
+      const res = await fetch(parsed.href, { signal: controller.signal });
+      if (res.url && !this.hasAttribute('allow-cross-origin')
+        && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+        && new URL(res.url).origin !== location.origin) return;
       if (!res.ok) return;
       const pages = await res.json();
+      if (controller.signal.aborted || !this.isConnected) return;
       if (!Array.isArray(pages) || !pages.length) return;
       // A reconnect while the fetch was in flight must not add a second feed.
       if (this.querySelector(':scope > section[data-recent-pages]')) return;
@@ -297,6 +318,7 @@ class TimeIndex extends VBElement {
     } catch {
       /* Network or JSON error — skip the feed */
     } finally {
+      if (this.#abortController === controller) this.#abortController = null;
       this.#feedPending = false;
     }
   }

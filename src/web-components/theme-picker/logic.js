@@ -36,6 +36,7 @@ import { VBElement } from '../../lib/vb-element.js';
 import { ThemeManager } from '../../lib/theme-manager.js';
 import { preloadTheme } from '../../lib/theme-loader.js';
 import { MODES, THEME_GROUPS } from '../../lib/theme-data.js';
+import { escapeHtml as esc } from '../../lib/escape-html.js';
 
 /** Theme id → theme record. */
 const THEMES = new Map();
@@ -49,10 +50,12 @@ const LABELS = {
   theme: 'Theme',
 };
 
-/** @param {unknown} v */
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
-  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-));
+/** @param {string} v */
+const escapeSelectorValue = (v) => (
+  typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(v)
+    : String(v).replace(/["\\]/g, '\\$&')
+);
 
 let _instanceCount = 0;
 
@@ -150,8 +153,9 @@ class ThemePicker extends VBElement {
         this.#trigger = document.createElement('button');
         this.#trigger.type = 'button';
         this.#trigger.setAttribute('data-trigger', '');
+        this.#trigger.setAttribute('aria-label', this.#label('trigger'));
         this.#trigger.innerHTML = `
-          <icon-wc name="palette" label="${esc(this.#label('trigger'))}"></icon-wc>
+          <icon-wc name="palette" aria-hidden="true"></icon-wc>
         `;
         this.prepend(this.#trigger);
       }
@@ -438,11 +442,11 @@ class ThemePicker extends VBElement {
     const { mode, brand } = ThemeManager.getState();
 
     // Update mode radios
-    const modeInput = this.#panel.querySelector(`input[data-field="mode"][value="${mode}"]`);
+    const modeInput = this.#panel.querySelector(`input[data-field="mode"][value="${escapeSelectorValue(mode)}"]`);
     if (modeInput) modeInput.checked = true;
 
     // Update brand radios (swatch mode)
-    const brandInput = this.#panel.querySelector(`input[data-field="brand"][value="${brand}"]`);
+    const brandInput = this.#panel.querySelector(`input[data-field="brand"][value="${escapeSelectorValue(brand)}"]`);
     if (brandInput) brandInput.checked = true;
 
     this.#showThemeName();
@@ -470,7 +474,8 @@ class ThemePicker extends VBElement {
     this.#trigger?.setAttribute('aria-expanded', 'true');
 
     // Position panel after browser renders it (needs accurate dimensions)
-    requestAnimationFrame(() => {
+    this.raf(() => {
+      if (!this.#isOpen || !this.#panel) return;
       this.#positionPanel();
 
       // Keep panel anchored during scroll/resize
@@ -478,7 +483,6 @@ class ThemePicker extends VBElement {
       window.addEventListener('resize', this.#onReposition, { passive: true });
 
       // Move focus into the panel: the checked mode radio, else the first control
-      if (!this.#isOpen || !this.#panel) return;
       const firstInput = this.#panel.querySelector('input[type="radio"]:checked')
         || this.#panel.querySelector('input, select, button, summary, a[href]');
       /** @type {HTMLElement | null} */ (firstInput)?.focus();

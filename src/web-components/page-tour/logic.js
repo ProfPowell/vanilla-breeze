@@ -234,6 +234,8 @@ class PageTour extends VBElement {
 
     // Explicit trigger element takes precedence over document.activeElement
     // because macOS WebKit/Safari does not focus <button> on pointer click.
+    if (!this.#dispatch('tour:start', { step: index })) return;
+
     this.#returnFocus = pendingReturnFocus ?? document.activeElement;
     this.#active = true;
     PageTour.#activeTour = this;
@@ -242,7 +244,6 @@ class PageTour extends VBElement {
     this.setAttribute('data-active', '');
     this.removeAttribute('data-complete');
 
-    this.#dispatch('tour:start', { step: index });
     this.#goToStep(index, 'next');
   }
 
@@ -376,7 +377,7 @@ class PageTour extends VBElement {
     document.addEventListener('keydown', (e) => this.#handleKeydown(e), { signal: this.#tourController.signal });
 
     // Fade in backdrop on next frame
-    requestAnimationFrame(() => {
+    this.raf(() => {
       this.#backdrop?.setAttribute('data-state-visible', '');
     });
   }
@@ -557,9 +558,16 @@ class PageTour extends VBElement {
     meta.append(el('span', 'page-tour-step-count',
       this.#label('step').replace('{n}', String(index + 1)).replace('{total}', String(total))));
 
-    // Step content (cloned from the authored <tour-step>)
+    // Step content (cloned from the authored <tour-step>, stripping ids to prevent duplicates)
     const content = el('div', 'page-tour-content');
-    for (const node of step.childNodes) content.append(node.cloneNode(true));
+    for (const node of step.childNodes) {
+      const clone = node.cloneNode(true);
+      if (clone instanceof Element) {
+        clone.removeAttribute('id');
+        clone.querySelectorAll('[id]').forEach((child) => child.removeAttribute('id'));
+      }
+      content.append(clone);
+    }
 
     // Footer
     const footer = el('footer', 'page-tour-footer');
@@ -620,6 +628,8 @@ class PageTour extends VBElement {
     const targetEl = targetOf(step);
     if (!step || !targetEl) return;
 
+    if (!this.#dispatch('tour:step', { step: index, target: targetEl, direction })) return;
+
     // Release the previous step: action gate, layout sync, raised target
     this.#actionController?.abort();
     this.#actionController = null;
@@ -644,7 +654,7 @@ class PageTour extends VBElement {
     // then refine to heading or Next button on next frame
     const card = this.#card;
     card?.focus();
-    requestAnimationFrame(() => {
+    this.raf(() => {
       if (this.#card !== card || this.#currentStep !== index) return;
       const heading = /** @type {HTMLElement | null} */ (card?.querySelector('.page-tour-content :is(h2, h3, h4)') ?? null);
       if (heading) {
@@ -671,8 +681,6 @@ class PageTour extends VBElement {
 
     // Persist progress
     this.#persistState({ step: index });
-
-    this.#dispatch('tour:step', { step: index, target: targetEl, direction });
   }
 
   // -----------------------------------------------------------
@@ -693,9 +701,9 @@ class PageTour extends VBElement {
 
     if (eventName) {
       targetEl.addEventListener(eventName, () => {
+        if (!this.#dispatch('tour:action', { step: this.#currentStep, action: step.action })) return;
         ac.abort();
         this.#releaseGate();
-        this.#dispatch('tour:action', { step: this.#currentStep, action: step.action });
       }, { signal: ac.signal });
     } else if (step.action === 'custom') {
       // Author dispatches tour:action on the <page-tour> element
@@ -866,14 +874,14 @@ class PageTour extends VBElement {
       this.#settleTimer = null;
     }
     if (this.#rafId) {
-      cancelAnimationFrame(this.#rafId);
+      this.cancelRaf(this.#rafId);
       this.#rafId = null;
     }
   }
 
   #scheduleReposition() {
     if (this.#rafId) return;
-    this.#rafId = requestAnimationFrame(() => {
+    this.#rafId = this.raf(() => {
       this.#rafId = null;
       const targetEl = this.#currentTarget;
       if (!this.#active || !targetEl) return;
@@ -889,7 +897,7 @@ class PageTour extends VBElement {
   // -----------------------------------------------------------
 
   #complete() {
-    this.#dispatch('tour:complete', { steps: this.#steps.length });
+    if (!this.#dispatch('tour:complete', { steps: this.#steps.length })) return;
     this.#persistState({ complete: true });
     this.stop();
     this.setAttribute('data-complete', '');
@@ -940,7 +948,7 @@ class PageTour extends VBElement {
     if (!announcer) return;
     announcer.textContent = '';
     // Clear then set on next frame for aria-live to re-announce
-    requestAnimationFrame(() => {
+    this.raf(() => {
       if (this.#announcer === announcer) announcer.textContent = text;
     });
   }
@@ -951,7 +959,7 @@ class PageTour extends VBElement {
 
   #dispatch(name, detail) {
     const cancelable = name !== 'tour:skip';
-    this.dispatchEvent(new CustomEvent(name, { bubbles: true, cancelable, detail }));
+    return this.dispatchEvent(new CustomEvent(name, { bubbles: true, cancelable, detail }));
   }
 
   // -----------------------------------------------------------
@@ -960,8 +968,12 @@ class PageTour extends VBElement {
 
   #getStorage() {
     const persist = this.dataset.persist ?? 'session';
-    if (persist === 'session') return sessionStorage;
-    if (persist === 'local') return localStorage;
+    try {
+      if (persist === 'session') return sessionStorage;
+      if (persist === 'local') return localStorage;
+    } catch {
+      return null;
+    }
     return null;
   }
 
@@ -977,7 +989,9 @@ class PageTour extends VBElement {
     try {
       current = JSON.parse(storage.getItem(key) ?? 'null') ?? {};
     } catch { /* empty */ }
-    storage.setItem(key, JSON.stringify({ ...current, ...patch }));
+    try {
+      storage.setItem(key, JSON.stringify({ ...current, ...patch }));
+    } catch { /* QuotaExceededError or SecurityError */ }
   }
 
   #restore() {
@@ -993,7 +1007,9 @@ class PageTour extends VBElement {
   #clearStorage() {
     const storage = this.#getStorage();
     if (!storage) return;
-    storage.removeItem(this.#getStorageKey());
+    try {
+      storage.removeItem(this.#getStorageKey());
+    } catch { /* SecurityError */ }
   }
 }
 

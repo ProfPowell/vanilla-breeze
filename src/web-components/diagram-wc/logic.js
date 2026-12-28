@@ -112,6 +112,8 @@ class DiagramWc extends VBElement {
   #rendered = false;
   /** @type {number} Increments per render so a slow, superseded render is discarded */
   #renderSeq = 0;
+  /** @type {AbortController|null} */
+  #abortController = null;
 
   setup() {
     if (!this.hasAttribute('type')) this.setAttribute('type', 'mermaid');
@@ -157,7 +159,7 @@ class DiagramWc extends VBElement {
     // inline/JS-set source. A reconnect with an up-to-date figure is a no-op.
     const src = this.getAttribute('src');
     if (src && src !== this.#loadedSrc) {
-      this.#loadSrc(src).then((ok) => { if (ok) this.#scheduleRender(); });
+      this.#loadSrc(src).then((ok) => { if (ok && this.isConnected) this.#scheduleRender(); });
     } else if (this.#source && this.#source !== this.#renderedSource) {
       this.#scheduleRender();
     }
@@ -166,6 +168,8 @@ class DiagramWc extends VBElement {
   teardown() {
     // Keep #source, #figure and the rendered DOM: a move should not revert a
     // JS-set source, refetch src, or re-run Mermaid.
+    this.#abortController?.abort();
+    this.#abortController = null;
     if (this.#io) { this.#io.disconnect(); this.#io = null; }
     if (this.#themeRerenderTimer) { clearTimeout(this.#themeRerenderTimer); this.#themeRerenderTimer = null; }
   }
@@ -387,21 +391,52 @@ class DiagramWc extends VBElement {
   }
 
   /**
+   * Validate a `src` URL: allow http(s) and same-origin by default
+   * (cross-origin requires `allow-cross-origin`).
+   * @param {string} raw
+   * @returns {string}
+   */
+  #resolveSrcUrl(raw) {
+    const parsed = new URL(raw, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!this.hasAttribute('allow-cross-origin')
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    return parsed.href;
+  }
+
+  /**
    * @param {string} url
    * @returns {Promise<boolean>}
    */
   async #loadSrc(url) {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     try {
-      const res = await fetch(url);
+      const resolved = this.#resolveSrcUrl(url);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this.#source = await res.text();
+      const text = await res.text();
+      if (controller.signal.aborted || !this.isConnected) return false;
+      this.#source = text;
       this.#loadedSrc = url;
       return true;
     } catch (err) {
+      if (/** @type {Error} */ (err)?.name === 'AbortError' || controller.signal.aborted || !this.isConnected) {
+        return false;
+      }
       this.removeAttribute('data-rendering');
       if (!this.#rendered) this.setAttribute('data-error', '');
       this.#showError(/** @type {Error} */ (err));
       return false;
+    } finally {
+      if (this.#abortController === controller) this.#abortController = null;
     }
   }
 

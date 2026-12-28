@@ -146,6 +146,8 @@ class GlossaryWc extends VBElement {
   }
 
   #id = `gloss-${++uid}`;
+  /** @type {AbortController | null} */
+  #abortController = null;
 
   /** Authored source: the <dl> (hidden while upgraded) and its term divs' original state. */
   /** @type {{ dl: HTMLElement, wasHidden: boolean, items: Array<{ el: HTMLElement, attrs: Record<string, string | null> }> } | null} */
@@ -328,6 +330,8 @@ class GlossaryWc extends VBElement {
   }
 
   teardown() {
+    this.#abortController?.abort();
+    this.#abortController = null;
     if (this.#debounceTimer) clearTimeout(this.#debounceTimer);
     this.#debounceTimer = null;
 
@@ -637,7 +641,7 @@ class GlossaryWc extends VBElement {
     const live = this.#liveRegion;
     if (live) {
       live.textContent = '';
-      requestAnimationFrame(() => { live.textContent = message; });
+      this.raf(() => { live.textContent = message; });
     }
 
     this.dispatchEvent(new CustomEvent('glossary-wc:search', {
@@ -660,26 +664,51 @@ class GlossaryWc extends VBElement {
 
   // ── JSON loading ───────────────────────────────────
 
+  /** @param {string} raw */
+  #resolveSrcUrl(raw) {
+    const parsed = new URL(raw, document.baseURI);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Refused ${parsed.protocol} URL: only http(s) is allowed`);
+    }
+    if (!this.hasAttribute('allow-cross-origin')
+      && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      && parsed.origin !== location.origin) {
+      throw new Error(`Refused cross-origin URL ${parsed.href}`);
+    }
+    return parsed.href;
+  }
+
   /** @param {string} url */
   async #load(url) {
     if (this.#loading === url) return;
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     this.#loading = url;
     /** @type {any} */
     let data;
     /** @type {unknown} */
     let error = null;
     try {
-      const res = await fetch(url);
+      const resolved = this.#resolveSrcUrl(url);
+      const res = await fetch(resolved, { signal: controller.signal });
+      if (res.url) this.#resolveSrcUrl(res.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
       if (!data || !Array.isArray(data.terms)) throw new Error('Expected { terms: [...] }');
     } catch (err) {
+      if (/** @type {Error} */ (err)?.name === 'AbortError' || controller.signal.aborted) {
+        if (this.#loading === url) this.#loading = null;
+        if (this.#abortController === controller) this.#abortController = null;
+        return;
+      }
       error = err;
     }
+    if (this.#abortController === controller) this.#abortController = null;
     if (this.#loading !== url) return;
     this.#loading = null;
-    // Superseded by a newer src (or src removed) while in flight.
-    if (this.getAttribute('src') !== url) return;
+    // Superseded by a newer src (or src removed) or disconnected while in flight.
+    if (!this.isConnected || this.getAttribute('src') !== url) return;
 
     if (error) {
       console.warn(`[glossary-wc] Failed to load src="${url}":`, error);

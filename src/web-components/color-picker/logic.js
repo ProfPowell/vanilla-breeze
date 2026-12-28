@@ -715,7 +715,7 @@ class ColorPicker extends VBElement {
 
     // Focus moves into the panel on the next frame. If the panel closed or
     // focus went somewhere else in that frame, leave it where it is.
-    requestAnimationFrame(() => {
+    this.raf(() => {
       const active = document.activeElement;
       const stillHere = !active || active === document.body || active === this.#trigger || this.#panel.contains(active);
       if (this.#isOpen && stillHere) this.#colorArea.focus();

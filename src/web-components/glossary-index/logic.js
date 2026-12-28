@@ -122,7 +122,7 @@ class GlossaryIndex extends VBElement {
   }
 
   teardown() {
-    cancelAnimationFrame(this.#spyFrame);
+    this.cancelRaf(this.#spyFrame);
     this.#spyFrame = 0;
     for (const t of this.#timers.values()) clearTimeout(t);
     this.#timers.clear();
@@ -237,7 +237,7 @@ class GlossaryIndex extends VBElement {
       const message = q ? this.#plural('matches', matchCount) : this.#plural('all', total);
       const status = this.#status;
       status.textContent = '';
-      requestAnimationFrame(() => { status.textContent = message; });
+      this.raf(() => { status.textContent = message; });
     }
 
     this.dispatchEvent(new CustomEvent('glossary-index:filter', {
@@ -326,7 +326,7 @@ class GlossaryIndex extends VBElement {
     if (!this.querySelector('.glossary-jump a') || !this.querySelector(SECTIONS)) return;
     const queue = () => {
       if (this.#spyFrame) return;
-      this.#spyFrame = requestAnimationFrame(() => {
+      this.#spyFrame = this.raf(() => {
         this.#spyFrame = 0;
         this.#updateSpy();
       });

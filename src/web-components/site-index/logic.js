@@ -1,6 +1,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { fragmentClick } from '../_shared/fragment-link.js';
+import { safeHref as _safeHref } from '../../lib/escape-html.js';
 
 /**
  * site-index: Interactive site keyword index
@@ -42,20 +43,8 @@ const LABELS = {
 
 const BASE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
-/**
- * Only http(s), relative and fragment hrefs from `src` JSON become links.
- * @param {unknown} href
- * @returns {string|null}
- */
-function safeHref(href) {
-  if (typeof href !== 'string' || !href.trim()) return null;
-  try {
-    const u = new URL(href, document.baseURI);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? href : null;
-  } catch {
-    return null;
-  }
-}
+/** Only http(s), relative and fragment hrefs from `src` JSON become links. */
+const safeHref = (href) => _safeHref(href, { allowMailto: false });
 
 class SiteIndex extends VBElement {
   /** @type {IntersectionObserver|null} */
@@ -64,6 +53,8 @@ class SiteIndex extends VBElement {
   #searchInput = null;
   /** @type {HTMLOutputElement|null} */
   #status = null;
+  /** @type {AbortController|null} */
+  #abortController = null;
 
   setup() {
     // Jump-nav letters are relative "#index-x" hrefs (the scroll-spy compares
@@ -78,6 +69,8 @@ class SiteIndex extends VBElement {
   }
 
   teardown() {
+    this.#abortController?.abort();
+    this.#abortController = null;
     this.#observer?.disconnect();
     this.#observer = null;
   }
@@ -431,13 +424,27 @@ class SiteIndex extends VBElement {
 
   /** @param {string} url */
   async #loadFromSrc(url) {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
     try {
-      const res = await fetch(url);
+      const parsed = new URL(url, document.baseURI);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      if (!this.hasAttribute('allow-cross-origin')
+        && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+        && parsed.origin !== location.origin) return;
+      const res = await fetch(parsed.href, { signal: controller.signal });
+      if (res.url && !this.hasAttribute('allow-cross-origin')
+        && typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+        && new URL(res.url).origin !== location.origin) return;
       if (!res.ok) return;
       const data = await res.json();
+      if (controller.signal.aborted || !this.isConnected) return;
       this.#renderFromData(data);
     } catch {
-      /* Network error — fall back to static HTML */
+      /* Network error or abort — fall back to static HTML */
+    } finally {
+      if (this.#abortController === controller) this.#abortController = null;
     }
   }
 

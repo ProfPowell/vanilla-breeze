@@ -321,7 +321,7 @@ class VersionSwitcher extends VBElement {
         banner.append(text);
       }
     };
-    requestAnimationFrame(() => requestAnimationFrame(fill));
+    this.raf(() => this.raf(fill));
   }
 
   // ── Mount inside <page-info>'s expandable panel ────────────────────
@@ -455,7 +455,7 @@ class VersionSwitcher extends VBElement {
       // Focus the current entry's row for keyboard users.
       const current = this.#pickerList.querySelector('[data-current="true"] button')
                   || this.#pickerList.querySelector('button');
-      requestAnimationFrame(() => /** @type {HTMLElement|null} */ (current)?.focus());
+      this.raf(() => /** @type {HTMLElement|null} */ (current)?.focus());
     });
     this.listen(this.#popover, 'pop-over:hide', () => {
       this.#trigger.setAttribute('aria-expanded', 'false');

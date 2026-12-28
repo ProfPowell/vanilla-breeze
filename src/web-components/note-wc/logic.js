@@ -289,7 +289,7 @@ class NoteWC extends VBElement {
 
     this.#panel = panel;
 
-    requestAnimationFrame(() => {
+    this.raf(() => {
       // The panel may have closed (or been replaced) before this frame.
       if (this.#panel !== panel) return;
       textarea.focus();

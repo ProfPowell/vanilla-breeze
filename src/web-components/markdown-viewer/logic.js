@@ -55,12 +55,10 @@ import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { Marked } from '../../vendor/marked/marked.esm.js';
 import { sanitizeToFragment } from '../../lib/sanitize-html.js';
+import { escapeHtml } from '../../lib/escape-html.js';
 
 const DEFAULT_ERROR_LABEL = 'Failed to load markdown';
 const CALLOUT_RE = /^:::[ \t]*(note|info|tip|warning|danger)(?:[ \t]+([^\n]*?))?[ \t]*\n([\s\S]*?)\n?^:::[ \t]*(?:\n+|$)/m;
-
-/** @param {string} s */
-const escapeHTML = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
  * VB callout blocks: `:::warning Optional title` … `:::`. Rendered as the
@@ -86,7 +84,7 @@ const calloutExtension = {
   /** @param {{ kind: string, title: string, tokens: any[] }} token */
   renderer(token) {
     return `<aside data-callout="${token.kind}" role="note">`
-      + `<p data-callout-title><strong>${escapeHTML(token.title)}</strong></p>`
+      + `<p data-callout-title><strong>${escapeHtml(token.title)}</strong></p>`
       + `${this.parser.parse(token.tokens)}</aside>\n`;
   },
 };
@@ -119,7 +117,9 @@ class MarkdownViewer extends VBElement {
   }
 
   teardown() {
+    this.#renderId++;
     this.#abortController?.abort();
+    this.#abortController = null;
     this.removeAttribute('data-rendered');
     this.removeAttribute('data-loading');
   }
@@ -255,7 +255,7 @@ class MarkdownViewer extends VBElement {
         this.#fail(err);
         return;
       }
-      if (id !== this.#renderId) return;
+      if (id !== this.#renderId || !this.isConnected) return;
 
       this.removeAttribute('data-loading');
     } else if (this.#markdownOverride != null) {
@@ -278,11 +278,11 @@ class MarkdownViewer extends VBElement {
       const parse = await this.#getParser();
       html = await parse(md);
     } catch (err) {
-      if (id !== this.#renderId) return;
+      if (id !== this.#renderId || !this.isConnected) return;
       this.#fail(err);
       return;
     }
-    if (id !== this.#renderId) return;
+    if (id !== this.#renderId || !this.isConnected) return;
 
     // Render into .md-content
     if (!this.#contentEl || this.#contentEl.parentNode !== this) {
@@ -320,10 +320,15 @@ class MarkdownViewer extends VBElement {
     // Stamp rendered state
     this.setAttribute('data-rendered', '');
 
-    // Ping analytics
+    // Ping analytics (validated against the same origin/protocol policy as src)
     const ping = this.getAttribute('ping');
     if (ping) {
-      navigator.sendBeacon?.(ping, JSON.stringify({ src: src || 'inline' }));
+      try {
+        const pingUrl = this.#resolveUrl(ping);
+        navigator.sendBeacon?.(pingUrl, JSON.stringify({ src: src || 'inline' }));
+      } catch {
+        // Refuse invalid or disallowed ping URLs
+      }
     }
 
     // Emit rendered event

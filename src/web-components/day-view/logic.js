@@ -138,7 +138,7 @@ class DayView extends VBElement {
   }
 
   teardown() {
-    if (this.#raf) cancelAnimationFrame(this.#raf);
+    if (this.#raf) this.cancelRaf(this.#raf);
     this.#raf = 0;
     this.#ro?.disconnect();
     this.#ro = null;
@@ -147,7 +147,7 @@ class DayView extends VBElement {
 
   /** Re-measure and re-position spanning events (e.g. after changing data-duration). */
   refresh() {
-    if (this.#raf) cancelAnimationFrame(this.#raf);
+    if (this.#raf) this.cancelRaf(this.#raf);
     this.#raf = 0;
     this.#positionSpanningEvents();
   }
@@ -372,7 +372,7 @@ class DayView extends VBElement {
 
   #schedulePosition() {
     if (this.#raf) return;
-    this.#raf = requestAnimationFrame(() => {
+    this.#raf = this.raf(() => {
       this.#raf = 0;
       this.#positionSpanningEvents();
     });

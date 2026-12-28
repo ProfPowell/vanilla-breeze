@@ -338,8 +338,8 @@ class ChatWindow extends VBElement {
 
   #scrollToBottom() {
     if (!this.#thread) return;
-    requestAnimationFrame(() => {
-      this.#thread.scrollTop = this.#thread.scrollHeight;
+    this.raf(() => {
+      if (this.#thread) this.#thread.scrollTop = this.#thread.scrollHeight;
     });
   }
 

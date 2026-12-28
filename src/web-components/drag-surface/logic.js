@@ -196,7 +196,7 @@ class DragSurface extends VBElement {
     if (!region) return;
     // Clear then set to ensure screen readers re-announce
     region.textContent = '';
-    requestAnimationFrame(() => {
+    this.raf(() => {
       region.textContent = message;
     });
   }

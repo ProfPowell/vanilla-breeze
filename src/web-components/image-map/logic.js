@@ -224,7 +224,8 @@ class ImageMapWc extends VBElement {
     this.#resizeObs = null;
     this.#hideTooltip();
     clearTimeout(this.#hideTimer);
-    cancelAnimationFrame(this.#rafId);
+    this.cancelRaf(this.#rafId);
+    this.#rafId = 0;
 
     // Remove generated DOM
     this.#svg?.remove();
@@ -589,7 +590,7 @@ class ImageMapWc extends VBElement {
 
   #queueReposition = () => {
     if (!this.#activeArea || this.#rafId) return;
-    this.#rafId = requestAnimationFrame(() => {
+    this.#rafId = this.raf(() => {
       this.#rafId = 0;
       if (this.#activeArea) this.#positionTooltip(this.#activeArea.svgShape);
     });
