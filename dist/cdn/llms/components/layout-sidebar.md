@@ -4,7 +4,7 @@ Two-column layout: a fixed-basis sidebar beside a flexible content column that w
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/sidebar/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

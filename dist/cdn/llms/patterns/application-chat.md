@@ -3,7 +3,7 @@
 Chat integration patterns: floating launcher, embedded with sidebar, and full-page layouts using existing VB primitives.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/application/chat/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

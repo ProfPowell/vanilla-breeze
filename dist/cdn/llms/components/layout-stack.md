@@ -4,7 +4,7 @@ Vertical flex stack with a consistent gap between children. Attribute form: any 
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/stack/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

@@ -3,7 +3,7 @@
 Display key-value pairs using semantic HTML description lists. Perfect for detail panels, settings displays, and profile information.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/data/description-list/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

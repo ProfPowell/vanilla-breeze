@@ -4,7 +4,7 @@ On-device chat via Chrome's LanguageModel API. Optionally page-aware via context
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/ai-chat/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

@@ -4,7 +4,7 @@ A single chat turn with role-based alignment, optional avatar support, sender me
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/chat-message/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

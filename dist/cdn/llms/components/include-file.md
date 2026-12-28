@@ -4,7 +4,7 @@ Fetch a same-origin HTML fragment, sanitize it, and insert it into the page
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/include-file/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

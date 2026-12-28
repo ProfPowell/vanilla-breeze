@@ -4,7 +4,7 @@ Progressive enhancement for footnotes: collects the <foot-note> elements that pr
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/footnotes/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

@@ -1,4 +1,4 @@
-# Vanilla Breeze 0.7.5: themes
+# Vanilla Breeze 0.7.6: themes
 
 A theme changes colour, type, shape and shadow for the whole page or for one element and its descendants. Pick one that suits the content; do not restyle components by hand to get a look a theme already provides.
 
@@ -47,8 +47,8 @@ An accent swaps the brand hues and keeps everything else. It is a separate attri
 Load the theme stylesheet alongside the main bundle (or with npm, `import 'vanilla-breeze/themes/nord.css'`), then set `data-theme`:
 
 ```html
-<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/vanilla-breeze.css">
-<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/themes/nord.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.6/dist/cdn/vanilla-breeze.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.6/dist/cdn/themes/nord.css">
 ```
 
 - `swiss`: Precision grid typography with Swiss red

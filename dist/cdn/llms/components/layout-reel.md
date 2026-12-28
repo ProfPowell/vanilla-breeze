@@ -4,7 +4,7 @@ Horizontal scrolling strip with proximity snap points, an optional scrollbar and
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/reel/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

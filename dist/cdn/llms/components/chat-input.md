@@ -5,7 +5,7 @@ Form-associated chat input with auto-growing textarea; submits its form, or fire
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Form-associated: takes part in form submission and validation.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/chat-input/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

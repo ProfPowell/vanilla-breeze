@@ -3,7 +3,7 @@
 Step indicators show progress through a multi-step process. Built with CSS counters for auto-numbering, auto-generated connectors, and ARIA attributes for accessibility.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/steps/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

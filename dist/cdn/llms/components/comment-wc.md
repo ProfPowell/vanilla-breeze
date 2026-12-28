@@ -4,7 +4,7 @@ EXPERIMENTAL / STUB: inline "Add comment" action for selection-menu. Pins to a <
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/comment-wc/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

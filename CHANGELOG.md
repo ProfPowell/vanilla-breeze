@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-27
+
 ### Security
 - **Analytics API fail-closed auth, payload bounds, and error redaction.** `functions/_middleware.js` protects `/api/analytics/stats` and non-public `/api/analytics/*` with constant-time `VB_ADMIN_TOKEN` or `VB_STATS_USER`/`VB_STATS_PASS` checks (`503` unconfigured, `401` unauthorized) while keeping public ingest, `/api/analytics/popular`, and `/go/*` passthrough intact. Ingest endpoints enforce bounded JSON bodies (`413` on oversize) and sanitized `props`/`context`; `/api/analytics/stats` redacts internal D1 error messages.
 - **Global HTTP security headers, CI signing-key guard, and dynamic renderer escaping.** `_headers` sets CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Cache-Control: no-store` on `/go/*`. `scripts/sign-pages.js` fails closed in CI/Cloudflare Pages unless `VB_PRIVATE_KEY_JWK` (or `VB_ALLOW_DEMO_KEY=1`) is provided. `site/plugins/render-dynamic-pages.js` validates status values against an allowlist and avoids `$`-pattern replacement injection.

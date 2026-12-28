@@ -3,7 +3,7 @@
 Breadcrumb navigation helps users understand their location within a site hierarchy and provides quick access to parent pages. Built with semantic HTML and accessible by default.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/breadcrumb/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

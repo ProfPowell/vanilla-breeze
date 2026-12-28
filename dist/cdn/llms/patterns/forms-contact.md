@@ -3,7 +3,7 @@
 Contact form patterns with split layouts, contact information sidebars, and map integration. Accessible and responsive designs for customer communication.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/forms/contact/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

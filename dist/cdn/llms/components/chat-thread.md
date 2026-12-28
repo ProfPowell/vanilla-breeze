@@ -4,7 +4,7 @@ Scrollable message container for chat conversations. Grows to fill available hei
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/chat-thread/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

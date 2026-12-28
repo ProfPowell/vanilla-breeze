@@ -4,7 +4,7 @@ Side-by-side markdown editor with live preview. Adopts the authored textarea and
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/markdown-editor/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

@@ -3,7 +3,7 @@
 Filter + sort + paginated card list — the classic blog/product/search-results layout assembled from existing VB primitives. No content-feed component required.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/data/content-feed/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## The recipe in one snippet
 

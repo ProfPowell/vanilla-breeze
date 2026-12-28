@@ -4,7 +4,7 @@ Small inline status or count badge. Colour reinforces the text, never replaces i
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/layout-badge/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

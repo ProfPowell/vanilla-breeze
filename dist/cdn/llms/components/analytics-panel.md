@@ -4,7 +4,7 @@ Visitor-facing view of what analytics is doing on this page: whether it runs, wh
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/analytics-panel/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

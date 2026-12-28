@@ -4,7 +4,7 @@ CSS-only animated loading spinner. Standalone: add role="status" + aria-label. N
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/loading-spinner/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

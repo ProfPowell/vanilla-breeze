@@ -3,7 +3,7 @@
 Vertical share rail beside an article that follows the reader. Pure position: sticky composition, no JS, no scroll listeners.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/scroll/sticky-share-bar/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

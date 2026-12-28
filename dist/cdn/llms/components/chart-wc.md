@@ -4,7 +4,7 @@ SVG chart component with progressive enhancement: semantic table â†’ CSS chart â
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/chart-wc/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

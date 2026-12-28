@@ -4,7 +4,7 @@ CSS-only avatar shell: a photo <img>, an initials / icon fallback stacked under 
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/user-avatar/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

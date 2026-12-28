@@ -3,7 +3,7 @@
 Multi-step form patterns with numbered steps, tab navigation, and progress bar indicators. Guide users through complex forms with clear progress feedback.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/forms/wizard/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

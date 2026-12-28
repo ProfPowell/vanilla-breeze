@@ -3,7 +3,7 @@
 Hero section patterns for landing pages and marketing sites. Centered text, split layouts, background images, forms, and video backgrounds.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/hero/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

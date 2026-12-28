@@ -3,7 +3,7 @@
 Pinned hero that scales and fades as the reader scrolls past. Pure CSS via position: sticky + animation-timeline: view().
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/scroll/sticky-hero/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

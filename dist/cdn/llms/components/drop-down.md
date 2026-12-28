@@ -4,7 +4,7 @@ Accessible dropdown: an APG menu button for actions, or (with hover) an APG disc
 
 - Web component. Needs the Vanilla Breeze script; its children are the fallback when script has not run.
 - Documentation: https://vanilla-breeze.com/docs/elements/web-components/dropdown/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

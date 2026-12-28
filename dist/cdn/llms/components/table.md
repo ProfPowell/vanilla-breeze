@@ -4,7 +4,7 @@ Tables display tabular data with full-width layout, collapsed borders, tabular n
 
 - Native HTML element with Vanilla Breeze additions.
 - Documentation: https://vanilla-breeze.com/docs/elements/native/table/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

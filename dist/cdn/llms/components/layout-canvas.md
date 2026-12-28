@@ -4,7 +4,7 @@ Elevated content surface (a panel with radius, shadow and a 1px edge: a hairline
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/layout-canvas/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

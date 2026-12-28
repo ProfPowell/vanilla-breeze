@@ -4,7 +4,7 @@ The description list element represents a collection of term-description pairs, 
 
 - Native HTML element with Vanilla Breeze additions.
 - Documentation: https://vanilla-breeze.com/docs/elements/native/dl/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

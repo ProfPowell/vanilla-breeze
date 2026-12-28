@@ -3,7 +3,7 @@
 Vertical and horizontal timeline displays for chronological events, status tracking, and activity feeds. Perfect for order tracking, project history, and notifications.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/data/timeline/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

@@ -4,7 +4,7 @@ Fixed action button stack. Pins to one of 8 screen positions via the shared data
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/fab-stack/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

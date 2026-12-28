@@ -4,7 +4,7 @@ CSS-only container for calendar events within a single hour slot. Provides half-
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/hour-view/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

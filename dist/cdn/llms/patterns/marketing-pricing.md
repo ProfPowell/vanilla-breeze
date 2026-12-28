@@ -3,7 +3,7 @@
 Pricing section patterns for SaaS and product landing pages. Tiered cards, feature comparison tables, and billing toggle options.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/pricing/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

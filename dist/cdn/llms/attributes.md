@@ -1,4 +1,4 @@
-# Vanilla Breeze 0.7.5: attributes
+# Vanilla Breeze 0.7.6: attributes
 
 Attributes that work on any element (or on the native elements named in each page). Component-specific attributes are in each component file. Each link is the full documentation page.
 

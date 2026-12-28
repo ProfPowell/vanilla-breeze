@@ -3,7 +3,7 @@
 Vertical sidebar navigation patterns with icons, sections, and collapsible groups.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/navigation/sidebar/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

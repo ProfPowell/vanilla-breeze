@@ -3,7 +3,7 @@
 Feature section patterns for marketing sites. Icon grids, alternating layouts, card grids, and feature highlights.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/features/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

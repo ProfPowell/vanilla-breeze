@@ -4,7 +4,7 @@ Multi-column text flow with a readable measure, vertical rhythm (between direct 
 
 - CSS-only custom element. Works without JavaScript.
 - Documentation: https://vanilla-breeze.com/docs/elements/custom-elements/layout-columns/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Example
 

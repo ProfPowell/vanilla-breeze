@@ -3,7 +3,7 @@
 FAQ section patterns for landing pages and marketing sites. Accordion, grid, and categorized layouts for displaying frequently asked questions.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/faq/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 

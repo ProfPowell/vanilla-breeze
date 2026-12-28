@@ -3,7 +3,7 @@
 Call to action section patterns for landing pages and marketing sites. Centered banners, split layouts, and background image CTAs.
 
 - Documentation: https://vanilla-breeze.com/docs/patterns/marketing/cta/
-- Vanilla Breeze 0.7.5
+- Vanilla Breeze 0.7.6
 
 ## Overview
 
