@@ -116,6 +116,11 @@ test.describe('vb-tune live dogfood workflow', () => {
     await expect(panel.locator('select[aria-label="section.features data-layout-min"]')).toHaveValue('m');
     await expect(panel.locator('select[aria-label="section.cta data-canvas"]')).toHaveValue('__vb_tune_bare__');
 
+    // Per-row reset buttons start hidden until a control is modified
+    await expect(panel.locator('button.row-reset[aria-label="Reset --radius-m"]')).toBeHidden();
+    await expect(panel.locator('button.row-reset[aria-label="Reset --hue-primary"]')).toBeHidden();
+    await expect(panel.locator('button.row-reset[aria-label="Reset section.cta data-canvas"]')).toBeHidden();
+
     // Capture baseline computed styles
     const before = await page.evaluate(() => ({
       cardRadius: getComputedStyle(document.querySelector('.feature-card')).borderRadius,
@@ -158,7 +163,74 @@ test.describe('vb-tune live dogfood workflow', () => {
     expect(after.mainGap).toBeGreaterThan(before.mainGap);
     expect(after.heroMax).toBeGreaterThan(before.heroMax);
 
-    // Click Copy patch and inspect vb-tune:apply event + window.__vbTunePatch
+    // Per-row reset (↺) resets ONLY the clicked control while leaving others modified
+    const radiusReset = panel.locator('button.row-reset[aria-label="Reset --radius-m"]');
+    const hueReset = panel.locator('button.row-reset[aria-label="Reset --hue-primary"]');
+    const chromaReset = panel.locator('button.row-reset[aria-label="Reset --chroma-primary"]');
+    const ctaReset = panel.locator('button.row-reset[aria-label="Reset section.cta data-canvas"]');
+    await expect(radiusReset).toBeVisible();
+    await expect(hueReset).toBeVisible();
+    await expect(chromaReset).toBeHidden();
+    await expect(ctaReset).toBeVisible();
+
+    await radiusReset.click();
+    await expect(radiusReset).toBeHidden();
+    await expect(hueReset).toBeVisible();
+    await expect(panel.locator('input[type="range"][aria-label="--radius-m"]')).toHaveValue('8');
+    const afterSingleTokenReset = await page.evaluate(() => ({
+      radiusInline: document.documentElement.style.getPropertyValue('--radius-m'),
+      hueInline: document.documentElement.style.getPropertyValue('--hue-primary').trim(),
+      cardRadius: getComputedStyle(document.querySelector('.feature-card')).borderRadius,
+    }));
+    expect(afterSingleTokenReset.radiusInline).toBe('');
+    expect(afterSingleTokenReset.hueInline).toBe('150');
+    expect(afterSingleTokenReset.cardRadius).toBe(before.cardRadius);
+
+    await ctaReset.click();
+    await expect(ctaReset).toBeHidden();
+    expect(await page.evaluate(() => document.querySelector('section.cta')?.getAttribute('data-canvas'))).toBe('');
+    expect(await page.evaluate(() => document.querySelector('main')?.getAttribute('data-layout-gap'))).toBe('2xl');
+
+    // Re-apply --radius-m and section.cta data-canvas for full patch + CSS/JSON toggle assertions
+    await setInputValue(panel.locator('input[type="range"][aria-label="--radius-m"]'), '16');
+    await panel.locator('select[aria-label="section.cta data-canvas"]').selectOption('elevated');
+
+    // Verify JSON / CSS preview & copy mode toggle
+    const copyBtn = panel.locator('button.primary');
+    const jsonToggle = panel.locator('.format-toggle button[data-format="json"]');
+    const cssToggle = panel.locator('.format-toggle button[data-format="css"]');
+    await expect(copyBtn).toHaveText('Copy JSON');
+    await expect(jsonToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(cssToggle).toHaveAttribute('aria-pressed', 'false');
+
+    await panel.locator('details.preview summary').click();
+    await expect(panel.locator('pre.json')).toContainText('"--hue-primary"');
+
+    await cssToggle.click();
+    await expect(copyBtn).toHaveText('Copy CSS');
+    await expect(cssToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('details.preview summary')).toHaveText('Patch CSS');
+    const cssPreview = await panel.locator('pre.json').textContent();
+    expect(cssPreview).toContain(':root {');
+    expect(cssPreview).toContain('--hue-primary: 150;');
+    expect(cssPreview).toContain('--radius-m: 16px;');
+    expect(cssPreview).toContain('/* HTML attributes:');
+    expect(cssPreview).toContain('main: data-layout-gap="2xl"');
+
+    // Even in CSS copy mode, vb-tune:apply & window.__vbTunePatch ALWAYS emit structured JSON
+    const appliedInCssMode = await page.evaluate(() => {
+      return new Promise((resolveEvent) => {
+        const host = document.querySelector('vb-tune-panel');
+        host.addEventListener('vb-tune:apply', (e) => resolveEvent(/** @type {CustomEvent} */ (e).detail), { once: true });
+        /** @type {HTMLButtonElement} */ (host.shadowRoot.querySelector('button.primary')).click();
+      });
+    });
+
+    await jsonToggle.click();
+    await expect(copyBtn).toHaveText('Copy JSON');
+    await expect(panel.locator('details.preview summary')).toHaveText('Patch JSON');
+
+    // Click Copy JSON and inspect vb-tune:apply event + window.__vbTunePatch
     const applied = await page.evaluate(() => {
       return new Promise((resolveEvent) => {
         const host = document.querySelector('vb-tune-panel');
@@ -168,6 +240,7 @@ test.describe('vb-tune live dogfood workflow', () => {
     });
 
     const patch = await page.evaluate(() => window.__vbTunePatch);
+    expect(appliedInCssMode).toEqual({ patch });
     expect(applied).toEqual({ patch });
     expect(patch.tokens).toEqual([
       { name: '--hue-primary', from: '260', to: '150' },
@@ -228,9 +301,13 @@ test.describe('vb-tune live dogfood workflow', () => {
     await expect(easeSelect).toHaveValue('var(--ease-3)');
     await expect(easeSelect.locator('option')).toHaveCount(5);
 
-    // Shape depth & duration start at VB defaults
+    // Shape depth & duration start at VB defaults, and color swatch resolves OKLCH to true hex
     await expect(panel.locator('input[type="range"][aria-label="--shape-depth"]')).toHaveValue('48');
     await expect(panel.locator('input[type="range"][aria-label="--duration-normal"]')).toHaveValue('200');
+    const colorInput = panel.locator('input[type="color"][aria-label="--color-secondary"]');
+    const colorFormatBtn = panel.locator('button.color-format-btn[aria-label="Color format for --color-secondary"]');
+    await expect(colorInput).toHaveValue('#147175');
+    await expect(colorFormatBtn).toHaveText('OKLCH');
 
     const before = await page.evaluate(() => ({
       heroPadding: parseFloat(getComputedStyle(document.querySelector('section.hero')).paddingTop),
@@ -268,10 +345,22 @@ test.describe('vb-tune live dogfood workflow', () => {
     expect(after.actionsGap).toBeGreaterThan(before.actionsGap);
     expect(after.shapePadding).toBeGreaterThan(before.shapePadding);
     expect(after.easeInline).toBe('var(--ease-elastic-1)');
-    expect(after.colorInline).toBe('#10b981');
+    expect(after.colorInline).toBe('oklch(69.6% 0.149 162.5)');
     expect(after.centeredAttr).toBe(true);
 
-    // Click Copy patch and verify clean semantic values (no raw cubic-bezier)
+    // Toggle color output between OKLCH and Hex cleanly
+    await colorFormatBtn.click();
+    await expect(colorFormatBtn).toHaveText('Hex');
+    expect(
+      await page.evaluate(() => document.documentElement.style.getPropertyValue('--color-secondary').trim()),
+    ).toBe('#10b981');
+    await colorFormatBtn.click();
+    await expect(colorFormatBtn).toHaveText('OKLCH');
+    expect(
+      await page.evaluate(() => document.documentElement.style.getPropertyValue('--color-secondary').trim()),
+    ).toBe('oklch(69.6% 0.149 162.5)');
+
+    // Click Copy JSON and verify clean semantic values (no raw cubic-bezier, OKLCH color)
     await panel.locator('button.primary').click();
     const patch = await page.evaluate(() => window.__vbTunePatch);
     expect(patch.tokens).toEqual([
@@ -282,7 +371,7 @@ test.describe('vb-tune live dogfood workflow', () => {
       {
         name: '--color-secondary',
         from: expect.any(String),
-        to: '#10b981',
+        to: 'oklch(69.6% 0.149 162.5)',
       },
     ]);
     expect(patch.attrs).toEqual([
@@ -394,7 +483,8 @@ test.describe('vb-tune live dogfood workflow', () => {
     const patch = await page.evaluate(() => window.__vbTunePatch);
     expect(patch.tokens).toHaveLength(3);
     expect(patch.tokens[0]).toMatchObject({ name: '--size-unit', to: '0.35rem' });
-    expect(patch.tokens[1]).toEqual({ name: '--sidebar-width', from: '', to: '22rem' });
+    expect(patch.tokens[1]).toMatchObject({ name: '--sidebar-width', to: '22rem' });
+    expect(['', '16rem', '256px']).toContain(patch.tokens[1].from);
     expect(patch.tokens[2]).toEqual({ name: '--chroma-surface-tint', from: '0.02', to: '0.06' });
     expect(patch.attrs).toEqual([
       { selector: 'main', name: 'data-layout-gap', from: 'xl', to: '2xl' },

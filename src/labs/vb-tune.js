@@ -24,6 +24,8 @@ const UNSAFE_CSS_VALUE_RE = /(?:url|expression|javascript|import|behavior)\s*\(|
 const VALID_POSITIONS = new Set(['bottom-right', 'top-right', 'bottom-left', 'top-left']);
 const UNSET_SENTINEL = '__vb_tune_unset__';
 const BARE_SENTINEL = '__vb_tune_bare__';
+const TUNE_SCRIPT_SRC_RE =
+  /(?:^|\/)(?:vb-tune|vanilla-breeze-tune)(?:\.min)?\.m?js(?:[?#]|$)|(?:^|\/)vanilla-breeze(?:@[^/]+)?\/labs-tune(?:[/?#]|$)/i;
 
 /**
  * @typedef {{ selector: string, name: string }} ParsedSpec
@@ -78,6 +80,24 @@ const BARE_SENTINEL = '__vb_tune_bare__';
  *   tokens: Array<{ selector?: string, name: string, from: string, to: string }>,
  *   attrs: Array<{ selector: string, name: string, from: string | boolean | null, to: string | boolean | null }>
  * }} TunePatch
+ * @typedef {{
+ *   selector: string,
+ *   name: string,
+ *   spec: TokenControlSpec,
+ *   from: string,
+ *   to: string,
+ *   targets: Array<{ el: HTMLElement, originalInline: string }>,
+ *   updateUi?: () => void
+ * }} TokenState
+ * @typedef {{
+ *   selector: string,
+ *   name: string,
+ *   spec: AttrControlSpec,
+ *   from: string | boolean | null,
+ *   to: string | boolean | null,
+ *   targets: Array<{ el: Element, originalValue: string | null }>,
+ *   updateUi?: () => void
+ * }} AttrState
  */
 
 /**
@@ -471,11 +491,12 @@ function isValidTokenValue(value, spec) {
   }
 
   if (spec.control === 'color') {
-    return (
-      trimmed === 'transparent' ||
-      SAFE_COLOR_HEX_RE.test(trimmed) ||
-      SAFE_COLOR_FN_RE.test(trimmed)
-    );
+    if (trimmed === 'transparent' || SAFE_COLOR_HEX_RE.test(trimmed)) return true;
+    if (/^oklch\(/i.test(trimmed)) {
+      if (oklchToHex(trimmed) !== null) return true;
+      return /^oklch\(\s*from\s+/i.test(trimmed) && SAFE_COLOR_FN_RE.test(trimmed);
+    }
+    return SAFE_COLOR_FN_RE.test(trimmed);
   }
 
   return SAFE_TEXT_VALUE_RE.test(trimmed);
@@ -582,6 +603,62 @@ export function buildPatch(input = {}) {
   }
 
   return { tokens, attrs };
+}
+
+/**
+ * Format a validated `TunePatch` as copy-ready CSS blocks grouped by selector,
+ * followed by concise HTML attribute comment lines when attribute changes exist.
+ *
+ * @param {TunePatch | null | undefined} patch
+ * @returns {string}
+ */
+export function formatPatchCss(patch) {
+  const tokens = Array.isArray(patch?.tokens) ? patch.tokens : [];
+  const attrs = Array.isArray(patch?.attrs) ? patch.attrs : [];
+  if (tokens.length === 0 && attrs.length === 0) {
+    return '/* No changes */';
+  }
+
+  /** @type {string[]} */
+  const blocks = [];
+
+  if (tokens.length > 0) {
+    /** @type {Map<string, Array<{ name: string, to: string }>>} */
+    const bySelector = new Map();
+    for (const entry of tokens) {
+      if (!entry || !entry.name) continue;
+      const selector = entry.selector && entry.selector.trim() ? entry.selector.trim() : ':root';
+      let list = bySelector.get(selector);
+      if (!list) {
+        list = [];
+        bySelector.set(selector, list);
+      }
+      list.push({ name: entry.name, to: entry.to });
+    }
+
+    for (const [selector, decls] of bySelector.entries()) {
+      const lines = decls.map((d) => `  ${d.name}: ${d.to};`);
+      blocks.push(`${selector} {\n${lines.join('\n')}\n}`);
+    }
+  }
+
+  if (attrs.length > 0) {
+    const attrLines = attrs.map((entry) => {
+      let desc;
+      if (entry.to === null || entry.to === false) {
+        desc = `${entry.name} (remove)`;
+      } else if (entry.to === true || entry.to === '') {
+        desc = `${entry.name} (add)`;
+      } else {
+        desc = `${entry.name}="${entry.to}"`;
+      }
+      const safe = `${entry.selector}: ${desc}`.replace(/\*\//g, '* /');
+      return ` * ${safe}`;
+    });
+    blocks.push(`/* HTML attributes:\n${attrLines.join('\n')}\n */`);
+  }
+
+  return blocks.join('\n\n');
 }
 
 /**
@@ -789,25 +866,226 @@ export function resolveControlNumber(raw, targetUnit, rootFontSize, context = {}
 }
 
 /**
- * Convert any CSS color value to `#rrggbb` for `<input type="color">`.
+ * Convert a single sRGB channel `[0, 1]` to linear-light sRGB.
  *
- * @param {string} value
- * @param {Document} doc
- * @returns {string}
+ * @param {number} c
+ * @returns {number}
  */
-function toHexColor(value, doc) {
-  const trimmed = String(value || '').trim();
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * Convert a single linear-light sRGB channel to gamma-encoded sRGB `[0, 1]`.
+ *
+ * @param {number} c
+ * @returns {number}
+ */
+function linearToSrgb(c) {
+  const clamped = Math.max(0, Math.min(1, c));
+  return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
+}
+
+/**
+ * Convert a hex color (`#rgb`, `#rrggbb`, `#rgba`, or `#rrggbbaa`) to a clean
+ * CSS `oklch(L% C H)` string using sRGB → linear RGB → OKLab → OKLCH.
+ * Achromatic grays cleanly emit chroma `0` and hue `0`.
+ *
+ * @param {string} hex
+ * @returns {string | null}
+ */
+export function hexToOklch(hex) {
+  if (typeof hex !== 'string') return null;
+  const trimmed = hex.trim();
+  if (!SAFE_COLOR_HEX_RE.test(trimmed)) return null;
+
+  let digits = trimmed.slice(1);
+  if (digits.length === 3 || digits.length === 4) {
+    digits = `${digits[0]}${digits[0]}${digits[1]}${digits[1]}${digits[2]}${digits[2]}`;
+  } else {
+    digits = digits.slice(0, 6);
+  }
+
+  const r = Number.parseInt(digits.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(digits.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(digits.slice(4, 6), 16) / 255;
+
+  const lr = srgbToLinear(r);
+  const lg = srgbToLinear(g);
+  const lb = srgbToLinear(b);
+
+  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+
+  const l_ = Math.cbrt(l);
+  const m_ = Math.cbrt(m);
+  const s_ = Math.cbrt(s);
+
+  const L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+  const a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+  const bOk = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+
+  const C = Math.hypot(a, bOk);
+  const lPct = Number((Math.max(0, Math.min(1, L)) * 100).toFixed(1));
+
+  if (C < 0.0005) {
+    return `oklch(${lPct}% 0 0)`;
+  }
+
+  let H = (Math.atan2(bOk, a) * 180) / Math.PI;
+  if (H < 0) H += 360;
+  const cVal = Number(C.toFixed(3));
+  const hVal = H >= 359.95 ? 0 : Number(H.toFixed(1));
+
+  return `oklch(${lPct}% ${cVal} ${hVal})`;
+}
+
+/**
+ * Parse a CSS `oklch(L% C H)` or `oklch(L C H)` string (with optional `/ alpha`
+ * and angle units) and convert it to a `#rrggbb` hex string via OKLCH → OKLab →
+ * linear RGB → sRGB. Returns `null` if the input is not a valid `oklch(...)`.
+ *
+ * @param {string} str
+ * @returns {string | null}
+ */
+export function oklchToHex(str) {
+  if (typeof str !== 'string') return null;
+  const trimmed = str.trim();
+  const match = trimmed.match(
+    /^oklch\(\s*(none|-?(?:\d+(?:\.\d+)?|\.\d+)%?)\s+(none|-?(?:\d+(?:\.\d+)?|\.\d+)%?)\s+(none|-?(?:\d+(?:\.\d+)?|\.\d+)(?:deg|rad|grad|turn)?)(?:\s*\/\s*(?:none|-?(?:\d+(?:\.\d+)?|\.\d+)%?))?\s*\)$/i,
+  );
+  if (!match) return null;
+
+  const [, rawL, rawC, rawH] = match;
+
+  let L = 0;
+  if (rawL.toLowerCase() !== 'none') {
+    const num = Number.parseFloat(rawL);
+    if (!Number.isFinite(num)) return null;
+    L = rawL.endsWith('%') ? num / 100 : num;
+  }
+
+  let C = 0;
+  if (rawC.toLowerCase() !== 'none') {
+    const num = Number.parseFloat(rawC);
+    if (!Number.isFinite(num)) return null;
+    C = rawC.endsWith('%') ? (num / 100) * 0.4 : num;
+  }
+  C = Math.max(0, C);
+
+  let hRad = 0;
+  if (rawH.toLowerCase() !== 'none') {
+    const hMatch = rawH.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))(deg|rad|grad|turn)?$/i);
+    if (!hMatch) return null;
+    const num = Number.parseFloat(hMatch[1]);
+    if (!Number.isFinite(num)) return null;
+    const unit = (hMatch[2] || 'deg').toLowerCase();
+    if (unit === 'rad') hRad = num;
+    else if (unit === 'grad') hRad = (num * Math.PI) / 200;
+    else if (unit === 'turn') hRad = num * 2 * Math.PI;
+    else hRad = (num * Math.PI) / 180;
+  }
+
+  const a = C * Math.cos(hRad);
+  const bOk = C * Math.sin(hRad);
+
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * bOk;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * bOk;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * bOk;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const lr = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+
+  const toHexByte = (/** @type {number} */ lin) =>
+    Math.round(linearToSrgb(lin) * 255)
+      .toString(16)
+      .padStart(2, '0');
+
+  return `#${toHexByte(lr)}${toHexByte(lg)}${toHexByte(lb)}`;
+}
+
+/**
+ * Convert a parsed `rgb(...)`, `color(srgb ...)`, `#hex`, or `oklch(...)`
+ * color string directly to `#rrggbb` without layout or canvas dependencies.
+ *
+ * @param {string} trimmed
+ * @returns {string | null}
+ */
+function parseDirectHexColor(trimmed) {
   if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
   if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
     const [, r, g, b] = trimmed;
     return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
   }
 
-  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)/i);
+  const fromOklch = oklchToHex(trimmed);
+  if (fromOklch) return fromOklch;
+
+  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/i);
   if (rgbMatch) {
     const toHex = (/** @type {string} */ n) =>
-      Math.max(0, Math.min(255, Number.parseInt(n, 10))).toString(16).padStart(2, '0');
+      Math.max(0, Math.min(255, Math.round(Number.parseFloat(n))))
+        .toString(16)
+        .padStart(2, '0');
     return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+  }
+
+  const srgbMatch = trimmed.match(
+    /^color\(\s*srgb\s+(-?(?:\d+(?:\.\d+)?|\.\d+))\s+(-?(?:\d+(?:\.\d+)?|\.\d+))\s+(-?(?:\d+(?:\.\d+)?|\.\d+))/i,
+  );
+  if (srgbMatch) {
+    const toHex = (/** @type {string} */ n) =>
+      Math.max(0, Math.min(255, Math.round(Number.parseFloat(n) * 255)))
+        .toString(16)
+        .padStart(2, '0');
+    return `#${toHex(srgbMatch[1])}${toHex(srgbMatch[2])}${toHex(srgbMatch[3])}`;
+  }
+
+  return null;
+}
+
+/**
+ * Convert any CSS color value to `#rrggbb` for `<input type="color">`.
+ *
+ * @param {string} value
+ * @param {Document} doc
+ * @param {Window | null} [win]
+ * @param {HTMLElement | null} [hostEl]
+ * @returns {string}
+ */
+function toHexColor(value, doc, win = null, hostEl = null) {
+  const trimmed = String(value || '').trim();
+  const direct = parseDirectHexColor(trimmed);
+  if (direct) return direct;
+
+  // Probe via browser CSS engine for light-dark(), relative oklch(from ...), named colors, etc.
+  if (trimmed && win && typeof win.getComputedStyle === 'function' && doc && typeof doc.createElement === 'function') {
+    const container =
+      (hostEl && hostEl !== doc.documentElement ? hostEl : doc.body) ?? doc.documentElement;
+    if (container) {
+      const probe = doc.createElement('span');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;';
+      probe.style.color = trimmed;
+      try {
+        container.appendChild(probe);
+        const resolved = win.getComputedStyle(probe).color?.trim() ?? '';
+        if (resolved && resolved !== trimmed) {
+          const parsed = parseDirectHexColor(resolved);
+          if (parsed) return parsed;
+        }
+      } catch {
+        // Fall through to canvas fallback.
+      } finally {
+        probe.remove();
+      }
+    }
   }
 
   try {
@@ -831,11 +1109,35 @@ function toHexColor(value, doc) {
 }
 
 /**
- * Load `vb-tune-meta.json` relative to `import.meta.url` with graceful fallback.
+ * Return build-time inlined metadata (`esbuild` define `__VB_TUNE_META__`)
+ * or runtime `globalThis.__VB_TUNE_META__` when present.
+ *
+ * @returns {TuneMeta | null}
+ */
+function getInlinedMeta() {
+  // When bundled into dist/cdn/vanilla-breeze-tune.js, esbuild defines __VB_TUNE_META__
+  // @ts-ignore — optional build-time define injected when bundling vanilla-breeze-tune.js
+  const inlinedMeta = typeof __VB_TUNE_META__ !== 'undefined' ? __VB_TUNE_META__ : null;
+  if (inlinedMeta && typeof inlinedMeta === 'object') {
+    return /** @type {TuneMeta} */ (inlinedMeta);
+  }
+  const globalMeta = /** @type {{ __VB_TUNE_META__?: unknown }} */ (globalThis).__VB_TUNE_META__;
+  if (globalMeta && typeof globalMeta === 'object') {
+    return /** @type {TuneMeta} */ (globalMeta);
+  }
+  return null;
+}
+
+/**
+ * Load `vb-tune-meta.json` — preferring build-time inlined `__VB_TUNE_META__`
+ * with zero network fetches, falling back to `fetch()` relative to `import.meta.url`.
  *
  * @returns {Promise<TuneMeta>}
  */
 async function loadTuneMeta() {
+  const inlined = getInlinedMeta();
+  if (inlined) return inlined;
+
   if (typeof fetch !== 'function') {
     return { globalAttrs: {}, elementAttrs: {}, tokens: {} };
   }
@@ -987,15 +1289,57 @@ const PANEL_STYLES = `
   color: #93c5fd;
   margin-right: 4px;
 }
+.row-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 58%;
+  min-width: 0;
+}
 .row-value {
-  flex-shrink: 1;
-  max-width: 55%;
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   color: #a1a1aa;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+button.row-reset {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid #3f3f46;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  line-height: 1;
+}
+button.row-reset:hover {
+  background: #3f3f46;
+  color: #fafafa;
+}
+button.row-reset[hidden] {
+  display: none;
+}
+button.color-format-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: #27272a;
+  border-color: #3f3f46;
+  color: #d4d4d8;
+}
+button.color-format-btn:hover {
+  background: #3f3f46;
+  color: #fafafa;
 }
 .row-control {
   display: flex;
@@ -1089,6 +1433,38 @@ pre.json {
 }
 .actions[hidden] {
   display: none;
+}
+.actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.format-toggle {
+  display: inline-flex;
+  border: 1px solid #52525b;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #18181b;
+}
+.format-toggle button {
+  border: 0;
+  border-radius: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background: transparent;
+  color: #a1a1aa;
+}
+.format-toggle button + button {
+  border-left: 1px solid #3f3f46;
+}
+.format-toggle button:hover {
+  background: #27272a;
+  color: #fafafa;
+}
+.format-toggle button[aria-pressed="true"] {
+  background: #3f3f46;
+  color: #ffffff;
 }
 button {
   appearance: none;
@@ -1217,9 +1593,9 @@ function ensurePanelElement() {
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
-      /** @type {Array<{ selector: string, name: string, spec: TokenControlSpec, from: string, to: string, targets: Array<{ el: HTMLElement, originalInline: string }>, updateUi?: () => void }>} */
+      /** @type {TokenState[]} */
       this._tokenStates = [];
-      /** @type {Array<{ selector: string, name: string, spec: AttrControlSpec, from: string | boolean | null, to: string | boolean | null, targets: Array<{ el: Element, originalValue: string | null }>, updateUi?: () => void }>} */
+      /** @type {AttrState[]} */
       this._attrStates = [];
       this._collapsed = false;
       /** @type {Document | null} */
@@ -1230,6 +1606,14 @@ function ensurePanelElement() {
       this._badgeEl = null;
       /** @type {HTMLPreElement | null} */
       this._jsonEl = null;
+      /** @type {HTMLElement | null} */
+      this._summaryEl = null;
+      /** @type {HTMLButtonElement | null} */
+      this._copyBtnEl = null;
+      /** @type {HTMLButtonElement[]} */
+      this._formatBtns = [];
+      /** @type {'json' | 'css'} */
+      this._copyFormat = 'json';
     }
 
     /**
@@ -1250,6 +1634,10 @@ function ensurePanelElement() {
       this._doc = config.doc;
       this._win = config.win;
       this._collapsed = !config.open;
+      this._copyFormat = 'json';
+      this._summaryEl = null;
+      this._copyBtnEl = null;
+      this._formatBtns = [];
 
       const pos = VALID_POSITIONS.has(config.position) ? config.position : 'bottom-right';
       this.setAttribute('data-position', pos);
@@ -1357,34 +1745,73 @@ function ensurePanelElement() {
     }
 
     /**
+     * Restore a single tracked token back to its initial state.
+     *
+     * @param {TokenState} state
+     */
+    _resetTokenState(state) {
+      state.to = state.from;
+      for (const target of state.targets) {
+        if (!target.el.style) continue;
+        if (target.originalInline) {
+          target.el.style.setProperty(state.name, target.originalInline);
+        } else {
+          target.el.style.removeProperty(state.name);
+        }
+      }
+      state.updateUi?.();
+    }
+
+    /**
+     * Restore a single tracked attribute back to its initial state.
+     *
+     * @param {AttrState} state
+     */
+    _resetAttrState(state) {
+      state.to = state.from;
+      for (const target of state.targets) {
+        if (target.originalValue === null) {
+          target.el.removeAttribute(state.name);
+        } else {
+          target.el.setAttribute(state.name, target.originalValue);
+        }
+      }
+      state.updateUi?.();
+    }
+
+    /**
      * Restore every modified token and attribute to its exact initial state.
      */
     reset() {
       for (const state of this._tokenStates) {
-        state.to = state.from;
-        for (const target of state.targets) {
-          if (!target.el.style) continue;
-          if (target.originalInline) {
-            target.el.style.setProperty(state.name, target.originalInline);
-          } else {
-            target.el.style.removeProperty(state.name);
-          }
-        }
-        state.updateUi?.();
+        this._resetTokenState(state);
       }
 
       for (const state of this._attrStates) {
-        state.to = state.from;
-        for (const target of state.targets) {
-          if (target.originalValue === null) {
-            target.el.removeAttribute(state.name);
-          } else {
-            target.el.setAttribute(state.name, target.originalValue);
-          }
-        }
-        state.updateUi?.();
+        this._resetAttrState(state);
       }
 
+      this._syncState();
+    }
+
+    /**
+     * Switch the preview & copy output format between `'json'` and `'css'`.
+     *
+     * @param {'json' | 'css'} format
+     */
+    _setCopyFormat(format) {
+      this._copyFormat = format === 'css' ? 'css' : 'json';
+      const isCss = this._copyFormat === 'css';
+      for (const btn of this._formatBtns ?? []) {
+        const active = btn.dataset.format === this._copyFormat;
+        btn.setAttribute('aria-pressed', String(active));
+      }
+      if (this._summaryEl) {
+        this._summaryEl.textContent = isCss ? 'Patch CSS' : 'Patch JSON';
+      }
+      if (this._copyBtnEl) {
+        this._copyBtnEl.textContent = isCss ? 'Copy CSS' : 'Copy JSON';
+      }
       this._syncState();
     }
 
@@ -1479,15 +1906,40 @@ function ensurePanelElement() {
       resetBtn.textContent = 'Reset';
       resetBtn.addEventListener('click', () => this.reset());
 
+      const actionsRight = doc.createElement('div');
+      actionsRight.className = 'actions-right';
+
+      const formatToggle = doc.createElement('div');
+      formatToggle.className = 'format-toggle';
+      formatToggle.setAttribute('role', 'group');
+      formatToggle.setAttribute('aria-label', 'Output format');
+
+      const jsonFmtBtn = doc.createElement('button');
+      jsonFmtBtn.type = 'button';
+      jsonFmtBtn.dataset.format = 'json';
+      jsonFmtBtn.textContent = 'JSON';
+      jsonFmtBtn.setAttribute('aria-pressed', String(this._copyFormat === 'json'));
+      jsonFmtBtn.addEventListener('click', () => this._setCopyFormat('json'));
+
+      const cssFmtBtn = doc.createElement('button');
+      cssFmtBtn.type = 'button';
+      cssFmtBtn.dataset.format = 'css';
+      cssFmtBtn.textContent = 'CSS';
+      cssFmtBtn.setAttribute('aria-pressed', String(this._copyFormat === 'css'));
+      cssFmtBtn.addEventListener('click', () => this._setCopyFormat('css'));
+
+      formatToggle.append(jsonFmtBtn, cssFmtBtn);
+
       const copyBtn = doc.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'primary';
-      copyBtn.textContent = 'Copy patch';
+      copyBtn.textContent = this._copyFormat === 'css' ? 'Copy CSS' : 'Copy JSON';
       copyBtn.addEventListener('click', () => {
         void this._copyPatch(copyBtn);
       });
 
-      actions.append(resetBtn, copyBtn);
+      actionsRight.append(formatToggle, copyBtn);
+      actions.append(resetBtn, actionsRight);
 
       toggleBtn.addEventListener('click', () => {
         this._collapsed = !this._collapsed;
@@ -1503,13 +1955,16 @@ function ensurePanelElement() {
 
       this._badgeEl = badge;
       this._jsonEl = pre;
+      this._summaryEl = summary;
+      this._copyBtnEl = copyBtn;
+      this._formatBtns = [jsonFmtBtn, cssFmtBtn];
     }
 
     /**
      * Render a single token control row.
      *
      * @param {Document} doc
-     * @param {typeof this._tokenStates[number]} state
+     * @param {TokenState} state
      * @param {number} rootFontSize
      * @returns {HTMLElement}
      */
@@ -1533,7 +1988,34 @@ function ensurePanelElement() {
       readout.className = 'row-value';
       readout.textContent = state.to || '(unset)';
       readout.title = state.to || '(unset)';
-      head.append(label, readout);
+
+      const rowResetBtn = doc.createElement('button');
+      rowResetBtn.type = 'button';
+      rowResetBtn.className = 'row-reset';
+      rowResetBtn.textContent = '↺';
+      rowResetBtn.title = 'Reset to initial value';
+      rowResetBtn.setAttribute(
+        'aria-label',
+        state.selector !== ':root' ? `Reset ${state.selector} ${state.name}` : `Reset ${state.name}`,
+      );
+      rowResetBtn.hidden = true;
+      rowResetBtn.disabled = true;
+      rowResetBtn.addEventListener('click', () => {
+        this._resetTokenState(state);
+        this._syncState();
+      });
+
+      const metaGroup = doc.createElement('div');
+      metaGroup.className = 'row-meta';
+      metaGroup.append(readout, rowResetBtn);
+      head.append(label, metaGroup);
+
+      const syncChanged = () => {
+        const changed = state.to !== state.from;
+        row.dataset.changed = String(changed);
+        rowResetBtn.hidden = !changed;
+        rowResetBtn.disabled = !changed;
+      };
 
       const controlWrap = doc.createElement('div');
       controlWrap.className = 'row-control';
@@ -1550,7 +2032,7 @@ function ensurePanelElement() {
         }
         readout.textContent = nextValue || '(unset)';
         readout.title = nextValue || '(unset)';
-        row.dataset.changed = String(state.to !== state.from);
+        syncChanged();
         this._syncState();
       };
 
@@ -1601,7 +2083,7 @@ function ensurePanelElement() {
           numInput.value = String(n);
           readout.textContent = state.to || '(unset)';
           readout.title = state.to || '(unset)';
-          row.dataset.changed = String(state.to !== state.from);
+          syncChanged();
         };
 
         if (spec.control === 'range') controlWrap.append(range, numInput);
@@ -1634,27 +2116,58 @@ function ensurePanelElement() {
         state.updateUi = () => {
           setSelectValue(select, state.to);
           readout.textContent = state.to || '(unset)';
-          row.dataset.changed = String(state.to !== state.from);
+          readout.title = state.to || '(unset)';
+          syncChanged();
         };
 
         controlWrap.append(select);
       } else if (spec.control === 'color') {
+        /** @type {'oklch' | 'hex'} */
+        const initialFormat = SAFE_COLOR_HEX_RE.test(state.from.trim()) ? 'hex' : 'oklch';
+        /** @type {'oklch' | 'hex'} */
+        let colorFormat = initialFormat;
+
         const colorInput = doc.createElement('input');
         colorInput.type = 'color';
-        colorInput.value = toHexColor(state.to, doc);
+        colorInput.value = toHexColor(state.to, doc, this._win, state.targets[0]?.el ?? null);
         colorInput.setAttribute('aria-label', state.name);
 
+        const formatBtn = doc.createElement('button');
+        formatBtn.type = 'button';
+        formatBtn.className = 'color-format-btn';
+        formatBtn.dataset.format = colorFormat;
+        formatBtn.textContent = colorFormat === 'oklch' ? 'OKLCH' : 'Hex';
+        formatBtn.title = 'Switch between OKLCH and Hex output';
+        formatBtn.setAttribute('aria-label', `Color format for ${state.name}`);
+
+        const formatColor = (/** @type {string} */ hex) =>
+          colorFormat === 'oklch' ? (hexToOklch(hex) ?? hex.toLowerCase()) : hex.toLowerCase();
+
         colorInput.addEventListener('input', () => {
-          applyToken(colorInput.value);
+          applyToken(formatColor(colorInput.value));
+        });
+
+        formatBtn.addEventListener('click', () => {
+          colorFormat = colorFormat === 'oklch' ? 'hex' : 'oklch';
+          formatBtn.dataset.format = colorFormat;
+          formatBtn.textContent = colorFormat === 'oklch' ? 'OKLCH' : 'Hex';
+          if (state.to !== state.from) {
+            const hex = toHexColor(colorInput.value || state.to, doc, this._win, state.targets[0]?.el ?? null);
+            applyToken(formatColor(hex));
+          }
         });
 
         state.updateUi = () => {
-          colorInput.value = toHexColor(state.to, doc);
+          colorFormat = initialFormat;
+          formatBtn.dataset.format = colorFormat;
+          formatBtn.textContent = colorFormat === 'oklch' ? 'OKLCH' : 'Hex';
+          colorInput.value = toHexColor(state.to, doc, this._win, state.targets[0]?.el ?? null);
           readout.textContent = state.to || '(unset)';
-          row.dataset.changed = String(state.to !== state.from);
+          readout.title = state.to || '(unset)';
+          syncChanged();
         };
 
-        controlWrap.append(colorInput);
+        controlWrap.append(colorInput, formatBtn);
       } else {
         const textInput = doc.createElement('input');
         textInput.type = 'text';
@@ -1668,7 +2181,8 @@ function ensurePanelElement() {
         state.updateUi = () => {
           textInput.value = state.to;
           readout.textContent = state.to || '(unset)';
-          row.dataset.changed = String(state.to !== state.from);
+          readout.title = state.to || '(unset)';
+          syncChanged();
         };
 
         controlWrap.append(textInput);
@@ -1688,7 +2202,7 @@ function ensurePanelElement() {
      * Render a single attribute control row.
      *
      * @param {Document} doc
-     * @param {typeof this._attrStates[number]} state
+     * @param {AttrState} state
      * @returns {HTMLElement}
      */
     _createAttrRow(doc, state) {
@@ -1709,7 +2223,31 @@ function ensurePanelElement() {
       const formatAttr = (/** @type {string | boolean | null} */ v) =>
         v === null ? '(unset)' : typeof v === 'boolean' ? String(v) : v === '' ? '(bare)' : v;
       readout.textContent = formatAttr(state.to);
-      head.append(label, readout);
+
+      const rowResetBtn = doc.createElement('button');
+      rowResetBtn.type = 'button';
+      rowResetBtn.className = 'row-reset';
+      rowResetBtn.textContent = '↺';
+      rowResetBtn.title = 'Reset to initial value';
+      rowResetBtn.setAttribute('aria-label', `Reset ${state.selector} ${state.name}`);
+      rowResetBtn.hidden = true;
+      rowResetBtn.disabled = true;
+      rowResetBtn.addEventListener('click', () => {
+        this._resetAttrState(state);
+        this._syncState();
+      });
+
+      const metaGroup = doc.createElement('div');
+      metaGroup.className = 'row-meta';
+      metaGroup.append(readout, rowResetBtn);
+      head.append(label, metaGroup);
+
+      const syncChanged = () => {
+        const changed = state.to !== state.from;
+        row.dataset.changed = String(changed);
+        rowResetBtn.hidden = !changed;
+        rowResetBtn.disabled = !changed;
+      };
 
       const controlWrap = doc.createElement('div');
       controlWrap.className = 'row-control';
@@ -1727,7 +2265,7 @@ function ensurePanelElement() {
           }
         }
         readout.textContent = formatAttr(nextVal);
-        row.dataset.changed = String(state.to !== state.from);
+        syncChanged();
         this._syncState();
       };
 
@@ -1770,7 +2308,7 @@ function ensurePanelElement() {
         state.updateUi = () => {
           setSelectValue(select, encodeValue(state.to));
           readout.textContent = formatAttr(state.to);
-          row.dataset.changed = String(state.to !== state.from);
+          syncChanged();
         };
 
         controlWrap.append(select);
@@ -1789,7 +2327,7 @@ function ensurePanelElement() {
         state.updateUi = () => {
           checkbox.checked = Boolean(state.to);
           readout.textContent = formatAttr(state.to);
-          row.dataset.changed = String(state.to !== state.from);
+          syncChanged();
         };
 
         wrap.append(checkbox, doc.createTextNode('Enabled'));
@@ -1809,7 +2347,7 @@ function ensurePanelElement() {
         state.updateUi = () => {
           textInput.value = typeof state.to === 'string' ? state.to : '';
           readout.textContent = formatAttr(state.to);
-          row.dataset.changed = String(state.to !== state.from);
+          syncChanged();
         };
 
         controlWrap.append(textInput);
@@ -1826,7 +2364,7 @@ function ensurePanelElement() {
     }
 
     /**
-     * Synchronize the badge count, live JSON preview, and `window.__vbTunePatch`.
+     * Synchronize the badge count, live preview (JSON or CSS), and `window.__vbTunePatch`.
      */
     _syncState() {
       const patch = this.getPatch();
@@ -1836,7 +2374,8 @@ function ensurePanelElement() {
         this._badgeEl.dataset.active = String(count > 0);
       }
       if (this._jsonEl) {
-        this._jsonEl.textContent = JSON.stringify(patch, null, 2);
+        this._jsonEl.textContent =
+          this._copyFormat === 'css' ? formatPatchCss(patch) : JSON.stringify(patch, null, 2);
       }
       if (this._win) {
         /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (this._win)).__vbTunePatch =
@@ -1845,14 +2384,16 @@ function ensurePanelElement() {
     }
 
     /**
-     * Emit `vb-tune:apply`, update `window.__vbTunePatch`, and copy JSON to clipboard.
+     * Emit `vb-tune:apply`, update `window.__vbTunePatch`, and copy formatted
+     * output (JSON or CSS) to the clipboard.
      *
      * @param {HTMLButtonElement} button
      * @returns {Promise<void>}
      */
     async _copyPatch(button) {
       const patch = this.getPatch();
-      const json = JSON.stringify(patch, null, 2);
+      const text =
+        this._copyFormat === 'css' ? formatPatchCss(patch) : JSON.stringify(patch, null, 2);
 
       if (this._win) {
         /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (this._win)).__vbTunePatch =
@@ -1871,18 +2412,17 @@ function ensurePanelElement() {
       try {
         const nav = this._win?.navigator ?? (typeof navigator !== 'undefined' ? navigator : null);
         if (nav?.clipboard && typeof nav.clipboard.writeText === 'function') {
-          await nav.clipboard.writeText(json);
+          await nav.clipboard.writeText(text);
           copied = true;
         }
       } catch {
         copied = false;
       }
 
-      const originalLabel = 'Copy patch';
       button.textContent = copied ? 'Copied!' : 'Saved to __vbTunePatch';
       const timer = this._win?.setTimeout ?? setTimeout;
       timer(() => {
-        button.textContent = originalLabel;
+        button.textContent = this._copyFormat === 'css' ? 'Copy CSS' : 'Copy JSON';
       }, 1800);
     }
   }
@@ -1905,7 +2445,7 @@ function findTuneScript(doc) {
   for (let i = scripts.length - 1; i >= 0; i--) {
     const script = scripts[i];
     const src = script.getAttribute('src') ?? '';
-    if (/(?:^|\/)vb-tune(?:\.min)?\.m?js(?:[?#]|$)/i.test(src)) {
+    if (TUNE_SCRIPT_SRC_RE.test(src)) {
       return script;
     }
   }

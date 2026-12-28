@@ -51,7 +51,8 @@ const STATE_CLASSES = new Set([
 /** Custom properties a layout documents as a one-off escape hatch. */
 const ESCAPE_HATCH_PROPS = new Set(['--layout-min', '--layout-threshold', '--layout-content-min']);
 
-const VB_TUNE_SRC_RE = /(?:^|\/)vb-tune(?:\.min)?\.m?js(?:[?#]|$)/i;
+const VB_TUNE_SRC_RE =
+  /(?:^|\/)(?:vb-tune|vanilla-breeze-tune)(?:\.min)?\.m?js(?:[?#]|$)|(?:^|\/)vanilla-breeze(?:@[^/]+)?\/labs-tune(?:[/?#]|$)/i;
 const VB_TUNE_MESSAGE = 'Leftover vb-tune dev script: apply its token/attribute patch to your source CSS/HTML and remove the <script> tag before shipping';
 
 /** @param {string} url */
@@ -191,7 +192,7 @@ export class NoVbTune extends Rule {
         const hasTuneSrc = VB_TUNE_SRC_RE.test(src);
         const hasTuneAttrs = script.hasAttribute('data-tokens') && script.hasAttribute('data-attrs');
         const hasAnyTuneAttr = script.hasAttribute('data-tokens') || script.hasAttribute('data-attrs');
-        if (hasTuneSrc || hasTuneAttrs || (hasAnyTuneAttr && /vb-tune/i.test(src))) {
+        if (hasTuneSrc || hasTuneAttrs || (hasAnyTuneAttr && /(?:vb-tune|vanilla-breeze-tune|labs-tune)/i.test(src))) {
           this.report(script, VB_TUNE_MESSAGE);
         }
       }

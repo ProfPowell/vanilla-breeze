@@ -105,8 +105,13 @@ test('vb/no-vb-tune flags leftover vb-tune scripts and panel elements', async ()
     'Leftover vb-tune dev script: apply its token/attribute patch to your source CSS/HTML and remove the <script> tag before shipping',
   );
 
-  // Also catches minified / .mjs / query-string variants and inline vb-tune scripts with data-tokens+data-attrs.
+  // Also catches minified / .mjs / query-string variants, bundled CDN tune scripts,
+  // package export paths, and inline vb-tune scripts with data-tokens+data-attrs.
   assert.deepEqual(await check('<script src="https://example.test/vb-tune.min.mjs?v=2"></script>'), ['error vb/no-vb-tune']);
+  assert.deepEqual(await check('<script type="module" src="/dist/cdn/vanilla-breeze-tune.js"></script>'), ['error vb/no-vb-tune']);
+  assert.deepEqual(await check('<script src="https://cdn.example.test/vanilla-breeze-tune.min.mjs?v=1"></script>'), ['error vb/no-vb-tune']);
+  assert.deepEqual(await check('<script type="module" src="https://esm.sh/vanilla-breeze/labs-tune"></script>'), ['error vb/no-vb-tune']);
+  assert.deepEqual(await check('<script type="module" src="https://unpkg.com/vanilla-breeze@0.7.6/labs-tune"></script>'), ['error vb/no-vb-tune']);
   assert.deepEqual(
     await check('<script type="module" data-tokens="--hue-primary" data-attrs="main:data-layout-gap">import "/src/labs/vb-tune.js";</script>'),
     ['error vb/no-vb-tune'],
@@ -118,6 +123,7 @@ test('vb/no-vb-tune flags leftover vb-tune scripts and panel elements', async ()
 
   // Normal scripts pass without triggering vb/no-vb-tune.
   assert.deepEqual(await check('<script type="module" src="/dist/cdn/vanilla-breeze.js"></script>'), []);
+  assert.deepEqual(await check('<script type="module" src="/dist/cdn/vanilla-breeze-labs.js"></script>'), []);
   assert.deepEqual(await check('<script src="/assets/app.js" defer></script>'), []);
 });
 
