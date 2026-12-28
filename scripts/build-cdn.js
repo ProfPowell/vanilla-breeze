@@ -417,6 +417,7 @@ async function buildPacks() {
 
   const outDir = join(CDN, 'packs');
   const manifest = {};
+  const layerOrder = layerOrderStatement();
 
   const packs = readdirSync(packsDir, { withFileTypes: true })
     .filter(d => d.isDirectory())
@@ -448,6 +449,7 @@ async function buildPacks() {
       if (existsSync(cssSrc)) {
         const fullCssOut = join(outDir, `${name}.full.css`);
         await esbuild.build({ ...CSS_DEFAULTS, entryPoints: [cssSrc], outfile: fullCssOut, logLevel: 'silent' });
+        prefixLayerOrder(fullCssOut, layerOrder);
         entry.fullCss = { file: `${name}.full.css`, size: statSync(fullCssOut).size };
       }
 
@@ -495,7 +497,8 @@ async function buildPacks() {
         entry.headJs = { file: `${name}.head.js`, size: statSync(out).size };
       }
 
-      // Build full CSS rollup (theme + effects concatenated)
+      // Build full CSS rollup (theme + effects concatenated) before prefixing
+      // individual CSS files so the layer-order statement appears once at the top.
       const fullCssParts = ['theme', 'effects']
         .map(f => join(outDir, `${name}.${f}.css`))
         .filter(existsSync);
@@ -503,7 +506,17 @@ async function buildPacks() {
         const combined = fullCssParts.map(f => readFileSync(f, 'utf-8')).join('\n');
         const fullCssPath = join(outDir, `${name}.full.css`);
         writeFileSync(fullCssPath, combined);
+        prefixLayerOrder(fullCssPath, layerOrder);
         entry.fullCss = { file: `${name}.full.css`, size: statSync(fullCssPath).size };
+      }
+
+      // Prefix individual pack CSS files so standalone imports (e.g. fonts-*.theme.css)
+      // are order-safe when linked before vanilla-breeze.css.
+      for (const cssFile of ['theme', 'effects']) {
+        const out = join(outDir, `${name}.${cssFile}.css`);
+        if (!existsSync(out)) continue;
+        prefixLayerOrder(out, layerOrder);
+        entry[cssFile + 'Css'] = { file: `${name}.${cssFile}.css`, size: statSync(out).size };
       }
 
       // Build full JS rollup (effects + components bundled together)

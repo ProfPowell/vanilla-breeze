@@ -17,16 +17,40 @@ import { join, relative, resolve } from 'node:path';
 
 const USAGE = `Usage: vb-check <file.html | directory> [...] [--json] [--quiet]
 
-  --json    print the report as JSON
-  --quiet   errors only (hide warnings)
-  --help    show this message`;
+  --json         print the report as JSON
+  -q, --quiet    errors only (hide warnings)
+  -v, --version  show version number
+  -h, --help     show this message`;
 
+const KNOWN_FLAGS = new Set(['--json', '--quiet', '-q', '--help', '-h', '--version', '-v']);
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((arg) => arg.startsWith('--')));
-const targets = args.filter((arg) => !arg.startsWith('--'));
+const flags = new Set();
+const targets = [];
+let afterDoubleDash = false;
+
+for (const arg of args) {
+  if (!afterDoubleDash && arg === '--') {
+    afterDoubleDash = true;
+    continue;
+  }
+  if (!afterDoubleDash && arg.startsWith('-') && arg.length > 1) {
+    if (!KNOWN_FLAGS.has(arg)) {
+      console.error(`vb-check: unknown option: ${arg}\n\n${USAGE}`);
+      process.exit(2);
+    }
+    flags.add(arg);
+  } else {
+    targets.push(arg);
+  }
+}
 
 if (flags.has('--help') || flags.has('-h')) {
   console.log(USAGE);
+  process.exit(0);
+}
+if (flags.has('--version') || flags.has('-v')) {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  console.log(`vb-check ${pkg.version}`);
   process.exit(0);
 }
 if (!targets.length) {
@@ -56,7 +80,7 @@ function htmlFiles(target) {
   }
   if (!statSync(full).isDirectory()) return [full];
   return readdirSync(full, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.html?$/.test(entry.name) && !/(^|\/)node_modules(\/|$)/.test(entry.parentPath))
+    .filter((entry) => entry.isFile() && /\.html?$/.test(entry.name) && !/(^|[\\/])node_modules([\\/]|$)/.test(entry.parentPath))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
 }
@@ -75,7 +99,7 @@ const validators = {
   fragment: new HtmlValidate(new StaticConfigLoader(config(false))),
 };
 
-const quiet = flags.has('--quiet');
+const quiet = flags.has('--quiet') || flags.has('-q');
 const files = [...new Set(targets.flatMap(htmlFiles))];
 const results = [];
 let errors = 0;

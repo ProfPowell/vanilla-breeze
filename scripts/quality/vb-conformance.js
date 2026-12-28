@@ -173,14 +173,13 @@ function checkFile(filePath) {
     return /^<[a-zA-Z]/.test(tag) ? tag : '';
   };
   const isNew = isNewFile(filePath);
-  const relPath = relative(projectRoot, resolve(filePath));
+  const relPath = relative(projectRoot, resolve(filePath)).replace(/\\/g, '/');
 
   function isAllowlisted(rule) {
-    return allowlist[rule]?.includes(relPath);
+    return Array.isArray(allowlist[rule]) && allowlist[rule].includes(relPath);
   }
 
   function severity(rule, defaultSev) {
-    if (isAllowlisted(rule)) return 'warn';
     if (defaultSev === 'error-new') return isNew ? 'error' : 'warn';
     return defaultSev;
   }
@@ -533,7 +532,7 @@ function checkFile(filePath) {
     }
   }
 
-  return issues;
+  return issues.filter((issue) => !isAllowlisted(issue.rule));
 }
 
 /**

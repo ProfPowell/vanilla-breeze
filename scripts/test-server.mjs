@@ -90,7 +90,8 @@ createServer(async (req, res) => {
     return;
   }
   const body = await readFile(file);
-  const type = MIME[extname(file)] ?? 'application/octet-stream';
+  const ext = extname(file);
+  const type = MIME[ext] ?? 'application/octet-stream';
 
   // Media elements request byte ranges; without 206 support the browser can
   // re-request indefinitely and the page never reaches networkidle.
@@ -113,10 +114,14 @@ createServer(async (req, res) => {
     return;
   }
 
+  // Cache static /cdn/ assets (JS, CSS, fonts, images) briefly so Playwright
+  // navigations reuse compiled bundles instead of re-parsing ~1.9 MB every page.
+  // HTML and JSON stay uncached so test pages and manifests are always fresh.
+  const isCacheableCdnAsset = urlPath.startsWith('/cdn/') && ext !== '.html' && ext !== '.json';
   res.writeHead(200, {
     'content-type': type,
     'accept-ranges': 'bytes',
-    'cache-control': 'no-store',
+    'cache-control': isCacheableCdnAsset ? 'public, max-age=60' : 'no-store',
   });
   res.end(body);
 }).listen(PORT, () => {

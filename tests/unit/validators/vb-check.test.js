@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { HtmlValidate, StaticConfigLoader } from 'html-validate';
@@ -97,7 +97,10 @@ test('vb/layout-attribute and vb/known-data-attribute catch invented data attrib
   assert.deepEqual(await check('<tab-set data-label-anything="Text" data-theme="nord"></tab-set>'), []);
 });
 
-/** @param {string[]} args @param {string} cwd */
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 const run = (args, cwd) => spawnSync(process.execPath, [BIN, ...args], { cwd, encoding: 'utf8' });
 
 test('vb-check lists problems with location and rule, and exits 1 on errors', () => {
@@ -127,8 +130,43 @@ test('vb-check lists problems with location and rule, and exits 1 on errors', ()
   assert.equal(json.files[0].messages[0].rule, 'vb/no-div');
 });
 
-test('vb-check exits 2 on bad usage', () => {
+test('vb-check handles -h/--help, -v/--version, unknown flags, and node_modules skipping', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+
   assert.equal(run([], ROOT).status, 2);
   assert.equal(run(['no-such-file.html'], ROOT).status, 2);
-  assert.equal(run(['--help'], ROOT).status, 0);
+
+  for (const flag of ['--help', '-h']) {
+    const res = run([flag], ROOT);
+    assert.equal(res.status, 0, `${flag} should exit 0`);
+    assert.match(res.stdout, /Usage: vb-check/);
+  }
+
+  for (const flag of ['--version', '-v']) {
+    const res = run([flag], ROOT);
+    assert.equal(res.status, 0, `${flag} should exit 0`);
+    assert.match(res.stdout, new RegExp(`vb-check ${pkg.version.replaceAll('.', '\\.')}`));
+  }
+
+  for (const flag of ['--bogus', '-x']) {
+    const res = run([flag, 'pages/good.html'], ROOT);
+    assert.equal(res.status, 2, `unknown option ${flag} should exit 2`);
+    assert.match(res.stderr, new RegExp(`unknown option: ${flag}`));
+  }
+
+  const dir = mkdtempSync(join(tmpdir(), 'vb-check-nm-'));
+  mkdirSync(join(dir, 'node_modules/pkg'), { recursive: true });
+  writeFileSync(join(dir, 'good.html'), '<main data-layout="stack"><h1>Fine</h1><p>Text</p></main>\n');
+  writeFileSync(join(dir, 'node_modules/pkg/bad.html'), '<div><p>ignored</p></div>\n');
+  const res = run([dir], dir);
+  assert.equal(res.status, 0, 'node_modules HTML should be skipped');
+  assert.match(res.stdout, /1 file checked: 0 errors, 0 warnings/);
+
+  // Verify the node_modules filter regex matches both POSIX and Windows separators
+  const binSource = readFileSync(BIN, 'utf8');
+  assert.match(binSource, /\/\^?\(\^\|\[\\\\\/\]\)node_modules\(\[\\\\\/\]\|\$\)\//);
+  const nmRe = /(^|[\\/])node_modules([\\/]|$)/;
+  assert.equal(nmRe.test('C:\\repo\\node_modules\\pkg'), true);
+  assert.equal(nmRe.test('/repo/node_modules/pkg'), true);
+  assert.equal(nmRe.test('C:\\repo\\my_node_modules\\pkg'), false);
 });

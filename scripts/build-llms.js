@@ -93,7 +93,10 @@ function pageFor(tag) {
   return own;
 }
 
-/** @param {import('./lib/llms.js').DocPage[]} list @param {(p: any) => string} key */
+/**
+ * @param {import('./lib/llms.js').DocPage[]} list
+ * @param {(p: any) => string} key
+ */
 function grouped(list, key) {
   /** @type {Map<string, import('./lib/llms.js').DocPage[]>} */
   const groups = new Map();
@@ -147,16 +150,16 @@ const themesMd = (() => {
     `# Vanilla Breeze ${version}: themes\n`,
     'A theme changes colour, type, shape and shadow for the whole page or for one element and its descendants. Pick one that suits the content; do not restyle components by hand to get a look a theme already provides.\n',
     '## Use a theme\n',
-    '```html\n<html lang="en" data-theme="modern">\n```\n',
-    `Colour scheme is separate: \`data-mode="light"\` or \`data-mode="dark"\` on \`<html>\` forces one; without it the page follows the visitor's system setting. Every theme has both.\n`,
+    '```html\n<!-- Whole page -->\n<html lang="en" data-theme="modern">\n\n<!-- Scoped to a single section or container -->\n<section data-theme="nord" data-mode="dark">…</section>\n\n<!-- Page-only switcher (does not overwrite the saved site-wide preference) -->\n<theme-picker scope="page"></theme-picker>\n```\n',
+    `Colour scheme is separate: \`data-mode="light"\` or \`data-mode="dark"\` on \`<html>\` (or a scoped container) forces one; without it the page follows the visitor's system setting. Every theme has both.\n`,
     '## Core themes (in the main stylesheet)\n',
     `${list(tier('core'))}\n`,
     '## Accents (in the main stylesheet)\n',
     'An accent swaps the brand hues and keeps everything else. It is a separate attribute, so it combines with a theme: `<html data-theme="modern" data-accent="forest">`.\n',
     `${list(tier('accent'))}\n`,
     '## Standalone themes (one extra stylesheet each)\n',
-    'Add the theme file after the main stylesheet, then set `data-theme`:\n',
-    '```html\n<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/vanilla-breeze.css">\n<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/themes/nord.css">\n```\n',
+    'Load the theme stylesheet alongside the main bundle (or with npm, `import \'vanilla-breeze/themes/nord.css\'`), then set `data-theme`:\n',
+    `\`\`\`html\n<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@${version}/dist/cdn/vanilla-breeze.css">\n<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@${version}/dist/cdn/themes/nord.css">\n\`\`\`\n`,
     `${list(standalone)}\n`,
     '## Your own colours and spacing\n',
     'When a page needs a rule of its own, write it in a stylesheet with design tokens, never literal values: `var(--color-primary)`, `var(--color-surface)`, `var(--color-text-muted)`, `var(--size-m)` (sizes run `3xs` to `3xl`), `var(--radius-m)`, `var(--shadow-m)`. Tokens follow the theme and the colour scheme.\n',
