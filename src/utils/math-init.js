@@ -275,13 +275,9 @@ if (!(/** @type {any} */ (document))[COPY_KEY]) {
   });
 }
 
-registerInit(SELECTOR, (el) => {
-  enhanceElement(el);
-  if (el.matches('[data-math-numbered]')) queueRenumber();
-}, {
-  onRemove: (el) => {
-    if (el.matches('[data-math-numbered]')) queueRenumber();
-  },
+registerInit(SELECTOR, enhanceElement);
+registerInit('[data-math-numbered]', () => queueRenumber(), {
+  onRemove: () => queueRenumber(),
 });
 
 export { initMath };

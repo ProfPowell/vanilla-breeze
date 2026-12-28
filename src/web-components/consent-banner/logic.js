@@ -203,6 +203,7 @@ class ConsentBanner extends VBElement {
   /* Storage failures (no localStorage, quota, SecurityError) are treated as
      "no stored consent" so the banner still opens. */
   async #read() {
+    if (!VBStore.isPersistent) return null;
     const maxAge = this.#maxAge;
     try {
       return await VBStore.get('consent', this.#key, maxAge ? { maxAge } : undefined);
@@ -212,6 +213,7 @@ class ConsentBanner extends VBElement {
   }
 
   async #write(data) {
+    if (!VBStore.isPersistent) return;
     try {
       await VBStore.set('consent', this.#key, data);
     } catch {
@@ -249,6 +251,7 @@ class ConsentBanner extends VBElement {
    *   null when nothing is stored, the entry expired, or storage is unavailable
    */
   static async getConsent(key = DEFAULT_KEY, options = {}) {
+    if (!VBStore.isPersistent) return null;
     let expires = options.expires;
     if (expires === undefined && typeof document !== 'undefined') {
       const banner = [...document.querySelectorAll('consent-banner')]

@@ -347,6 +347,12 @@ if (!g[SENTINEL] && typeof document !== 'undefined') {
   document.addEventListener('page-watch:remove', onWatchChanged);
 
   registerInit(SELECTOR, (el) => enhanceButton(/** @type {HTMLElement} */ (el)));
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => checkForChange(), { once: true });
+  } else {
+    checkForChange();
+  }
 }
 
 export { initPageWatch, readWatch, writeWatch, removeWatch, currentHash, normalisePath, pageKey };

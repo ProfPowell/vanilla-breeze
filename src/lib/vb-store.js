@@ -31,6 +31,7 @@ const PREFIX = 'vb:';
  * @property {(key: string, value: string) => Promise<void>} setRaw
  * @property {(key: string) => Promise<void>} removeRaw
  * @property {(prefix: string) => Promise<string[]>} keys
+ * @property {boolean} [persistent]
  */
 
 /** @returns {Backend} */
@@ -38,6 +39,7 @@ function createMemoryBackend() {
   /** @type {Map<string, string>} */
   const mem = new Map();
   return {
+    persistent: false,
     async getRaw(key) {
       return mem.has(key) ? (mem.get(key) ?? null) : null;
     },
@@ -73,6 +75,7 @@ function createLocalStorageBackend() {
   const fallback = new Map();
   const store = storage;
   return {
+    persistent: true,
     async getRaw(key) {
       try {
         const val = store.getItem(key);
@@ -164,6 +167,16 @@ function parseEnvelope(raw) {
 }
 
 export const VBStore = {
+  /**
+   * True when the active backend persists across page loads (false when
+   * falling back to the in-memory backend because localStorage is blocked
+   * or unavailable).
+   * @returns {boolean}
+   */
+  get isPersistent() {
+    return getBackend().persistent !== false;
+  },
+
   /**
    * Swap the backend. Testing helper; not intended for normal use.
    * Pass `null` to reset to the default localStorage backend.
