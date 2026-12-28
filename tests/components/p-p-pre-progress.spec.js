@@ -119,7 +119,8 @@ test('colour variants swap --progress-fill (bars and rings share it)', async ({ 
   expect(r.ring).toContain('conic-gradient');
 });
 
-test('forced colours: Highlight fill on Canvas with a CanvasText edge', async ({ page }) => {
+test('forced colours: Highlight fill on Canvas with a CanvasText edge', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit does not implement CSS forced-colors / forced-color-adjust');
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, `
     <progress aria-label="a" id="a" value="40" max="100"></progress>
@@ -287,7 +288,8 @@ test('pre: tab-size 4; code blocks stay LTR on RTL pages unless dir is set', asy
   expect(r.optout).toBe('rtl');
 });
 
-test('pre: forced colours draw a CanvasText edge and keep bold highlights', async ({ page }) => {
+test('pre: forced colours draw a CanvasText edge and keep bold highlights', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit does not implement CSS forced-colors / forced-color-adjust');
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, `
     <pre id="code"><code>let <b id="hl">x</b> = 1;</code></pre>

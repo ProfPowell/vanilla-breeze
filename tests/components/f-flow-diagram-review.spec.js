@@ -185,7 +185,8 @@ test('accessibility tree exposes the flow as a labelled nested list, in order', 
   expect(hidden).toBe('none');
 });
 
-test('one tab stop; arrows move focus; Enter and Space select', async ({ page }) => {
+test('one tab stop; arrows move focus; Enter and Space select', async ({ page, browserName }) => {
+  const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
   await load(page, `<button id="before">before</button>${LOGIN}<button id="after">after</button>`);
   await page.evaluate(() => {
     /** @type {any} */ (window).fired = [];
@@ -194,7 +195,7 @@ test('one tab stop; arrows move focus; Enter and Space select', async ({ page })
   const stops = await page.locator('#fd .fd-node-shape[tabindex="0"]').count();
   expect(stops).toBe(1);
   await page.focus('#before');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey);
   await expect(page.locator('#fd .fd-node-shape').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -203,7 +204,7 @@ test('one tab stop; arrows move focus; Enter and Space select', async ({ page })
   await page.keyboard.press(' ');
   await page.keyboard.press('Home');
   await expect(page.locator('#fd .fd-node-shape').first()).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey);
   await expect(page.locator('#after')).toBeFocused();
   expect(await page.evaluate(() => /** @type {any} */ (window).fired)).toEqual(['Dashboard', 'Retry']);
   await expect(page.locator('#fd .fd-live')).toHaveText('Selected: Retry');
@@ -241,7 +242,8 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   });
 }
 
-test('forced colors: connector lines stay painted', async ({ page }) => {
+test('forced colors: connector lines stay painted', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit does not implement CSS forced-colors / forced-color-adjust');
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, LOGIN);
   await page.emulateMedia({ forcedColors: 'active' });

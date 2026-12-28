@@ -13,11 +13,43 @@
  */
 import { test, expect } from 'playwright/test';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 
 const REPO = join(import.meta.dirname, '..', '..');
 const POSTER = '/src/assets/placeholders/photo-kitchen-sink-13-640x360.svg';
 
-const svg = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="gray"/></svg>`;
+/** Minimal valid solid-grey PNG so naturalWidth/naturalHeight match raster thumbnails in all browsers (WebKit reports layout width for SVGs). */
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  return c >>> 0;
+});
+function pngChunk(type, data) {
+  const buf = Buffer.alloc(12 + data.length);
+  buf.writeUInt32BE(data.length, 0);
+  buf.write(type, 4, 4, 'ascii');
+  data.copy(buf, 8);
+  let crc = 0xffffffff;
+  for (let i = 4; i < 8 + data.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  buf.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 8 + data.length);
+  return buf;
+}
+function png(w, h) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // 8-bit
+  ihdr[9] = 0; // grayscale
+  const row = Buffer.alloc(1 + w, 0x80);
+  row[0] = 0; // filter None
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 /**
  * @param {import('playwright/test').Page} page
@@ -39,7 +71,7 @@ async function load(page, body, { thumbs = {}, modules = ['youtube-player'] } = 
     const file = /** @type {string} */ (url.split('/').pop());
     const spec = thumbs[file] ?? [480, 360];
     if (typeof spec === 'number') return route.fulfill({ status: spec, body: '' });
-    return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg(spec[0], spec[1]) });
+    return route.fulfill({ status: 200, contentType: 'image/png', body: png(spec[0], spec[1]) });
   });
   await page.route('https://www.youtube-nocookie.com/**', (route) => {
     embeds.push(route.request().url());
@@ -53,7 +85,7 @@ async function load(page, body, { thumbs = {}, modules = ['youtube-player'] } = 
     body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
       <link rel="stylesheet" href="/src/main.css">
       <script type="module">${imports}</script>
-      </head><body><main><p><a href="#top" id="before">Before</a></p>${body}</main></body></html>`,
+      </head><body><main><p><a href="#top" id="before">Before</a></p>${body}<p><a href="#bottom" id="after">After</a></p></main></body></html>`,
   }));
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => customElements.get('youtube-player'));
@@ -62,7 +94,8 @@ async function load(page, body, { thumbs = {}, modules = ['youtube-player'] } = 
 
 const PLAYER = '<youtube-player id="yt" video-id="dQw4w9WgXcQ" title="Never Gonna Give You Up"><a href="https://youtu.be/dQw4w9WgXcQ">Watch on YouTube</a></youtube-player>';
 
-test('facade has one control: the button, not the host', async ({ page }) => {
+test('facade has one control: the button, not the host', async ({ page, browserName }) => {
+  const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
   await load(page, PLAYER);
   const yt = page.locator('#yt');
   await expect(yt).toHaveAttribute('state', 'ready');
@@ -75,9 +108,9 @@ test('facade has one control: the button, not the host', async ({ page }) => {
 
   // One tab stop after the link before it.
   await page.locator('#before').focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey);
   await expect(yt.locator('button')).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey);
   await expect(yt.locator('button')).not.toBeFocused();
 
   // The button covers the whole facade (click anywhere plays).
@@ -168,6 +201,9 @@ test('thumbnail: no-referrer, and maxres/sd fall back to hq', async ({ page }) =
   await expect(page.locator('#hq img')).toHaveAttribute('referrerpolicy', 'no-referrer');
   await expect(page.locator('#hq img')).toHaveAttribute('src', 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
   await expect(page.locator('#max img')).toHaveAttribute('src', 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg');
+  // #sd sits below the 720px fold, so scroll it into view to trigger loading="lazy"
+  // in Firefox and WebKit (which use tighter lazy-load margins than Chromium).
+  await page.locator('#sd img').scrollIntoViewIfNeeded();
   await expect(page.locator('#sd img')).toHaveAttribute('src', 'https://i.ytimg.com/vi/bbbbbbbbbbb/hqdefault.jpg');
   expect(ytimg.some((u) => u.endsWith('/aaaaaaaaaaa/maxresdefault.jpg'))).toBe(true);
 });

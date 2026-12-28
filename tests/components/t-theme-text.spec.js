@@ -275,6 +275,9 @@ test.describe('theme-picker', () => {
     await expect(page.locator('#p .panel')).toHaveAttribute('role', 'dialog');
     await page.locator('#p [data-trigger]').click();
     await expect(page.locator('#p')).toHaveAttribute('open', '');
+    // Wait for open()'s rAF to move focus into the panel before focusing #after
+    // (on macOS WebKit clicking <button> does not focus the trigger first).
+    await expect(page.locator('#p input[type="radio"]:checked').first()).toBeFocused();
     await page.locator('#after').focus();
     await expect(page.locator('#p')).not.toHaveAttribute('open', '');
   });
@@ -316,7 +319,7 @@ test.describe('text-reader', () => {
     expect(r.calls).toEqual([]);
   });
 
-  test('icon variant: toolbar follows trigger in DOM, one per reconnect, Escape returns focus', async ({ page }) => {
+  test('icon variant: toolbar follows trigger in DOM, one per reconnect, Escape returns focus', async ({ page, browserName }) => {
     await load(page, `${ARTICLE}<text-reader id="r" for="art" variant="icon"></text-reader>`, { modules: TR, fakeSpeech: true });
     await readerReady(page);
     await page.evaluate(() => { const el = document.getElementById('r'); el.remove(); document.body.append(el); });
@@ -335,7 +338,7 @@ test.describe('text-reader', () => {
     await page.keyboard.press('Enter'); // starts reading, shows toolbar
     const toolbar = page.locator('#r [data-text-reader-toolbar]');
     await expect(toolbar).toBeVisible();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await expect(toolbar.locator('[part~="pause"]')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(toolbar).toBeHidden();

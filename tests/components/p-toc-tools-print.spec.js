@@ -47,10 +47,11 @@ const TOOLS = `
       <button type="button" id="t3">Three</button>
     </page-tools>
     <p>Body text.</p>
+    <input id="after" aria-label="After field">
   </main>`;
 
 test.describe('page-tools', () => {
-  test('collapsed popover is hidden until opened, then sits above the FAB', async ({ page }) => {
+  test('collapsed popover is hidden until opened, then sits above the FAB', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 400, height: 800 });
     await load(page, TOOLS);
     await page.waitForSelector('page-tools[data-collapsed]');
@@ -69,7 +70,7 @@ test.describe('page-tools', () => {
 
     // Not reachable by Tab while closed
     await page.focus('#outside');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     expect(await page.evaluate(() => document.activeElement?.className)).toBe('page-tools-fab');
 
     await page.click('.page-tools-fab');

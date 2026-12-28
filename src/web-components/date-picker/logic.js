@@ -50,7 +50,7 @@ import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { supportsPopover } from '../../utils/popover-support.js';
 import { parseWareki, parseCJKNumeric } from '../../lib/date-japanese.js';
-import { usableLocale, primarySubtag } from '../../lib/i18n.js';
+import { usableLocale, primarySubtag, getFirstDayOfWeek } from '../../lib/i18n.js';
 import { adoptFieldName } from '../../lib/adopt-field-name.js';
 
 const EN_MONTHS = [
@@ -111,21 +111,6 @@ function addMonths(date, n) {
   const y = target.getFullYear();
   const m = target.getMonth();
   return new Date(y, m, Math.min(date.getDate(), daysInMonth(y, m)));
-}
-
-/**
- * First day of the week (0 = Sunday) for a BCP 47 locale. Uses
- * Intl.Locale#getWeekInfo() where shipped, falling back to the older
- * `weekInfo` accessor.
- * @param {string} localeTag
- */
-function getFirstDayOfWeek(localeTag) {
-  try {
-    const locale = /** @type {Intl.Locale & { getWeekInfo?: () => { firstDay: number }, weekInfo?: { firstDay: number } }} */ (new Intl.Locale(localeTag));
-    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
-    if (info) return info.firstDay % 7;
-  } catch { /* fallback */ }
-  return 0; // Sunday
 }
 
 const _dayCache = new Map();

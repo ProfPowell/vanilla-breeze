@@ -280,7 +280,8 @@ test.describe('dialog', () => {
     expect(await overflow()).not.toBe('hidden');
   });
 
-  test('closing animates out (display held during the exit transition)', async ({ page }) => {
+  test('closing animates out (display held during the exit transition)', async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox does not implement CSS overlay / discrete display exit transition on <dialog>');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await load(page, '<dialog id="dlg"><p>Hi</p></dialog>');
     await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById('dlg')).showModal());

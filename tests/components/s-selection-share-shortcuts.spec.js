@@ -285,8 +285,26 @@ test.describe('share-wc', () => {
     expect(await page.locator('#s img').count()).toBe(0);
   });
 
-  test('data-label-* localizes every generated string', async ({ page }) => {
+/** Grant clipboard permissions on Chromium, or shim navigator.clipboard on Firefox/WebKit. */
+async function enableClipboard(page, browserName) {
+  if (browserName === 'chromium') {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    return;
+  }
+  await page.addInitScript(() => {
+    let clip = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text) => { clip = String(text); },
+        readText: async () => clip,
+      },
+    });
+  });
+}
+
+  test('data-label-* localizes every generated string', async ({ page, browserName }) => {
+    await enableClipboard(page, browserName);
     await load(page, `<share-wc id="s" tier="platforms" platforms="x,copy"
       data-label-share-page="Diese Seite teilen" data-label-share-on="Auf {platform} teilen"
       data-label-copy="Link kopieren" data-label-copied="Kopiert!" data-label-link-copied="Link kopiert"></share-wc>`,
@@ -302,8 +320,8 @@ test.describe('share-wc', () => {
     await expect(page.locator('[role="status"]', { hasText: 'Link kopiert' })).toHaveCount(1);
   });
 
-  test('native share failure falls back to copying the link', async ({ page }) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('native share failure falls back to copying the link', async ({ page, browserName }) => {
+    await enableClipboard(page, browserName);
     await load(page, '<share-wc id="s" url="https://example.com/a"></share-wc>', {
       modules: ['share-wc'],
       init: 'navigator.share = async () => { throw new DOMException("no", "NotAllowedError"); };',
@@ -320,8 +338,8 @@ test.describe('share-wc', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/a');
   });
 
-  test('share() copies the link outside the native tier', async ({ page }) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('share() copies the link outside the native tier', async ({ page, browserName }) => {
+    await enableClipboard(page, browserName);
     await load(page, '<share-wc id="s" tier="platforms" url="https://example.com/b"></share-wc>', { modules: ['share-wc'] });
     await page.waitForSelector('share-wc[data-upgraded]', { state: 'attached' });
     const ok = await page.evaluate(() => /** @type {any} */ (document.getElementById('s')).share());
@@ -358,8 +376,8 @@ test.describe('share-wc', () => {
     expect(content).toBe('none');
   });
 
-  test('slotted copy button copies once per click', async ({ page }) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('slotted copy button copies once per click', async ({ page, browserName }) => {
+    await enableClipboard(page, browserName);
     await load(page, `<share-wc id="s" tier="platforms" url="https://example.com/c">
       <button type="button" data-platform="copy"><span class="share-label">Copy</span></button></share-wc>`,
     { modules: ['share-wc'] });
@@ -401,8 +419,8 @@ test.describe('share-wc', () => {
     expect(c.icon).not.toBe(c.text);
   });
 
-  test('selection share copies the quote with the resolved URL and announces at document level', async ({ page }) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('selection share copies the quote with the resolved URL and announces at document level', async ({ page, browserName }) => {
+    await enableClipboard(page, browserName);
     await load(page, `<article id="a1"><p id="p1">Alpha bravo charlie delta.</p></article>
       <selection-menu for="a1"><share-wc url="https://example.com/post" data-label-selection-copied="Zitat kopiert"></share-wc></selection-menu>`,
     { modules: ['selection-menu', 'share-wc'], init: 'navigator.share = undefined;' });

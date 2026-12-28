@@ -19090,12 +19090,32 @@
               "kind": "method",
               "name": "#handleSelectionNote",
               "privacy": "private",
+              "parameters": [
+                {
+                  "name": "trigger",
+                  "default": "null",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
+                  }
+                }
+              ],
               "description": "Selection-menu mode: highlight + open note panel"
             },
             {
               "kind": "method",
               "name": "#handlePageNote",
               "privacy": "private",
+              "parameters": [
+                {
+                  "name": "trigger",
+                  "default": "null",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
+                  }
+                }
+              ],
               "description": "Page-level mode: open the panel for the first highlight on for=id"
             },
             {
@@ -19141,7 +19161,7 @@
               "privacy": "private",
               "parameters": [
                 {
-                  "name": "{ restoreFocus = true }",
+                  "name": "{ restoreFocus = true, fromPanel = false }",
                   "default": "{}"
                 }
               ]
@@ -27823,6 +27843,15 @@
             },
             {
               "kind": "field",
+              "name": "#searchEl",
+              "privacy": "private",
+              "default": "(null)",
+              "type": {
+                "text": "HTMLElement"
+              }
+            },
+            {
+              "kind": "field",
               "name": "#resultsList",
               "privacy": "private",
               "default": "(null)",
@@ -27839,6 +27868,16 @@
               },
               "default": "null",
               "description": "Authored <nav data-browse>, moved into the dialog while upgraded."
+            },
+            {
+              "kind": "field",
+              "name": "#browseWrap",
+              "privacy": "private",
+              "type": {
+                "text": "HTMLElement|null"
+              },
+              "default": "null",
+              "description": "Wrapper holding the browse heading + nav inside the dialog."
             },
             {
               "kind": "field",
@@ -28029,6 +28068,12 @@
                   }
                 }
               ]
+            },
+            {
+              "kind": "method",
+              "name": "#syncEmpty",
+              "privacy": "private",
+              "description": "Toggle data-empty on .search so WebKit does not miss :has(:empty) invalidation."
             },
             {
               "kind": "method",

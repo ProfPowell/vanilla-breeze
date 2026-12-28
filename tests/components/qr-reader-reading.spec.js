@@ -257,7 +257,8 @@ test.describe('reader-view', () => {
     expect(await page.evaluate(() => document.getElementById('site-header').inert)).toBe(false);
   });
 
-  test('forced colors: active segment uses Highlight', async ({ page }) => {
+  test('forced colors: active segment uses Highlight', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'WebKit does not implement CSS forced-colors');
     await page.emulateMedia({ forcedColors: 'active' });
     await load(page, READER);
     const bg = await page.evaluate(() => {

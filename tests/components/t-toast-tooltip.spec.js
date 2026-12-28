@@ -120,7 +120,11 @@ test.describe('toast-msg', () => {
       t.show({ message: 'one', duration: 0 });
       t.show({ message: 'two', duration: 0 });
     });
-    await page.locator('toast-msg .toast').first().locator('.close').click();
+    // Focus the close button before activating so WebKit (which does not focus
+    // <button> on mouse click) treats the toast as focused when dismissed.
+    const close = page.locator('toast-msg .toast').first().locator('.close');
+    await close.focus();
+    await page.keyboard.press('Enter');
     const afterFirst = await page.evaluate(() => document.activeElement?.closest('.toast')?.querySelector('.message')?.textContent);
     expect(afterFirst).toContain('two');
     await page.keyboard.press('Escape');
@@ -233,7 +237,7 @@ test.describe('tool-tip', () => {
     expect(r).toEqual({ first: true, detached: 'hint', again: true });
   });
 
-  test('card on the JS path: keyboard reaches the content, Escape closes and returns focus', async ({ page }) => {
+  test('card on the JS path: keyboard reaches the content, Escape closes and returns focus', async ({ page, browserName }) => {
     await load(page, `<tool-tip id="tt" variant="card" delay="0">
         <span tabindex="0" data-trigger>Jane</span>
         <section data-content><p>Profile</p><a href="#profile">View profile</a></section>
@@ -245,7 +249,7 @@ test.describe('tool-tip', () => {
     await expect(card).toBeVisible();
     expect(await trigger.getAttribute('aria-expanded')).toBe('true');
     expect(await trigger.getAttribute('aria-controls')).toBe(await card.getAttribute('id'));
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await page.waitForTimeout(500);
     await expect(card).toBeVisible();
     await expect(page.locator('a[href="#profile"]')).toBeFocused();

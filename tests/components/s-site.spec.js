@@ -342,15 +342,18 @@ test.describe('site-search', () => {
   test('hotkey is page-level: opens the first visible instance, survives removal', async ({ page }) => {
     await load(page, `<site-search id="hidden" hidden><button type="button" data-trigger>A</button></site-search>${SEARCH}`,
       { modules: ['site-search'] });
-    await page.keyboard.press(`${MOD}+k`);
+    // Detect modifier from the browser's navigator.platform rather than Node's
+    // process.platform (Playwright's Desktop Firefox device reports Win32).
+    const mod = await page.evaluate(() => (/Mac|iPhone|iPad|iPod/.test(navigator.platform ?? '') ? 'Meta' : 'Control'));
+    await page.keyboard.press(`${mod}+k`);
     await expect(page.locator('#s')).toHaveAttribute('open', '');
     await expect(page.locator('#hidden')).not.toHaveAttribute('open', '');
-    await page.keyboard.press(`${MOD}+k`);
+    await page.keyboard.press(`${mod}+k`);
     await expect(page.locator('#s')).not.toHaveAttribute('open', '');
 
     // Remove the first-connected instance: the shortcut still works
     await page.evaluate(() => document.getElementById('hidden').remove());
-    await page.keyboard.press(`${MOD}+k`);
+    await page.keyboard.press(`${mod}+k`);
     await expect(page.locator('#s')).toHaveAttribute('open', '');
   });
 

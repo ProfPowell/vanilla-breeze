@@ -447,8 +447,22 @@ test.describe('glossary-index', () => {
     await expect(page.locator('.glossary-jump a[aria-disabled]')).toHaveCount(0);
   });
 
-  test('permalink follows the fragment under <base href> and copies the term URL', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('permalink follows the fragment under <base href> and copies the term URL', async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    } else {
+      // Playwright only supports clipboard-read/write permissions on Chromium.
+      await page.addInitScript(() => {
+        let clip = '';
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (text) => { clip = String(text); },
+            readText: async () => clip,
+          },
+        });
+      });
+    }
     const url = await load(page, INDEX, { base: 'https://cdn.example/', modules: ['glossary-index'], ready: 'glossary-index[data-upgraded]' });
     const link = page.locator('#term-attribute .glossary-permalink');
     await expect(link).toHaveAccessibleName('Copy link to attribute');

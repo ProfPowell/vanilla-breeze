@@ -152,7 +152,10 @@ const BARE = (attrs = '') => `<form data-validate data-submit="fetch" action="/_
 test.describe('V13: a success always says so', () => {
   test('with no success element, a status message appears and the form stays', async ({ page }) => {
     await loadForm(page, BARE());
-    await page.click('#go');
+    // Activate #go from focus so macOS WebKit (which does not focus <button> on click)
+    // starts with focus on the submitter, verifying submit preserves it.
+    await page.locator('#go').focus();
+    await page.keyboard.press('Enter');
     const status = page.locator('[data-form-success]');
     await expect(status).toHaveText('Sent. Thank you.');
     await expect(status).toBeVisible();

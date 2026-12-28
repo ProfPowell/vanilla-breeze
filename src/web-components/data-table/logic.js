@@ -1067,12 +1067,6 @@ class DataTable extends VBElement {
   }
 
   #render() {
-    // First, hide all rows (and their expansion content rows)
-    this.#allRows.forEach(row => {
-      row.setAttribute('data-state-hidden', '');
-      this.#findContentRow(row)?.setAttribute('data-state-hidden', '');
-    });
-
     // Determine which rows to show
     let rowsToShow;
 
@@ -1084,36 +1078,59 @@ class DataTable extends VBElement {
       rowsToShow = this.#filteredRows;
     }
 
-    // Show visible rows and reorder DOM — keep expansion content rows with parents
-    rowsToShow.forEach(row => {
-      row.removeAttribute('data-state-hidden');
-      // Grab the content row before moving the parent (it is the next sibling)
+    const visibleSet = new Set(rowsToShow);
+    const filteredSet = new Set(this.#filteredRows);
+
+    // Capture each parent row's expansion content row before any DOM reordering
+    /** @type {Map<Element, Element>} */
+    const contentRows = new Map();
+    for (const row of this.#allRows) {
       const contentRow = this.#findContentRow(row);
-      this.#tbody.appendChild(row);
-      if (contentRow) {
-        contentRow.removeAttribute('data-state-hidden');
-        this.#tbody.appendChild(contentRow);
-      }
-    });
+      if (contentRow) contentRows.set(row, contentRow);
 
-    // Move hidden filtered rows to end (with their content rows)
-    this.#filteredRows.forEach(row => {
-      if (row.hasAttribute('data-state-hidden')) {
-        const contentRow = this.#findContentRow(row);
-        this.#tbody.appendChild(row);
-        if (contentRow) this.#tbody.appendChild(contentRow);
+      const shouldHide = !visibleSet.has(row);
+      if (shouldHide !== row.hasAttribute('data-state-hidden')) {
+        if (shouldHide) row.setAttribute('data-state-hidden', '');
+        else row.removeAttribute('data-state-hidden');
       }
-    });
+      if (contentRow && shouldHide !== contentRow.hasAttribute('data-state-hidden')) {
+        if (shouldHide) contentRow.setAttribute('data-state-hidden', '');
+        else contentRow.removeAttribute('data-state-hidden');
+      }
+    }
 
-    // Move rows not in filtered set to very end
-    const filtered = new Set(this.#filteredRows);
-    this.#allRows.forEach(row => {
-      if (!filtered.has(row)) {
-        const contentRow = this.#findContentRow(row);
-        this.#tbody.appendChild(row);
-        if (contentRow) this.#tbody.appendChild(contentRow);
+    // Build target order: visible rows, hidden filtered rows, then unfiltered rows
+    /** @type {Element[]} */
+    const ordered = [];
+    /** @param {Element} row */
+    const pushRow = (row) => {
+      ordered.push(row);
+      const contentRow = contentRows.get(row);
+      if (contentRow) ordered.push(contentRow);
+    };
+
+    for (const row of rowsToShow) pushRow(row);
+    for (const row of this.#filteredRows) {
+      if (!visibleSet.has(row)) pushRow(row);
+    }
+    for (const row of this.#allRows) {
+      if (!filteredSet.has(row)) pushRow(row);
+    }
+
+    // Skip DOM reordering when tbody already matches target order; otherwise
+    // batch moves into a single DocumentFragment to avoid per-row reflows.
+    const existing = this.#tbody.children;
+    let orderMatches = existing.length === ordered.length;
+    if (orderMatches) {
+      for (let i = 0; i < ordered.length; i++) {
+        if (existing[i] !== ordered[i]) { orderMatches = false; break; }
       }
-    });
+    }
+    if (!orderMatches) {
+      const frag = document.createDocumentFragment();
+      frag.append(...ordered);
+      this.#tbody.appendChild(frag);
+    }
 
     // Empty state: only meaningful while a filter is active
     if (this.#emptyMessage) {

@@ -45,7 +45,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
-import { usableLocale } from '../../lib/i18n.js';
+import { usableLocale, getFirstDayOfWeek } from '../../lib/i18n.js';
 
 // ── Date utilities ──────────────────────────────────────────────────
 
@@ -110,21 +110,6 @@ function resolveRange(evt, keyISO) {
     }
   }
   return { start, end, startISO: keyISO, endISO: toISO(end), days: Math.round((end.getTime() - start.getTime()) / 86400000) + 1 };
-}
-
-/**
- * First day of the week (0 = Sunday) for a BCP 47 locale. Uses
- * Intl.Locale#getWeekInfo() where shipped, falling back to the older
- * `weekInfo` accessor.
- * @param {string} localeTag
- */
-function getFirstDayOfWeek(localeTag) {
-  try {
-    const locale = /** @type {Intl.Locale & { getWeekInfo?: () => { firstDay: number }, weekInfo?: { firstDay: number } }} */ (new Intl.Locale(localeTag));
-    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
-    if (info) return info.firstDay % 7;
-  } catch { /* fallback */ }
-  return 0;
 }
 
 let detailIdCounter = 0;

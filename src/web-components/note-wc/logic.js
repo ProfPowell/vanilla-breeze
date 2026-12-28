@@ -104,9 +104,10 @@ class NoteWC extends VBElement {
       this.appendChild(btn);
     }
     btn.setAttribute('aria-label', this.#label(this.#inSelectionMenu ? 'add' : 'view'));
-    this.listen(btn, 'click', this.#inSelectionMenu
-      ? () => this.#handleSelectionNote()
-      : () => this.#handlePageNote());
+    const actionBtn = btn;
+    this.listen(actionBtn, 'click', this.#inSelectionMenu
+      ? () => this.#handleSelectionNote(actionBtn)
+      : () => this.#handlePageNote(actionBtn));
   }
 
   teardown() {
@@ -132,8 +133,11 @@ class NoteWC extends VBElement {
       opener ?? /** @type {HTMLElement | null} */ (document.activeElement));
   }
 
-  /** Selection-menu mode: highlight + open note panel */
-  #handleSelectionNote() {
+  /**
+   * Selection-menu mode: highlight + open note panel
+   * @param {HTMLElement | null} [trigger]
+   */
+  #handleSelectionNote(trigger = null) {
     const menu = /** @type {any} */ (this.closest('selection-menu'));
     if (!menu) return;
 
@@ -141,7 +145,8 @@ class NoteWC extends VBElement {
     if (!sel) return;
 
     const target = sel.target;
-    const opener = /** @type {HTMLElement | null} */ (document.activeElement);
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const opener = active && active !== document.body ? active : trigger;
 
     if (!target.hasAttribute('data-highlights-init')) {
       target.setAttribute('data-highlights', '');
@@ -181,8 +186,11 @@ class NoteWC extends VBElement {
     }
   }
 
-  /** Page-level mode: open the panel for the first highlight on for=id */
-  #handlePageNote() {
+  /**
+   * Page-level mode: open the panel for the first highlight on for=id
+   * @param {HTMLElement | null} [trigger]
+   */
+  #handlePageNote(trigger = null) {
     const forId = this.getAttribute('for');
     const target = forId ? document.getElementById(forId) : null;
     if (!target) return;
@@ -193,8 +201,12 @@ class NoteWC extends VBElement {
     const controller = initHighlights(target);
     const highlights = controller.getHighlights();
     const first = highlights.find(h => h.note) ?? highlights[0];
+    // On WebKit/Safari clicking a <button> leaves document.activeElement on
+    // document.body, so fall back to the trigger button as the opener.
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const opener = active && active !== document.body ? active : trigger;
     // If no highlights exist, do nothing (user needs to highlight first)
-    if (first) this.#showPanel(first, controller, /** @type {HTMLElement | null} */ (document.activeElement));
+    if (first) this.#showPanel(first, controller, opener);
   }
 
   // ---------- Note panel UI ------------------------------------------
@@ -239,7 +251,7 @@ class NoteWC extends VBElement {
 
     const save = () => {
       controller._updateNote(highlight.id, textarea.value.trim());
-      this.#hidePanel();
+      this.#hidePanel({ restoreFocus: true, fromPanel: true });
     };
 
     const saveBtn = document.createElement('button');
@@ -252,7 +264,7 @@ class NoteWC extends VBElement {
     cancelBtn.type = 'button';
     cancelBtn.className = 'hn-action';
     cancelBtn.textContent = this.#label('cancel');
-    cancelBtn.addEventListener('click', () => this.#hidePanel());
+    cancelBtn.addEventListener('click', () => this.#hidePanel({ restoreFocus: true, fromPanel: true }));
 
     actions.append(saveBtn, cancelBtn);
     panel.appendChild(actions);
@@ -337,10 +349,11 @@ class NoteWC extends VBElement {
     };
   }
 
-  #hidePanel({ restoreFocus = true } = {}) {
+  #hidePanel({ restoreFocus = true, fromPanel = false } = {}) {
     if (!this.#panel) return;
-    // Only a panel that held focus hands it back.
-    const restore = this.#panel.contains(document.activeElement) ? this.#focusRestorer() : null;
+    // Only a panel that held focus (or closed via its own Save/Cancel buttons,
+    // which WebKit does not focus on mousedown) hands focus back.
+    const restore = (fromPanel || this.#panel.contains(document.activeElement)) ? this.#focusRestorer() : null;
     document.removeEventListener('pointerdown', this.#onOutsideClick);
     this.#panel.remove();
     this.#panel = null;

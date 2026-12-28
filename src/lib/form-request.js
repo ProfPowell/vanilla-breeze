@@ -708,7 +708,8 @@ const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
  */
 const REFUSED_HEADERS = new Set([
   'accept', 'accept-charset', 'accept-encoding', 'access-control-request-headers',
-  'access-control-request-method', 'connection', 'content-length', 'content-type', 'cookie',
+  'access-control-request-method', 'access-control-request-private-network',
+  'connection', 'content-length', 'content-type', 'cookie',
   'cookie2', 'date', 'dnt', 'expect', 'host', 'keep-alive', 'origin', 'referer', 'set-cookie',
   'te', 'trailer', 'transfer-encoding', 'upgrade', 'via',
 ]);

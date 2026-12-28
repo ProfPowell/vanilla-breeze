@@ -197,12 +197,20 @@ test.describe('OTP', () => {
     expect(r).toEqual({ type: 'text', empty: false, partial: false, full: true });
   });
 
-  test('labelled group, hint description, autocomplete on first digit', async ({ page }) => {
+  test('labelled group, hint description, autocomplete on first digit', async ({ page, browserName }) => {
     await load(page, OTP);
     const group = page.getByRole('group', { name: 'Verification code' });
     await expect(group).toBeVisible();
-    // Chromium's own computation (Playwright's matcher skips <output> text)
-    expect(await axDescription(page, '#ff .otp-wrapper')).toBe('Check your SMS.');
+    if (browserName === 'chromium') {
+      // Chromium's own computation (Playwright's matcher skips <output> text)
+      expect(await axDescription(page, '#ff .otp-wrapper')).toBe('Check your SMS.');
+    } else {
+      const desc = await page.locator('#ff .otp-wrapper').evaluate((el) => {
+        const ids = (el.getAttribute('aria-describedby') || '').trim().split(/\s+/).filter(Boolean);
+        return ids.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ');
+      });
+      expect(desc).toBe('Check your SMS.');
+    }
     const digits = page.locator('#ff .otp-digit');
     await expect(digits).toHaveCount(4);
     await expect(digits.first()).toHaveAttribute('autocomplete', 'one-time-code');
@@ -385,7 +393,8 @@ test('reconnect keeps invalid state and eager re-validation consistent', async (
   await expect(page.locator('#n')).not.toHaveAttribute('aria-invalid', 'true');
 });
 
-test('forced colors: state icons use system colours', async ({ page }) => {
+test('forced colors: state icons use system colours', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit does not implement CSS forced-colors / forced-color-adjust');
   await page.emulateMedia({ forcedColors: 'active' });
   await load(page, `<form-field id="ff"><label for="n">Name</label><input id="n" required>
     <output class="error"></output></form-field>`);

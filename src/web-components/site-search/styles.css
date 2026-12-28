@@ -51,11 +51,13 @@ site-search {
     animation: vb-fade-in var(--motion-enter-duration) var(--ease-out);
   }
 
-  /* Search landmark: passes the dialog's column layout through */
+  /* Search landmark: passes the dialog's column layout through.
+     Use flex-basis: auto (not flex: 1 / 0%) so intrinsic-height <dialog>
+     does not collapse .search to 0px in WebKit. */
   .search {
     display: flex;
     flex-direction: column;
-    flex: 1;
+    flex: 0 1 auto;
     min-block-size: 0;
   }
 
@@ -77,7 +79,7 @@ site-search {
   }
 
   /* Empty dialog: the footer's rule is the only divider */
-  .search:not(:has(~ .browse)):has(> .search-status:empty):has(> .results:empty) > .input-wrapper {
+  .search[data-empty] > .input-wrapper {
     border-block-end: 0;
   }
 
@@ -85,6 +87,7 @@ site-search {
   .input-wrapper {
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: var(--size-s);
     padding: var(--size-m) var(--size-l);
     border-block-end: var(--border-width-thin) solid var(--color-border);
@@ -151,7 +154,8 @@ site-search {
 
   /* --- Results --- */
   .results {
-    flex: 1;
+    flex: 0 1 auto;
+    min-block-size: 0;
     overflow-y: auto;
     padding: var(--size-xs);
 
@@ -203,6 +207,7 @@ site-search {
 
   /* --- Browse: other ways in, shown while there are no results --- */
   .browse {
+    flex-shrink: 0;
     padding: var(--size-s) var(--size-l) var(--size-m);
   }
 
@@ -252,6 +257,7 @@ site-search {
   /* --- Footer --- */
   .footer {
     display: flex;
+    flex-shrink: 0;
     justify-content: space-between;
     align-items: center;
     gap: var(--size-m);

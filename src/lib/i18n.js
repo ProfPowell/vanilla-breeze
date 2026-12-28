@@ -114,6 +114,45 @@ export function usableLocale(tag, fallback = 'en-US') {
   }
 }
 
+// CLDR first-day-of-week regions for engines without Intl.Locale weekInfo (e.g. Firefox).
+// World default (001) is Monday (1); list Sunday (0), Saturday (6), and Friday (5) regions.
+const SUNDAY_WEEK_REGIONS = new Set([
+  'AS', 'AR', 'BD', 'BO', 'BR', 'BS', 'BW', 'BZ', 'CA', 'CO', 'DO', 'ET',
+  'GT', 'GU', 'HK', 'HN', 'ID', 'IL', 'IN', 'JM', 'JP', 'KE', 'KH', 'KR',
+  'LA', 'MH', 'MM', 'MO', 'MT', 'MX', 'MZ', 'NI', 'NP', 'PA', 'PE', 'PH',
+  'PK', 'PR', 'PT', 'PY', 'SA', 'SG', 'SV', 'TH', 'TT', 'TW', 'UM', 'US',
+  'VE', 'VI', 'VN', 'WS', 'ZA', 'ZW',
+]);
+const SATURDAY_WEEK_REGIONS = new Set([
+  'AE', 'AF', 'BH', 'DJ', 'DZ', 'EG', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM',
+  'QA', 'SD', 'SY', 'YE',
+]);
+
+/**
+ * First day of the week (0 = Sunday … 6 = Saturday) for a BCP 47 locale.
+ * Uses Intl.Locale#getWeekInfo() where shipped, falling back to the older
+ * `weekInfo` accessor and then CLDR region defaults (for Firefox).
+ * @param {string} localeTag
+ * @returns {number}
+ */
+export function getFirstDayOfWeek(localeTag) {
+  try {
+    const loc = /** @type {Intl.Locale & { getWeekInfo?: () => { firstDay: number }, weekInfo?: { firstDay: number } }} */ (
+      new Intl.Locale(localeTag)
+    );
+    const info = typeof loc.getWeekInfo === 'function' ? loc.getWeekInfo() : loc.weekInfo;
+    if (info && Number.isInteger(info.firstDay)) return info.firstDay % 7;
+    const region = loc.maximize?.().region;
+    if (region) {
+      if (SUNDAY_WEEK_REGIONS.has(region)) return 0;
+      if (SATURDAY_WEEK_REGIONS.has(region)) return 6;
+      if (region === 'MV') return 5;
+      return 1;
+    }
+  } catch { /* fallback */ }
+  return 0;
+}
+
 // ============================================================
 // VbI18n — String Swap Manager
 // Exported for application use, not auto-initialized.

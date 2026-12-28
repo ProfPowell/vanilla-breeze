@@ -511,6 +511,9 @@ class ReaderView extends VBElement {
       return Math.min(1, Math.max(0, -rect.top / span));
     }
     if (!this.#pager) return 0;
+    if (this.#programmaticScroll) {
+      return this.#totalPages > 1 ? this.#page / (this.#totalPages - 1) : 0;
+    }
     const max = this.#pager.scrollWidth - this.#pager.clientWidth;
     return max > 0 ? this.#scrollPos() / max : 0;
   }

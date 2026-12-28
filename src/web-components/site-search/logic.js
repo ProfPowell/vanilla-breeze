@@ -171,9 +171,13 @@ class SiteSearch extends VBElement {
   /** @type {HTMLInputElement} */
   #input = /** @type {*} */ (null);
   /** @type {HTMLElement} */
+  #searchEl = /** @type {*} */ (null);
+  /** @type {HTMLElement} */
   #resultsList = /** @type {*} */ (null);
   /** Authored <nav data-browse>, moved into the dialog while upgraded. @type {HTMLElement|null} */
   #browse = null;
+  /** Wrapper holding the browse heading + nav inside the dialog. @type {HTMLElement|null} */
+  #browseWrap = null;
   /** @type {HTMLElement} */
   #status = /** @type {*} */ (null);
   /** @type {any[]} */
@@ -211,10 +215,12 @@ class SiteSearch extends VBElement {
     // reconnect's setup() finds it again
     if (this.#browse) this.append(this.#browse);
     this.#browse = null;
+    this.#browseWrap = null;
     // Remove the rendered dialog so a reconnect's setup() doesn't stack a
     // second one (the trigger is find-or-create and safely reused)
     this.#dialog?.remove();
     this.#dialog = /** @type {*} */ (null);
+    this.#searchEl = /** @type {*} */ (null);
   }
 
   /** @param {keyof typeof LABELS} key */
@@ -306,25 +312,27 @@ class SiteSearch extends VBElement {
 
     const kbd = (/** @type {string} */ t) => h('kbd', {}, [t]);
 
+    this.#searchEl = h('search', { class: 'search' }, [
+      h('div', { class: 'input-wrapper' }, [
+        h('icon-wc', { name: 'search', class: 'icon' }),
+        this.#input,
+        // A real button: on a touch screen there is no Esc key to press
+        h('button', { type: 'button', class: 'shortcut', 'aria-label': this.#label('dismiss') }, [
+          h('kbd', {}, ['Esc']),
+          h('icon-wc', { name: 'x', size: 'sm' }),
+        ]),
+      ]),
+      this.#status,
+      this.#resultsList,
+    ]);
+
     this.#dialog = /** @type {HTMLDialogElement} */ (h('dialog', {
       class: 'dialog',
       id: dialogId,
       'aria-label': this.#label('dialog'),
     }, [
       // The input, status and results sit in a search landmark
-      h('search', { class: 'search' }, [
-        h('div', { class: 'input-wrapper' }, [
-          h('icon-wc', { name: 'search', class: 'icon' }),
-          this.#input,
-          // A real button: on a touch screen there is no Esc key to press
-          h('button', { type: 'button', class: 'shortcut', 'aria-label': this.#label('dismiss') }, [
-            h('kbd', {}, ['Esc']),
-            h('icon-wc', { name: 'x', size: 'sm' }),
-          ]),
-        ]),
-        this.#status,
-        this.#resultsList,
-      ]),
+      this.#searchEl,
       h('div', { class: 'footer' }, [
         h('span', { class: 'hint' }, [
           kbd('↑'), kbd('↓'), ` ${this.#label('navigate')} `,
@@ -346,10 +354,12 @@ class SiteSearch extends VBElement {
       const title = this.#browse.getAttribute('aria-label') || this.#label('browse');
       this.#browse.setAttribute('aria-label', title);
       const heading = h('p', { class: 'browse-title', 'aria-hidden': 'true' }, [title]);
-      this.#dialog.querySelector('.search')?.after(h('div', { class: 'browse' }, [heading, this.#browse]));
+      this.#browseWrap = h('div', { class: 'browse' }, [heading, this.#browse]);
+      this.#dialog.querySelector('.search')?.after(this.#browseWrap);
     }
 
     this.appendChild(this.#dialog);
+    this.#syncEmpty();
   }
 
   #bindEvents() {
@@ -461,6 +471,16 @@ class SiteSearch extends VBElement {
   /** @param {string} text */
   #setStatus(text) {
     if (this.#status) this.#status.textContent = text;
+    this.#syncEmpty();
+  }
+
+  /** Toggle data-empty on .search so WebKit does not miss :has(:empty) invalidation. */
+  #syncEmpty() {
+    if (!this.#searchEl) return;
+    const hasBrowse = Boolean(this.#browseWrap && !this.#browseWrap.hidden);
+    const hasStatus = Boolean(this.#status?.textContent);
+    const hasResults = Boolean(this.#resultsList?.childElementCount);
+    this.#searchEl.toggleAttribute('data-empty', !hasBrowse && !hasStatus && !hasResults);
   }
 
   /** @param {string} query */
@@ -529,6 +549,7 @@ class SiteSearch extends VBElement {
 
     this.#resultsList.replaceChildren(...items);
     this.#input.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+    if (this.#browseWrap) this.#browseWrap.hidden = items.length > 0;
 
     if (!this.#input.value.trim()) {
       this.#setStatus('');
@@ -621,6 +642,7 @@ class SiteSearch extends VBElement {
       this.#input.setAttribute('aria-expanded', 'false');
     }
     this.#resultsList?.replaceChildren();
+    if (this.#browseWrap) this.#browseWrap.hidden = false;
     this.#setStatus('');
 
     // Return focus to trigger

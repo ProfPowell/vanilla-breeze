@@ -403,6 +403,7 @@ class TimePicker extends VBElement {
 
     this.appendChild(this.#trigger);
 
+    this.listen(this.#iconBtn, 'mousedown', (e) => e.preventDefault());
     this.listen(this.#iconBtn, 'click', (e) => {
       e.stopPropagation();
       this.#isOpen ? this.#close() : this.#open();
@@ -461,6 +462,14 @@ class TimePicker extends VBElement {
     this.#segments = /** @type {HTMLElement[]} */ ([...this.#panel.querySelectorAll('.time-spinner, .period-toggle')]);
 
     this.appendChild(this.#panel);
+
+    // Keep focus inside the component when clicking panel controls: WebKit/Safari
+    // does not focus <button> on mousedown, so blurring the text input would fire
+    // focusout with relatedTarget === null and close the panel before click fires.
+    this.listen(this.#panel, 'mousedown', (e) => {
+      const target = /** @type {Element} */ (e.target);
+      if (target.closest('button') || !target.closest('[tabindex="0"]')) e.preventDefault();
+    });
 
     for (const spinner of this.#spinners) {
       this.listen(spinner.incBtn, 'click', () => this.#adjust(spinner, spinner.delta, 'pointer'));

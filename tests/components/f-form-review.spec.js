@@ -213,7 +213,10 @@ test.describe('focus', () => {
       window.__blurs = 0;
       document.getElementById('q').addEventListener('blur', () => window.__blurs++);
     });
-    await page.click('#go');
+    // Activate #go via keyboard so #go actually holds focus before submit on
+    // macOS WebKit too (where clicking <button> leaves focus on <body>).
+    await page.locator('#go').focus();
+    await page.keyboard.press('Enter');
     await expect(page.locator('#go')).toBeFocused();
     expect(await page.evaluate(() => window.__blurs)).toBe(0);
   });

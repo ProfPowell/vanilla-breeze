@@ -503,15 +503,33 @@ test('an enhanced form\'s own summary still waits for an error before it shows',
 
 // ── How the answer is read ───────────────────────────────────────────
 
-test('[F-R1] an answer in another encoding is read as the browser would read the page', async ({ page }) => {
+test('[F-R1] an answer in another encoding is read as the browser would read the page', async ({ page, browserName }) => {
   const body = '<form id="f" action="/__form/ok" method="post" data-submit="fetch"><p id="msg">Grüße prüfen</p><button id="go">Send</button></form>';
   for (const [type, bytes] of [
     ['text/html; charset=iso-8859-1', Buffer.from(body, 'latin1')],
     ['text/html', Buffer.from(`<!doctype html><meta charset="windows-1252">${body}`, 'latin1')],
   ]) {
-    await page.unroute('**/__form/latin');
-    await page.route('**/__form/latin', (route) => route.fulfill({ status: 422, headers: { 'content-type': /** @type {string} */ (type) }, body: /** @type {Buffer} */ (bytes) }));
-    await loadForm(page, FORM('/__form/latin'));
+    if (browserName === 'webkit') {
+      // Playwright's WebKit route.fulfill strips `; charset=...` from Content-Type
+      // headers, so return a real WHATWG Response with the exact header and bytes.
+      await loadForm(page, FORM('/__form/latin'));
+      await page.evaluate(({ ct, raw }) => {
+        const origFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+          if (url.includes('/__form/latin')) {
+            const res = new Response(new Uint8Array(raw), { status: 422, headers: { 'content-type': ct } });
+            Object.defineProperty(res, 'url', { value: new URL('/__form/latin', location.href).href });
+            return Promise.resolve(res);
+          }
+          return origFetch(input, init);
+        };
+      }, { ct: /** @type {string} */ (type), raw: [.../** @type {Buffer} */ (bytes)] });
+    } else {
+      await page.unroute('**/__form/latin');
+      await page.route('**/__form/latin', (route) => route.fulfill({ status: 422, headers: { 'content-type': /** @type {string} */ (type) }, body: /** @type {Buffer} */ (bytes) }));
+      await loadForm(page, FORM('/__form/latin'));
+    }
     await page.click('#go');
     await expect(page.locator('#f #msg')).toHaveText('Grüße prüfen');
   }

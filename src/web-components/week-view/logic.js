@@ -37,7 +37,7 @@
 
 import { VBElement } from '../../lib/vb-element.js';
 import { registerComponent } from '../../lib/bundle-registry.js';
-import { usableLocale } from '../../lib/i18n.js';
+import { usableLocale, getFirstDayOfWeek } from '../../lib/i18n.js';
 import { parseTime, parseDuration, layoutColumns, eventLabel, DEFAULT_DURATION_MINUTES, SPAN_STYLE_PROPS, sharesHalfHour } from '../../lib/time-grid.js';
 
 const NAV_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -45,9 +45,6 @@ const REBUILD_ATTRS = [
   'data-start-date', 'data-days', 'data-start-hour', 'data-end-hour',
   'data-label-time', 'data-label-continues',
 ];
-/** Regions whose week starts on Sunday, for engines without Intl weekInfo. */
-const SUNDAY_REGIONS = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'KR', 'TW', 'HK', 'PH', 'IL', 'IN', 'ZA', 'SA', 'PE', 'CO', 'VE', 'GT', 'HN', 'NI', 'PA', 'PR', 'DO', 'AR']);
-
 
 /** @param {Date} d */
 function toISO(d) {
@@ -58,29 +55,12 @@ function toISO(d) {
 }
 
 /**
- * Locale's first day of the week, 1 (Monday) … 7 (Sunday).
- * @param {string} locale
- * @returns {number}
- */
-function firstDayOfWeek(locale) {
-  try {
-    const loc = /** @type {any} */ (new Intl.Locale(locale));
-    const info = typeof loc.getWeekInfo === 'function' ? loc.getWeekInfo() : loc.weekInfo;
-    if (info && Number.isInteger(info.firstDay)) return info.firstDay;
-    const region = loc.maximize?.().region;
-    return region && SUNDAY_REGIONS.has(region) ? 7 : 1;
-  } catch {
-    return 1;
-  }
-}
-
-/**
  * First day of the week containing `today`, aligned to the locale.
  * @param {string} locale
  * @param {Date} today
  */
 function weekStart(locale, today) {
-  const first = firstDayOfWeek(locale) % 7; // JS getDay(): 0 = Sunday
+  const first = getFirstDayOfWeek(locale); // JS getDay(): 0 = Sunday
   const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   d.setDate(d.getDate() - ((d.getDay() - first + 7) % 7));
   return d;

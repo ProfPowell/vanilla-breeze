@@ -33,7 +33,9 @@ test('[F-K1] it stays when the user only passes through, and goes when they edit
   await page.focus('#email');
   await page.focus('#name');
   await expect(page.locator('#email-error')).toHaveText('That address is already registered.');
-  await page.locator('#email').pressSequentially('x');
+  // Use fill() with a valid email rather than pressSequentially('x'), which in
+  // WebKit replaces selected input text with 'x' and triggers type="email" validation.
+  await page.locator('#email').fill('other@example.com');
   await expect(page.locator('#email-error')).toHaveText('');
   await expect(field(page, 'email')).not.toHaveAttribute('data-invalid', /.*/);
 });
@@ -69,7 +71,7 @@ test('[F-K1] the control is described by the message while it is held, and not a
   await expect(page.locator('#email')).toHaveAttribute('aria-describedby', 'email-error');
   // The server's words are not a validity of the control: the browser has nothing to report.
   expect(await page.locator('#email').evaluate((el) => /** @type {HTMLInputElement} */ (el).validity.valid)).toBe(true);
-  await page.locator('#email').pressSequentially('x');
+  await page.locator('#email').fill('other@example.com');
   await expect(page.locator('#email')).not.toHaveAttribute('aria-invalid', /.*/);
   await expect(page.locator('#email')).not.toHaveAttribute('aria-describedby', /.*/);
 });

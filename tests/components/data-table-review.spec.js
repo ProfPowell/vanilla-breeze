@@ -93,10 +93,11 @@ test.describe('sort headers and indicator', () => {
     expect(await indicator(page, 0)).toContain('⇅');
   });
 
-  test('keyboard: Tab to the header button, Enter and Space sort; focus ring visible', async ({ page }) => {
+  test('keyboard: Tab to the header button, Enter and Space sort; focus ring visible', async ({ page, browserName }) => {
     await load(page, BASIC);
     await page.locator('#dt [data-filter-input]').focus();
-    await page.keyboard.press('Tab');
+    // On macOS WebKit without Full Keyboard Access, Option+Tab reaches <button>.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     const focused = await page.evaluate(() => {
       const el = document.activeElement;
       return { tag: el.tagName, inTh: el.parentElement?.tagName, outline: getComputedStyle(el).outlineStyle };
