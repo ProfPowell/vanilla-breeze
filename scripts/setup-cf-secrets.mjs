@@ -418,6 +418,9 @@ async function main(argv) {
     console.log('── Section 1: Page Signing (Required for CF Pages builds) ──');
     console.log('scripts/sign-pages.js fails closed under CF_PAGES=1 unless VB_PRIVATE_KEY_JWK');
     console.log('or VB_ALLOW_DEMO_KEY=1 is configured.');
+    console.log('Note: `wrangler pages secret put` sets Production secrets only. Preview');
+    console.log('deployments (including `main` and PR branches) still run with CF_PAGES=1');
+    console.log('and need VB_ALLOW_DEMO_KEY=1 configured in the Preview environment.');
     console.log('  [A] Generate a fresh production ECDSA P-256 JWK keypair (recommended)');
     console.log('  [B] Keep demo signing for now (prints VB_ALLOW_DEMO_KEY=1 instructions)');
     console.log('  [C] Skip\n');
@@ -465,7 +468,8 @@ async function main(argv) {
       console.log('\n  Important follow-up for Page Signing:');
       console.log(`    1. Commit ${relPath} so browsers can verify /.well-known/content-keys/${kid}.jwk`);
       console.log('       (and optionally register it in site/src/pages/.well-known/content-authenticity.json).');
-      console.log(`    2. Set VB_ALLOW_DEMO_KEY=1 in Preview so preview branches build without the prod key:`);
+      console.log('    2. Set VB_ALLOW_DEMO_KEY=1 in Preview ONLY (not Production) so `main` and PR preview');
+      console.log('       branches build with the demo key while Production stays fail-closed on VB_PRIVATE_KEY_JWK:');
       console.log(`       Cloudflare Dashboard → Workers & Pages → ${opts.project} → Settings → Variables and Secrets → Preview\n`);
     } else if (signingChoice === 'b') {
       choseDemoSigning = true;
@@ -475,7 +479,9 @@ async function main(argv) {
       console.log('    • Note: plain build-time env vars for Preview/Production are configured in the');
       console.log(`      Cloudflare Dashboard, or as a secret via: npx wrangler pages secret put VB_ALLOW_DEMO_KEY --project-name=${opts.project}\n`);
     } else {
-      console.log('  Skipped page signing configuration.\n');
+      remindPreviewDemoKey = true;
+      console.log('  Skipped page signing configuration.');
+      console.log('  Reminder: ensure VB_ALLOW_DEMO_KEY=1 is set in Preview so preview branches build.\n');
     }
 
     /* ── Section 2: Analytics Stats Auth ── */
@@ -655,8 +661,9 @@ async function main(argv) {
   }
 
   if (remindPreviewDemoKey) {
-    console.log('\nPreview environment reminder:');
-    console.log(`  • Set VB_ALLOW_DEMO_KEY=1 in Cloudflare Dashboard → Workers & Pages → ${opts.project} → Settings → Variables and Secrets → Preview`);
+    console.log('\nPreview environment reminder (required for `main` & PR preview builds):');
+    console.log(`  • Set VB_ALLOW_DEMO_KEY=1 in Preview ONLY (leave Production unset):`);
+    console.log(`    Cloudflare Dashboard → Workers & Pages → ${opts.project} → Settings → Variables and Secrets → Preview`);
   } else if (choseDemoSigning) {
     console.log('\nDemo signing reminder:');
     console.log(`  • Add VB_ALLOW_DEMO_KEY=1 to BOTH Preview and Production in Cloudflare Dashboard → Workers & Pages → ${opts.project} → Settings → Variables and Secrets`);
@@ -667,8 +674,7 @@ async function main(argv) {
     console.log(`  git add ${createdPublicJwkRelPath}`);
     console.log(`  git commit -m "chore(keys): publish content signing public key ${createdKid}"`);
   }
-  console.log('  git merge --ff-only feat/hardening-port-0.7');
-  console.log('  git push origin work/next:main');
+  console.log('  git push origin main');
   console.log('  npm run audit:deploy');
   console.log('  curl -i https://vanilla-breeze.com/api/analytics/stats');
   console.log('  curl -i -H "Authorization: Bearer <VB_ADMIN_TOKEN>" https://vanilla-breeze.com/api/analytics/stats');

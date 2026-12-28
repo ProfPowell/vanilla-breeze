@@ -80,7 +80,7 @@ and is only placed into the deploy tree by `build:site-assets`.
 
 Cloudflare Pages Functions and page-signing scripts **fail closed** when
 required security configuration is absent. Configure these in the Cloudflare
-Pages dashboard (Settings → Environment variables) or with
+Pages dashboard (Settings → Variables and Secrets) or with
 `wrangler pages secret put <NAME>`:
 
 | Variable | Consumer | Required? | Purpose & fail-closed behavior |
@@ -91,7 +91,25 @@ Pages dashboard (Settings → Environment variables) or with
 | `GO_ALLOWED_ORIGINS` | `functions/_lib/go/guard.js` | Optional (cross-origin `/go/*` clients) | Comma-separated list of allowed HTTP(S) origins (e.g., `https://vanilla-breeze.com,https://staging.vanilla-breeze.com`) for cross-site requests to `/go/contact`, `/go/newsletter/*`, and `/go/notify/*`. Empty by default (first-party / same-origin only); malformed entries and `null` are ignored, and unlisted cross-site browser requests are refused. |
 | `CONTACT_TO` | `functions/_lib/go/contact.js` | Required for `POST /go/contact` | Server-owned recipient address for public contact form submissions (never accepted from client payloads). **Fails closed with `503` if unset or if no mail transport (`RESEND_API_KEY`+`RESEND_FROM` or `GO_EMAIL_RECORD_ONLY=1`) is configured.** |
 | `VB_PRIVATE_KEY_JWK` | `scripts/sign-pages.js` | Required in CI / CF Pages when signing pages | Accepts either an inline ECDSA P-256 JWK JSON string (recommended for Cloudflare Pages Secrets — detected when the trimmed value starts with `{`) or a file path to a production JWK private key file used to sign `[data-signable]` HTML pages (`vb:hash`, `vb:signature`, `vb:signature-algorithm`, `<link rel="author-key">`). **When `CF_PAGES=1` or `CI=true`, `sign-pages.js` exits non-zero if unset, malformed, or carrying demo key metadata (unless `VB_ALLOW_DEMO_KEY=1`).** Local dev falls back to `scripts/demo-keys/vb-release-demo.private.jwk`. |
-| `VB_ALLOW_DEMO_KEY` | `scripts/sign-pages.js` | Optional (`1` for preview/demo builds only) | Set `VB_ALLOW_DEMO_KEY=1` to explicitly allow `scripts/sign-pages.js` to fall back to the committed public demo key in CI or Cloudflare Pages preview builds. Never enable in production signing environments. |
+| `VB_ALLOW_DEMO_KEY` | `scripts/sign-pages.js` | Required (`1`) in Cloudflare Pages **Preview** (unless a preview key is set) | Set `VB_ALLOW_DEMO_KEY=1` in the **Preview** environment only so `main` and PR preview builds fall back to the committed public demo key without exposing `VB_PRIVATE_KEY_JWK`. Also set on GitHub Actions CI build steps. Never enable in Production. |
+
+#### Preview vs. Production page signing
+
+Because `production` is the Cloudflare Pages Production branch and every other
+branch (`main` and PRs included) builds as a **Preview** deployment, Cloudflare
+sets `CF_PAGES=1` in **both** environments — while `wrangler pages secret put`
+writes **Production** secrets only. Without preview configuration, `main` and PR
+preview builds fail closed in `scripts/sign-pages.js`:
+
+- **Production:** Provision `VB_PRIVATE_KEY_JWK` via `npm run setup:cf-secrets`
+  (or `npx wrangler pages secret put VB_PRIVATE_KEY_JWK`). Leave
+  `VB_ALLOW_DEMO_KEY` unset so production never silently falls back to the demo
+  key.
+- **Preview:** Set `VB_ALLOW_DEMO_KEY=1` as a plain environment variable scoped
+  to **Preview** only at **Cloudflare Dashboard → Workers & Pages →
+  `vanilla-breeze` → Settings → Variables and Secrets → Preview**.
+- **GitHub Actions CI:** `.github/workflows/ci.yml` sets `VB_ALLOW_DEMO_KEY: '1'`
+  on its build steps because CI artifacts are never deployed.
 
 ```sh
 # Guided interactive setup (generates P-256 JWK keypair & pipes secrets via stdin)
