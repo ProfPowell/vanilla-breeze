@@ -51,6 +51,9 @@ const STATE_CLASSES = new Set([
 /** Custom properties a layout documents as a one-off escape hatch. */
 const ESCAPE_HATCH_PROPS = new Set(['--layout-min', '--layout-threshold', '--layout-content-min']);
 
+const VB_TUNE_SRC_RE = /(?:^|\/)vb-tune(?:\.min)?\.m?js(?:[?#]|$)/i;
+const VB_TUNE_MESSAGE = 'Leftover vb-tune dev script: apply its token/attribute patch to your source CSS/HTML and remove the <script> tag before shipping';
+
 /** @param {string} url */
 const documentation = (url, description) => ({ description, url });
 
@@ -176,6 +179,30 @@ export class KnownDataAttribute extends Rule {
   }
 }
 
+export class NoVbTune extends Rule {
+  documentation() {
+    return documentation(`${DOCS}/labs/vb-tune/`, 'vb-tune is a dev-only live tuning panel. Apply its patch to your source CSS/HTML and remove the <script> tag and <vb-tune-panel> before shipping.');
+  }
+
+  setup() {
+    this.on('dom:ready', (event) => {
+      for (const script of event.document.querySelectorAll('script')) {
+        const src = String(script.getAttributeValue('src') ?? '');
+        const hasTuneSrc = VB_TUNE_SRC_RE.test(src);
+        const hasTuneAttrs = script.hasAttribute('data-tokens') && script.hasAttribute('data-attrs');
+        const hasAnyTuneAttr = script.hasAttribute('data-tokens') || script.hasAttribute('data-attrs');
+        if (hasTuneSrc || hasTuneAttrs || (hasAnyTuneAttr && /vb-tune/i.test(src))) {
+          this.report(script, VB_TUNE_MESSAGE);
+        }
+      }
+
+      for (const panel of event.document.querySelectorAll('vb-tune-panel')) {
+        this.report(panel, VB_TUNE_MESSAGE);
+      }
+    });
+  }
+}
+
 export const rules = {
   'vb/no-div': NoDiv,
   'vb/no-inline-style': NoInlineStyle,
@@ -184,4 +211,5 @@ export const rules = {
   'vb/use-form-field': UseFormField,
   'vb/layout-attribute': LayoutAttribute,
   'vb/known-data-attribute': KnownDataAttribute,
+  'vb/no-vb-tune': NoVbTune,
 };

@@ -5,7 +5,7 @@ import { defineConfig, devices } from 'playwright/test';
 // Desktop continues to run the full 278-spec component suite.
 const MOBILE_TEST_MATCH = [
   /tests[\\/]visual[\\/].*\.spec\.js$/,
-  /tests[\\/]components[\\/](?:a11y-|.*layout|.*mobile|.*nav|homepage|journal-|split-surface|s-slide-stepper-split|popover-layer|p-pop-over|definition-popover|dropdown|combo-box|f-fab-stack|p-page-tour|page-tour|page-tools|p-toc-tools-print|p-pager-tracker|button-theme-parity|c-browser-window-contrast|i-theme-form-contrast|color-picker-review|d-details-dialog-review|f-figure-footer-review|form-contract|form-events|gh-geo-map-review|gh-heading-links-review|qr-reader-reading|s-doc-native|social-embed|style-k1|t-tab-set|t-tables|t-theme-text|topic-index|util-v3|uy-youtube).*\.spec\.js$/,
+  /tests[\\/]components[\\/](?:a11y-|.*layout|.*mobile|.*nav|homepage|journal-|split-surface|s-slide-stepper-split|popover-layer|p-pop-over|definition-popover|dropdown|combo-box|f-fab-stack|p-page-tour|page-tour|page-tools|p-toc-tools-print|p-pager-tracker|button-theme-parity|c-browser-window-contrast|i-theme-form-contrast|color-picker-review|d-details-dialog-review|f-figure-footer-review|form-contract|form-events|gh-geo-map-review|gh-heading-links-review|qr-reader-reading|s-doc-native|social-embed|style-k1|t-tab-set|t-tables|t-theme-text|topic-index|util-v3|uy-youtube|vb-tune).*\.spec\.js$/,
 ];
 
 export default defineConfig({

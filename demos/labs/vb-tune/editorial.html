@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-fluid data-mode="dark">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fluid Rhythm in CSS Systems — Editorial (vb-tune Dogfood)</title>
+  <link rel="stylesheet" href="/cdn/vanilla-breeze.css"/>
+  <script type="module" src="/cdn/vanilla-breeze.js"></script>
+  <script type="module" src="/src/labs/vb-tune.js"
+    data-tokens="--measure-normal --size-unit --sidebar-width --chroma-surface-tint"
+    data-attrs="main:data-layout-gap main:data-layout-sidebar-width article:data-layout-measure aside:data-canvas"></script>
+  <style>
+    body {
+      margin: 0;
+      background: var(--color-background);
+      color: var(--color-text);
+    }
+    header.masthead {
+      border-block-end: 1px solid var(--color-border);
+      padding-block: var(--size-l);
+    }
+    main {
+      inline-size: 100%;
+      padding-block: var(--size-xl);
+      padding-inline: var(--size-m);
+      max-inline-size: var(--content-wide, 80rem);
+      margin-inline: auto;
+    }
+    nav.toc {
+      padding: var(--size-m);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-m);
+      background: var(--color-surface);
+      align-self: start;
+    }
+    nav.toc ol {
+      margin: var(--size-s) 0 0;
+      padding-inline-start: var(--size-l);
+    }
+    aside.callout {
+      margin-block: var(--size-l);
+    }
+    footer.colophon {
+      border-block-start: 1px solid var(--color-border);
+      padding-block: var(--size-l);
+      color: var(--color-text-muted);
+    }
+  </style>
+</head>
+<body data-layout="page-stack">
+  <header class="masthead">
+    <section data-layout="center" data-layout-max="wide" data-layout-gap="xs">
+      <p><small>Engineering Notes · Issue 14</small></p>
+      <h1>Fluid Rhythm and Tokenized Measures in Modern CSS</h1>
+    </section>
+  </header>
+
+  <main data-layout="sidebar" data-layout-gap="xl" data-layout-sidebar-width="normal">
+    <nav class="toc" aria-label="Table of contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#fluid-units">Fluid spacing units</a></li>
+        <li><a href="#reading-measure">Calibrating reading measure</a></li>
+        <li><a href="#surface-tint">Tinted dark surfaces</a></li>
+      </ol>
+    </nav>
+
+    <article data-layout="prose" data-layout-measure="normal">
+      <p>
+        Long-form technical writing benefits from quiet typographic defaults that adapt
+        smoothly from mobile screens to ultrawide monitors without abrupt breakpoint jumps.
+      </p>
+
+      <h2 id="fluid-units">Fluid spacing units</h2>
+      <p>
+        With <code>data-fluid</code> active on the root element, <code>--size-unit</code>
+        becomes a viewport-responsive <code>clamp()</code> expression. Every derived gap,
+        padding, and vertical rhythm step scales proportionally from that single root seed.
+      </p>
+
+      <aside class="callout" data-canvas aria-label="Design note">
+        <h3>Why tune the seed instead of individual margins?</h3>
+        <p>
+          Overriding <code>--size-unit</code> tightens or relaxes the entire document grid
+          coherently, keeping headings, callouts, and sidebar gutters in harmonic proportion.
+        </p>
+      </aside>
+
+      <h2 id="reading-measure">Calibrating reading measure</h2>
+      <p>
+        Line length strongly governs comprehension. Switching <code>data-layout-measure</code>
+        between <code>narrow</code>, <code>normal</code>, and <code>wide</code> maps directly
+        to character-based measure tokens, while tuning <code>--measure-normal</code> refines
+        the baseline column width in <code>ch</code> units.
+      </p>
+
+      <h2 id="surface-tint">Tinted dark surfaces</h2>
+      <p>
+        In dark mode, subtle OKLCH chroma via <code>--chroma-surface-tint</code> lifts neutral
+        backgrounds away from flat charcoal into a cohesive branded atmosphere without
+        sacrificing text contrast.
+      </p>
+    </article>
+  </main>
+
+  <footer class="colophon">
+    <section data-layout="center" data-layout-max="wide">
+      <p><small>Published with Vanilla Breeze semantic layout primitives.</small></p>
+    </section>
+  </footer>
+</body>
+</html>

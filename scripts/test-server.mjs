@@ -22,9 +22,13 @@ const ROOT = join(__dirname, '..', 'site', 'dist', 'pages');
 const PORT = Number(process.env.TEST_SERVER_PORT ?? 8123);
 
 // The element-visual suite loads generated fixture pages that live in the
-// repo, not in the assembled site. Mount that one directory.
-const FIXTURES_PREFIX = '/tests/element-visual/fixtures/generated/';
-const FIXTURES_ROOT = join(__dirname, '..', 'tests', 'element-visual', 'fixtures', 'generated');
+// repo, not in the assembled site. Mount that directory plus live labs dev
+// demos/sources so Playwright can test lab utilities without a full site rebuild.
+const EXTRA_MOUNTS = [
+  ['/tests/element-visual/fixtures/generated/', join(__dirname, '..', 'tests', 'element-visual', 'fixtures', 'generated')],
+  ['/demos/labs/', join(__dirname, '..', 'demos', 'labs')],
+  ['/src/labs/', join(__dirname, '..', 'src', 'labs')],
+];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -56,9 +60,12 @@ const MIME = {
 
 async function resolveFile(urlPath) {
   let root = ROOT;
-  if (urlPath.startsWith(FIXTURES_PREFIX)) {
-    root = FIXTURES_ROOT;
-    urlPath = urlPath.slice(FIXTURES_PREFIX.length);
+  for (const [prefix, mountRoot] of EXTRA_MOUNTS) {
+    if (urlPath.startsWith(prefix)) {
+      root = mountRoot;
+      urlPath = urlPath.slice(prefix.length);
+      break;
+    }
   }
   // Prevent path traversal; normalize collapses ../ segments
   const safe = normalize(urlPath).replace(/^(\.\.[/\\])+/, '');

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Aurora Studio — Atmospheric bg-wc Hero (vb-tune Dogfood)</title>
+  <link rel="stylesheet" href="/cdn/vanilla-breeze.css"/>
+  <script type="module" src="/cdn/vanilla-breeze.js"></script>
+  <script type="module" src="https://unpkg.com/@profpowell/bg-wc@0.5.1/dist/bg-wc.js"></script>
+  <script type="module" src="/src/labs/vb-tune.js"
+    data-tokens="--hue-primary --hue-accent --lightness-primary --radius-l --shape-depth --duration-normal --ease-default --color-secondary"
+    data-attrs="section.hero:data-layout-padding section.hero:data-layout-centered article.hero-copy:data-layout-align nav.hero-actions:data-layout-gap"></script>
+  <style>
+    body {
+      margin: 0;
+      background: var(--color-background);
+      color: var(--color-text);
+    }
+    bg-wc {
+      display: block;
+      position: relative;
+      background:
+        radial-gradient(circle at 20% 20%, color-mix(in oklch, var(--color-primary) 55%, transparent), transparent 55%),
+        radial-gradient(circle at 80% 75%, color-mix(in oklch, var(--color-accent) 45%, transparent), transparent 50%),
+        var(--color-background);
+    }
+    section.hero {
+      min-block-size: 72dvh;
+    }
+    article.hero-copy {
+      max-inline-size: 56ch;
+      padding: var(--size-xl);
+      border-radius: var(--radius-l);
+      background: color-mix(in oklch, var(--color-surface) 88%, transparent);
+      border: 1px solid color-mix(in oklch, var(--color-secondary) 45%, var(--color-border));
+      transition:
+        transform var(--duration-normal) var(--ease-default),
+        border-radius var(--duration-normal) var(--ease-default),
+        border-color var(--duration-normal) var(--ease-default);
+    }
+    .kicker {
+      display: inline-block;
+      padding: var(--size-2xs) var(--size-s);
+      border-radius: var(--radius-l);
+      background: color-mix(in oklch, var(--color-secondary) 20%, transparent);
+      color: var(--color-primary);
+      font-size: var(--font-size-s);
+      font-weight: 600;
+      margin: 0;
+    }
+    .hero-lead {
+      font-size: var(--font-size-l);
+      color: var(--color-text-muted);
+      margin: 0;
+    }
+    section.showcase {
+      padding-block: var(--size-2xl);
+    }
+    .pillar {
+      padding: var(--size-l);
+      border-radius: var(--radius-l);
+    }
+  </style>
+</head>
+<body data-layout="page-stack">
+  <main>
+    <bg-wc preset="mesh-gradient" intensity="0.65" data-shape-end="wave">
+      <section class="hero" data-layout="cover" data-layout-min="m" data-layout-padding="l">
+        <article class="hero-copy" data-layout-principal data-layout="stack" data-layout-gap="m" data-layout-align="start">
+          <p class="kicker">Ambient Shader Canvas</p>
+          <h1>Atmospheric colour systems that respond to every token</h1>
+          <p class="hero-lead">
+            Tune primary and accent hues, corner radii, wave clip depth, and motion curves live
+            against a progressive WebGL mesh gradient.
+          </p>
+          <nav class="hero-actions" aria-label="Hero actions" data-layout="cluster" data-layout-gap="m">
+            <a href="#pillars" class="button">Inspect tokens</a>
+            <button type="button" class="secondary">Preview motion</button>
+          </nav>
+        </article>
+      </section>
+    </bg-wc>
+
+    <section id="pillars" class="showcase" data-layout="center" data-layout-max="wide" data-layout-gap="l">
+      <h2>Live token response</h2>
+      <section data-layout="grid" data-layout-min="m" data-layout-gap="l" aria-label="Design pillars">
+        <article class="pillar" data-canvas data-layout="stack" data-layout-gap="s">
+          <h3>OKLCH seed derivation</h3>
+          <p>Shifting <code>--hue-primary</code> or <code>--lightness-primary</code> recalculates surfaces, actions, and gradients simultaneously.</p>
+        </article>
+        <article class="pillar" data-canvas data-layout="stack" data-layout-gap="s">
+          <h3>Shape clip geometry</h3>
+          <p>Adjusting <code>--shape-depth</code> updates both the wave <code>clip-path</code> and its compensating bottom padding in lockstep.</p>
+        </article>
+        <article class="pillar" data-canvas data-layout="stack" data-layout-gap="s">
+          <h3>Motion curve tokens</h3>
+          <p>Selecting <code>--ease-default</code> swaps semantic easing references like <code>var(--ease-elastic-1)</code> without hardcoded cubic-beziers.</p>
+        </article>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

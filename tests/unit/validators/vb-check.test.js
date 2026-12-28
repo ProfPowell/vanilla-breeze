@@ -97,6 +97,30 @@ test('vb/layout-attribute and vb/known-data-attribute catch invented data attrib
   assert.deepEqual(await check('<tab-set data-label-anything="Text" data-theme="nord"></tab-set>'), []);
 });
 
+test('vb/no-vb-tune flags leftover vb-tune scripts and panel elements', async () => {
+  const scriptMsgs = await messages('<script type="module" src="/src/labs/vb-tune.js" data-tokens="--hue-primary" data-attrs="main:data-layout-gap"></script>');
+  assert.deepEqual(scriptMsgs.map((m) => `${m.severity === 2 ? 'error' : 'warn'} ${m.ruleId}`), ['error vb/no-vb-tune']);
+  assert.equal(
+    scriptMsgs[0].message,
+    'Leftover vb-tune dev script: apply its token/attribute patch to your source CSS/HTML and remove the <script> tag before shipping',
+  );
+
+  // Also catches minified / .mjs / query-string variants and inline vb-tune scripts with data-tokens+data-attrs.
+  assert.deepEqual(await check('<script src="https://example.test/vb-tune.min.mjs?v=2"></script>'), ['error vb/no-vb-tune']);
+  assert.deepEqual(
+    await check('<script type="module" data-tokens="--hue-primary" data-attrs="main:data-layout-gap">import "/src/labs/vb-tune.js";</script>'),
+    ['error vb/no-vb-tune'],
+  );
+
+  // Catches leftover <vb-tune-panel> markup.
+  const panelMsgs = await messages('<vb-tune-panel></vb-tune-panel>');
+  assert.ok(panelMsgs.some((m) => m.ruleId === 'vb/no-vb-tune' && m.severity === 2));
+
+  // Normal scripts pass without triggering vb/no-vb-tune.
+  assert.deepEqual(await check('<script type="module" src="/dist/cdn/vanilla-breeze.js"></script>'), []);
+  assert.deepEqual(await check('<script src="/assets/app.js" defer></script>'), []);
+});
+
 /**
  * @param {string[]} args
  * @param {string} cwd

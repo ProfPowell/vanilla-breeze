@@ -42,6 +42,7 @@ export default {
         'vb/no-inline-style': 'error',
         'vb/icon-wc-required': 'error',
         'vb/layout-attribute': 'error',
+        'vb/no-vb-tune': 'error',
         'vb/known-data-attribute': 'warn',
         'vb/no-class-for-state': 'warn',
         'vb/use-form-field': 'warn',
