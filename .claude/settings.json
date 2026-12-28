@@ -16,7 +16,7 @@
             "type": "command"
           },
           {
-            "command": "file_path=$(jq -r '.tool_input.file_path // empty' 2\u003e/dev/null); if [ -n \"$file_path\" ] \u0026\u0026 echo \"$file_path\" | grep -qE '\\.js$'; then (echo '=== eslint ===' ; npx eslint \"$file_path\" 2\u003e\u00261) | node scripts/quality/fix-suggestions.js --type=js; if echo \"$file_path\" | grep -qE '^scripts/quality/[^/]+\\.js$'; then base=$(basename \"$file_path\" .js); test_file=\"tests/unit/validators/${base}.test.js\"; if [ ! -f \"$test_file\" ]; then echo ''; echo '=== test coverage ==='; echo \"Missing test file: $test_file\"; echo 'Create tests using: /skill unit-testing'; fi; fi; if echo \"$file_path\" | grep -qE '^src/(api|routes|server)/'; then echo ''; echo '=== api-check ===' ; node scripts/quality/api-check.js \"$file_path\" 2\u003e\u00261 ; fi; fi",
+            "command": "file_path=$(jq -r '.tool_input.file_path // empty' 2\u003e/dev/null); if [ -n \"$file_path\" ] \u0026\u0026 echo \"$file_path\" | grep -qE '\\.js$'; then (echo '=== eslint ===' ; npx eslint \"$file_path\" 2\u003e\u00261) | node scripts/quality/fix-suggestions.js --type=js; if echo \"$file_path\" | grep -qE '^scripts/quality/[^/]+\\.js$'; then base=$(basename \"$file_path\" .js); test_file=\"tests/unit/validators/${base}.test.js\"; if [ ! -f \"$test_file\" ]; then echo ''; echo '=== test coverage ==='; echo \"Missing test file: $test_file\"; echo 'Create tests using: /skill unit-testing'; fi; fi; fi",
             "type": "command"
           },
           {

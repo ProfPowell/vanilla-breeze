@@ -476,7 +476,7 @@ Prompt to fix any issues found in the lint run.
 
 **Icons not syncing?**
 - Check `lucide-static` is installed: `npm list lucide-static`
-- Verify `scripts/quality/sync-icons.js` exists
+- Verify `scripts/sync-icons.js` exists
 
 **Form validation not working?**
 - Ensure `elements.json` has `form-field` definition
