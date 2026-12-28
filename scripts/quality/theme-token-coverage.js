@@ -307,7 +307,8 @@ function isHardcodedValue(value) {
  * Looks for `data-theme~="<name>"` in the CSS.
  */
 function extractThemeName(css) {
-  const m = css.match(/data-theme~="([^"]+)"/);
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const m = stripped.match(/data-theme~="([^"]+)"/);
   return m ? m[1] : null;
 }
 

@@ -233,9 +233,9 @@
   }
   [data-theme~="journal"] [data-journal="tracker"] th[scope="row"],
   [data-theme~="journal"] [data-journal="tracker"] td[data-lab] {
-    text-align: left;
+    text-align: start;
     color: var(--color-text);
-    padding-right: 0.5em;
+    padding-inline-end: 0.5em;
     white-space: nowrap;
   }
   [data-theme~="journal"] [data-journal="tracker"] td[data-mark]::before {
@@ -296,7 +296,8 @@
 @layer bundle-effects {
   [data-theme~="journal"] [data-journal="page"] {
     position: relative;
-    padding: 56px 48px 64px 78px;
+    padding-block: 56px 64px;
+    padding-inline: 78px 48px;
     border-radius: 4px;
     background:
       radial-gradient(circle, var(--_journal-dot) 1.3px, transparent 1.7px) 8px 8px / 22px 22px,
@@ -308,26 +309,24 @@
     /* red margin rule */
     content: "";
     position: absolute;
-    left: 62px;
-    top: 0;
-    bottom: 0;
-    border-left: 1.5px solid var(--_journal-margin);
+    inset-inline-start: 62px;
+    inset-block: 0;
+    border-inline-start: 1.5px solid var(--_journal-margin);
     opacity: 0.55;
   }
   [data-theme~="journal"] [data-journal="page"]::after {
-    /* binding holes down the left gutter */
+    /* binding holes down the start gutter */
     content: "";
     position: absolute;
-    left: 16px;
-    top: 30px;
-    bottom: 30px;
+    inset-inline-start: 16px;
+    inset-block: 30px;
     width: 12px;
     background: radial-gradient(circle, oklch(0.86 0.02 80) 5px, transparent 6px) center top / 12px 60px repeat-y;
   }
   [data-theme~="journal"] [data-journal="ribbon"] {
     position: absolute;
     top: -6px;
-    right: 64px;
+    inset-inline-end: 64px;
     width: 26px;
     height: 96px;
     background: var(--_journal-coral);
@@ -337,7 +336,7 @@
   [data-theme~="journal"] [data-journal="stamp"] {
     position: absolute;
     top: 12px;
-    right: 120px;
+    inset-inline-end: 120px;
     transform: rotate(-11deg);
     font-family: var(--font-mono);
     font-weight: 700;

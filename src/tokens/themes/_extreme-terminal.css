@@ -287,7 +287,8 @@
       }
 
       &:focus {
-        outline: none;
+        outline: 2px solid transparent;
+        outline-offset: 2px;
         box-shadow: var(--_terminal-glow-green);
       }
     }
@@ -501,6 +502,31 @@
     :is(& :is(main, article), &:is(main, article)) browser-window {
       --browser-window-hover-bg: oklch(93% 0.015 80);
       --browser-window-accent-color: oklch(35% 0.15 145);
+    }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-theme~="terminal"],
+    [data-theme~="terminal"] {
+      :is(& :is(main, article), &:is(main, article)) {
+        & h1::after,
+        & h2::after {
+          animation: none;
+        }
+      }
+    }
+  }
+
+  :root[data-motion-reduced][data-theme~="terminal"],
+  :root[data-motion-reduced] [data-theme~="terminal"],
+  [data-motion-reduced][data-theme~="terminal"],
+  [data-motion-reduced] [data-theme~="terminal"] {
+    :is(& :is(main, article), &:is(main, article)) {
+      & h1::after,
+      & h2::after {
+        animation: none;
+      }
     }
   }
 }

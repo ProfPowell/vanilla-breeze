@@ -55,11 +55,11 @@
 
 /* ===== Icon base class + context rules ===== */
 
-@layer web-components {
+@layer bundle-theme {
 
   /* ── Base icon ── */
   .vb-icon {
-    font-family: 'Material Symbols Outlined';
+    font-family: 'Material Symbols Outlined', sans-serif;
     font-weight: normal;
     font-style: normal;
     font-size: 1em;
@@ -144,13 +144,25 @@
 
   /* ── Dark mode grade adjustment ── */
   @media (prefers-color-scheme: dark) {
-    .vb-icon {
+    :root:not([data-mode="light"]) .vb-icon:not([data-mode="light"], [data-mode="light"] *) {
       --vb-icon-grad: -25;
     }
   }
 
-  [data-mode="dark"] .vb-icon {
+  [data-mode="dark"] .vb-icon:not([data-mode="light"], [data-mode="light"] *) {
     --vb-icon-grad: -25;
+  }
+
+  /* ── Reduced motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .vb-icon {
+      transition: none;
+    }
+  }
+
+  :root[data-motion-reduced] .vb-icon,
+  [data-motion-reduced] .vb-icon {
+    transition: none;
   }
 
   /* ── Print: static, no transitions ── */

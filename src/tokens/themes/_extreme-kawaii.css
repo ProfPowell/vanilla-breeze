@@ -293,7 +293,8 @@
       &:focus {
         border-color: var(--color-primary);
         box-shadow: 0 0 0 4px var(--color-primary-subtle);
-        outline: none;
+        outline: 2px solid transparent;
+        outline-offset: 2px;
       }
 
       &::placeholder {
@@ -678,6 +679,31 @@
       --cal-today-shadow: 0 0 8px oklch(45% 0.12 350 / 0.35);
       --cal-watermark-color: oklch(75% 0.08 350);
       --cal-outside-color: oklch(55% 0.04 290);
+    }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-theme~="kawaii"],
+    [data-theme~="kawaii"] {
+      :is(& :is(main, article), &:is(main, article)) {
+        & hr:not([data-ornament], [class])::before,
+        & h2::before {
+          animation: none;
+        }
+      }
+    }
+  }
+
+  :root[data-motion-reduced][data-theme~="kawaii"],
+  :root[data-motion-reduced] [data-theme~="kawaii"],
+  [data-motion-reduced][data-theme~="kawaii"],
+  [data-motion-reduced] [data-theme~="kawaii"] {
+    :is(& :is(main, article), &:is(main, article)) {
+      & hr:not([data-ornament], [class])::before,
+      & h2::before {
+        animation: none;
+      }
     }
   }
 }

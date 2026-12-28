@@ -60,8 +60,8 @@ export function renderAccentCss() {
     const at = `[data-accent~="${a.id}"]`;
     let css = `  /* ${a.name} */\n  :root${at},\n  ${at} {\n${decls(a.seeds)}\n  }\n`;
     if (a.seedsDark) {
-      css += `\n  :root${at}[data-mode="dark"],\n  ${at}[data-mode="dark"],\n  [data-mode="dark"] ${at} {\n${decls(a.seedsDark)}\n  }\n`;
-      css += `\n  @media (prefers-color-scheme: dark) {\n    :root${at}:not([data-mode="light"]),\n    :root:not([data-mode="light"]) ${at}:not([data-mode="light"] ${at}) {\n${decls(a.seedsDark).replace(/^/gm, '  ')}\n    }\n  }\n`;
+      css += `\n  :root${at}[data-mode="dark"],\n  ${at}[data-mode="dark"],\n  [data-mode="dark"] ${at}:where(:not([data-mode="light"], [data-mode="light"] ${at})) {\n${decls(a.seedsDark)}\n  }\n`;
+      css += `\n  @media (prefers-color-scheme: dark) {\n    :root${at}:not([data-mode="light"]),\n    :root:not([data-mode="light"]) ${at}:not([data-mode="light"], [data-mode="light"] ${at}) {\n${decls(a.seedsDark).replace(/^/gm, '  ')}\n    }\n  }\n`;
     }
     return css;
   });
