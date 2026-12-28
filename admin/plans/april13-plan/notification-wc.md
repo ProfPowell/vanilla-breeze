@@ -162,7 +162,7 @@ When `src` is set:
 
 ### GoodURL Integration
 
-GoodURL's daily digest (see `GOODURL.md` Part 9) surfaces link health items as `type: "stewardship"` notifications in the panel. Rather than building a separate `<good-url-digest>` widget, GoodURL digest items flow into notification-wc:
+GoodURL's daily digest (see [ProfPowell/good-url](https://github.com/ProfPowell/good-url)) surfaces link health items as `type: "stewardship"` notifications in the panel. Rather than building a separate `<good-url-digest>` widget, GoodURL digest items flow into notification-wc:
 
 - GoodURL's digest Worker writes items to `/go/notify`
 - notification-wc polls `/go/notify` and renders them alongside other notification types
@@ -244,4 +244,4 @@ src/web-components/notification-wc/
 - `go-convention.md` — /go/notify endpoint
 - `service-contracts.md` — /go/notify JSON schema
 - `page-watch.md` — Injects `watch` type notifications
-- `GOODURL.md` — Digest items surface as `stewardship` type notifications
+- [ProfPowell/good-url](https://github.com/ProfPowell/good-url) — Standalone GoodURL repo; digest items surface as `stewardship` type notifications

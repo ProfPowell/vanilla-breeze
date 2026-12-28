@@ -5,7 +5,7 @@
 **Date**: 2026-04-13  
 **Status**: Spec  
 **Dependencies**: None (foundational)  
-**Referenced by**: vb-service.md, GOODURL.md, notification-wc.md, service-contracts.md, page-watch.md
+**Referenced by**: vb-service.md, notification-wc.md, service-contracts.md, page-watch.md, [GoodURL](https://github.com/ProfPowell/good-url)
 
 ---
 
@@ -14,7 +14,7 @@
 `/go/` is a single URL namespace on Vanilla Breeze sites serving two purposes:
 
 - **Reserved names** → service relay endpoints (finite, documented list)
-- **Link facades** → outbound link management via GoodURL (see `GOODURL.md`)
+- **Link facades** → outbound link management via [GoodURL](https://github.com/ProfPowell/good-url) (standalone companion repo)
 - **Everything else** → shortlink redirects (`/go/32adad`, `/go/my-article`)
 
 Additionally, `/rss` is reserved at the site root for RSS feeds, and `/p/{id}` is reserved for GoodURL's permalink system.
@@ -104,7 +104,7 @@ The developer implements whatever lives behind each `/go/` endpoint. VB provides
 2. **VBService** — client-side fetch abstraction (see `vb-service.md`)
 3. **Service contracts** — JSON request/response schemas per endpoint (see `service-contracts.md`)
 4. **Reference implementations** — Cloudflare Worker and Express stubs
-5. **GoodURL** — full link stewardship system for the facade/redirect side (see `GOODURL.md`)
+5. **GoodURL** — standalone link stewardship system for the facade/redirect side (see [ProfPowell/good-url](https://github.com/ProfPowell/good-url))
 
 VB is agnostic to what's behind the endpoint — Sendgrid, Postmark, self-hosted SMTP, a Lambda, a Worker. That's the whole point.
 
@@ -123,7 +123,7 @@ The component never knows or cares what's behind `/go/email`. The developer impl
 ## Cross-References
 
 - `vb-service.md` — Client-side class that resolves against /go/ URLs
-- `GOODURL.md` — Link stewardship system that owns /go/ facade routing
+- [ProfPowell/good-url](https://github.com/ProfPowell/good-url) — Standalone link stewardship system that uses `/go/` facade routing
 - `service-contracts.md` — JSON schemas for each reserved service endpoint
 - `notification-wc.md` — Notification component that consumes /go/notify
 - `page-watch.md` — Page watch that subscribes via /go/notify

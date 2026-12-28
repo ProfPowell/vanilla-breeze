@@ -33,7 +33,7 @@ currentPath: /docs/architecture/data-api/
   <p>Each component declares one of two roles in its data API.</p>
 
   <h3>Record components — <code>.data</code></h3>
-  <p>One element represents one logical record. Examples: <code>&lt;work-item&gt;</code>, <code>&lt;user-story&gt;</code>. The <code>.data</code> property accepts a plain object whose fields map to the component's state attributes and slotted children. Reading <code>.data</code> returns the current shape.</p>
+  <p>One element represents one logical record. Companion packages built on Vanilla Breeze&rsquo;s <code>VBRecord</code> mixin — such as <a href="https://profpowell.github.io/vb-project-planning/elements/work-item/"><code>&lt;work-item&gt;</code></a> and <a href="https://profpowell.github.io/vb-project-planning/elements/user-story/"><code>&lt;user-story&gt;</code></a> in <a href="/docs/process/planning/"><code>@profpowell/vb-project-planning</code></a> — expose a <code>.data</code> property accepting a plain object whose fields map to state attributes and slotted children. Reading <code>.data</code> returns the current shape.</p>
 
   <code-block language="javascript" label="Record contract" data-escape>const wi = document.createElement('work-item');
 wi.data = {
@@ -68,8 +68,8 @@ cp.addEventListener('color-picker:change', (e) =&gt; {
 cp.value = brandColorFromStore.get();</code-block>
 
   <h3>Collection components — <code>.items</code> / <code>.rows</code></h3>
-  <p>One element manages a keyed list of children. Examples shipping today: <code>&lt;kanban-board&gt;</code> (<code>.items</code>) and <code>&lt;data-table&gt;</code> (<code>.rows</code>). Forthcoming: <code>&lt;calendar-wc&gt;</code>, <code>&lt;gantt-chart&gt;</code>. The setter runs a keyed diff: existing nodes whose key persists are <strong>moved, never recreated</strong>, so in-flight drag, focus, selection, expansion, and CSS animations survive across updates.</p>
-  <p><code>&lt;chart-wc&gt;</code> is a related but distinct shape — it owns the entire SVG render, so its <code>.data</code> setter is atomic (no per-item diff) but it shares the same upgrade signal and tagged <code>:data-changed</code> event for loop avoidance.</p>
+  <p>One element manages a keyed list of children. Core Vanilla Breeze examples include <a href="/docs/elements/web-components/data-table/"><code>&lt;data-table&gt;</code></a> (<code>.rows</code>), <a href="/docs/elements/web-components/card-list/"><code>&lt;card-list&gt;</code></a> (<code>.items</code>), and <a href="/docs/elements/web-components/calendar-wc/"><code>&lt;calendar-wc&gt;</code></a> (<code>.events</code>); companion packages such as <a href="/docs/process/planning/"><code>@profpowell/vb-project-planning</code></a> use the same contract for <a href="https://profpowell.github.io/vb-project-planning/elements/kanban-board/"><code>&lt;kanban-board&gt;</code></a> (<code>.items</code>) and <a href="https://profpowell.github.io/vb-project-planning/elements/gantt-chart/"><code>&lt;gantt-chart&gt;</code></a> (<code>.tasks</code>). The setter runs a keyed diff: existing nodes whose key persists are <strong>moved, never recreated</strong>, so in-flight drag, focus, selection, expansion, and CSS animations survive across updates.</p>
+  <p><a href="/docs/elements/web-components/chart-wc/"><code>&lt;chart-wc&gt;</code></a> is a related but distinct shape — it owns the entire SVG render, so its <code>.data</code> setter is atomic (no per-item diff) but it shares the same upgrade signal and tagged <code>:data-changed</code> event for loop avoidance.</p>
 
   <code-block language="javascript" label="Collection contract" data-escape>const board = document.querySelector('kanban-board');
 
@@ -158,7 +158,7 @@ board.items = visibleItems.get();</code-block>
 };
 board.items = [...];</code-block>
 
-  <p>The renderer must return an <code>Element</code>. Strings and tagged templates are not accepted in v1 — see <a href="https://github.com/ProfPowell/vanilla-breeze/issues">issue VB-XG5X</a> for the open decision.</p>
+  <p>The renderer must return an <code>Element</code>. Strings and tagged templates are not accepted in v1 — see <a href="https://github.com/ProfPowell/vanilla-breeze/issues">GitHub issues</a> to follow or comment on the open decision.</p>
 </section>
 
 <section>
@@ -211,9 +211,10 @@ customElements.define('my-list', MyList);</code-block>
 <section>
   <h2>Related</h2>
   <ul>
-    <li><a href="https://profpowell.github.io/vb-project-planning/elements/kanban-board/"><code>&lt;kanban-board&gt;</code></a> — the pilot collection component</li>
-    <li><a href="https://profpowell.github.io/vb-project-planning/elements/work-item/"><code>&lt;work-item&gt;</code></a> — record component used by kanban</li>
-    <li><a href="https://profpowell.github.io/vb-project-planning/elements/user-story/"><code>&lt;user-story&gt;</code></a> — record component used by kanban</li>
+    <li><a href="/docs/elements/web-components/data-table/"><code>&lt;data-table&gt;</code></a> — core collection component using <code>.rows</code></li>
+    <li><a href="/docs/elements/web-components/card-list/"><code>&lt;card-list&gt;</code></a> — core collection component using <code>.items</code></li>
+    <li><a href="/docs/elements/web-components/chart-wc/"><code>&lt;chart-wc&gt;</code></a> — atomic <code>.data</code> / <code>.config</code> contract</li>
     <li><a href="/docs/extensibility/form-association/">Form-Associated Custom Elements</a> — sister contract for controls</li>
+    <li><a href="https://profpowell.github.io/vb-project-planning/elements/kanban-board/"><code>&lt;kanban-board&gt;</code></a>, <a href="https://profpowell.github.io/vb-project-planning/elements/work-item/"><code>&lt;work-item&gt;</code></a>, and <a href="https://profpowell.github.io/vb-project-planning/elements/user-story/"><code>&lt;user-story&gt;</code></a> — companion collection and record components in <a href="/docs/process/planning/"><code>@profpowell/vb-project-planning</code></a></li>
   </ul>
 </section>

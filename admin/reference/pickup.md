@@ -90,8 +90,7 @@ starts it). Never run two Playwright invocations at once.
 1. **o4tj** (P3, design) — wire the theme-set state colours into the
    components that map to a semantic colour, or prune them; the new
    theme-surfaces spec shows the blast radius per theme.
-2. The P2s: **d2wz** (verify and close),
-   **7yiy** (GoodURL phase 1). Small leftovers: native-elements sub-index
+2. The P2s: **d2wz** (verify and close). GoodURL was extracted to its own standalone repo (`https://github.com/ProfPowell/good-url`). Small leftovers: native-elements sub-index
    chained imports (jhku note), a base `--page-bg-color` definition and the
    spacing/sizing filename swap (p0wn notes).
 

@@ -226,7 +226,7 @@ The `template` field references a named template on the backend. VB defines temp
 | Template | Data Fields | Used By |
 |----------|-------------|---------|
 | `page-watch-update` | pageTitle, pageUrl, changeDescription | Page watch (page-watch.md) |
-| `goodurl-digest` | items, score, trend | GoodURL daily digest (GOODURL.md) |
+| `goodurl-digest` | items, score, trend | [GoodURL](https://github.com/ProfPowell/good-url) daily digest |
 | `contact-form` | name, email, message, subject | Contact forms |
 | `newsletter-welcome` | email, lists | Newsletter subscription |
 
@@ -278,4 +278,4 @@ Standard HTTP status codes. VBServiceError (see `vb-service.md`) wraps these int
 - `vb-service.md` — Client-side class that calls these endpoints
 - `notification-wc.md` — Consumes /go/notify and /go/feed
 - `page-watch.md` — Uses /go/notify/subscribe
-- `GOODURL.md` — GoodURL digest uses /go/email for delivery
+- [ProfPowell/good-url](https://github.com/ProfPowell/good-url) — Standalone GoodURL repo; digest uses `/go/email` for delivery

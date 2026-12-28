@@ -26,7 +26,7 @@ currentPath: /docs/extensibility/go-convention/
 
 <section>
   <h2>Reserved service names</h2>
-  <p>These slugs are reserved for VB service endpoints. They <strong>must not</strong> be used as GoodURL curated link slugs or as shortlink keywords.</p>
+  <p>These slugs are reserved for VB service endpoints. They <strong>must not</strong> be used as <a href="https://github.com/ProfPowell/good-url">GoodURL</a> curated link slugs or as shortlink keywords.</p>
   <table class="props-table">
     <thead>
       <tr><th>Path</th><th>Service</th><th>Purpose</th></tr>
@@ -34,7 +34,7 @@ currentPath: /docs/extensibility/go-convention/
     <tbody>
       <tr><td><code>/go/notify</code></td><td>Notifications</td><td>Push/poll notification delivery</td></tr>
       <tr><td><code>/go/contact</code></td><td>Contact form</td><td>A contact form, sent to the inbox the server is configured with</td></tr>
-      <tr><td><code>/go/email</code></td><td>Email</td><td>Internal mail sender (server code only): watch alerts, GoodURL digests, newsletter welcomes</td></tr>
+      <tr><td><code>/go/email</code></td><td>Email</td><td>Internal mail sender (server code only): watch alerts, <a href="https://github.com/ProfPowell/good-url">GoodURL</a> digests, newsletter welcomes</td></tr>
       <tr><td><code>/go/feed</code></td><td>Content Feed</td><td>Changelog, what&rsquo;s new, release notes (JSON format)</td></tr>
       <tr><td><code>/go/newsletter</code></td><td>Newsletter</td><td>Newsletter subscription management</td></tr>
       <tr><td><code>/go/search</code></td><td>Search</td><td>Site search relay (Algolia, Meilisearch, Pagefind, etc.)</td></tr>
@@ -56,7 +56,7 @@ currentPath: /docs/extensibility/go-convention/
     </thead>
     <tbody>
       <tr><td><code>/rss</code></td><td>RSS/Atom feed (root-level, not under <code>/go/</code>)</td></tr>
-      <tr><td><code>/p/{id}</code></td><td>GoodURL permalink system &mdash; permanent page identifiers</td></tr>
+      <tr><td><code>/p/{id}</code></td><td><a href="https://github.com/ProfPowell/good-url">GoodURL</a> permalink system &mdash; permanent page identifiers</td></tr>
     </tbody>
   </table>
 </section>
@@ -66,7 +66,7 @@ currentPath: /docs/extensibility/go-convention/
   <p>When a request arrives at <code>/go/{slug}</code>, the router resolves in this order:</p>
   <ol>
     <li><strong>Reserved service name?</strong> &mdash; route to the service handler (returns JSON)</li>
-    <li><strong>GoodURL link facade?</strong> &mdash; 301 redirect to destination URL (from KV registry)</li>
+    <li><strong><a href="https://github.com/ProfPowell/good-url">GoodURL</a> link facade?</strong> &mdash; 301 redirect to destination URL (from KV registry)</li>
     <li><strong>Shortlink?</strong> &mdash; 301 redirect to target</li>
     <li><strong>None of the above?</strong> &mdash; 404</li>
   </ol>
@@ -102,7 +102,7 @@ VBService.resolve('contact');  // '/go/contact'  (still default)</code-block>
 
 <section>
   <h2>Why /go/?</h2>
-  <p><code>/go/</code> is short, memorable, and verb-like &mdash; &ldquo;go do this thing for me.&rdquo; It doubles as the home for outbound link management (GoodURL facades) and shortlinks, so a single namespace covers services, facades, and redirects without needing parallel prefixes. It won&rsquo;t collide with content the way <code>/api/</code> can on sites that already serve an API, or the way <code>/services/</code> can on sites that have an org page. Go-links at Google, Slack, and many organizations set the precedent.</p>
+  <p><code>/go/</code> is short, memorable, and verb-like &mdash; &ldquo;go do this thing for me.&rdquo; It doubles as the home for outbound link management (<a href="https://github.com/ProfPowell/good-url">GoodURL</a> facades, a standalone companion project) and shortlinks, so a single namespace covers services, facades, and redirects without needing parallel prefixes. It won&rsquo;t collide with content the way <code>/api/</code> can on sites that already serve an API, or the way <code>/services/</code> can on sites that have an org page. Go-links at Google, Slack, and many organizations set the precedent.</p>
 </section>
 
 <section>
@@ -110,7 +110,7 @@ VBService.resolve('contact');  // '/go/contact'  (still default)</code-block>
   <p>Vanilla Breeze ships the convention, the client (<code>VBService</code>), and JSON contracts. The developer ships whatever lives behind each <code>/go/</code> endpoint &mdash; a Cloudflare Worker, an Express route, a Lambda, a static file. VB stays agnostic about the backend on purpose.</p>
   <ul>
     <li>Pick a backend per service (or share one).</li>
-    <li>Implement to the contract for that role (see Service Contracts &mdash; coming soon as part of the April-13 plan).</li>
+    <li>Implement to the contract for that role (see <a href="/docs/extensibility/service-contracts/">Service Contracts</a>).</li>
     <li>Override <code>VBService.configure({ services })</code> when one role lives somewhere other than your own <code>/go/</code> prefix.</li>
   </ul>
 </section>

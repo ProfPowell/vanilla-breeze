@@ -96,7 +96,8 @@ Workflow note: when a `plans/` doc ships, move it to `shipped/`. When a `researc
 
 ### `/go/` services & backend
 
-- **Plans**: [april13-plan/](./plans/april13-plan/) (`go-convention`, `vb-service`, `vb-store`, `notification-wc`, `service-contracts`, `server-side-service-facade`, `go-notifications-plan`, `GOODURL`)
+- **Plans**: [april13-plan/](./plans/april13-plan/) (`go-convention`, `vb-service`, `vb-store`, `notification-wc`, `service-contracts`, `server-side-service-facade`, `go-notifications-plan`)
+- **Companion repo**: [GoodURL](https://github.com/ProfPowell/good-url) — link stewardship & `/go/` facade system (extracted to its own repo)
 - **Reference implementations**: [cloudflare/](./reference-implementations/cloudflare/), [express/](./reference-implementations/express/), [dev-stub/](./reference-implementations/dev-stub/)
 
 ### Navigation & linking

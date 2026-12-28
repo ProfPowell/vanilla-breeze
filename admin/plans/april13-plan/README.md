@@ -2,7 +2,7 @@
 
 > **Superseded for mail (December 2026).** These notes show a component calling `/go/email` with a recipient. That made the endpoint an open relay. A page now posts a contact form to `/go/contact`, which sends to an address in the server's configuration, and `/go/email` is an internal sender that needs a server secret. The current contract is `site/src/pages/docs/extensibility/service-contracts.html`.
 
-This directory contains the spec documents for VB's notification system, service abstraction layer, and unified storage — refactored from two monolithic documents (GOODURL.md and go-notifications-plan.md) into focused, cross-referenced specs.
+This directory contains the spec documents for VB's notification system, service abstraction layer, and unified storage — refactored from two monolithic documents (`go-notifications-plan.md` and the original `GOODURL.md`, now extracted to [ProfPowell/good-url](https://github.com/ProfPowell/good-url)) into focused, cross-referenced specs.
 
 ## Document Map
 
@@ -35,7 +35,7 @@ go-convention.md          ← Foundation: the /go/ URL namespace
 
 | Document | Relationship |
 |----------|-------------|
-| `admin/GOODURL.md` | Link stewardship system. Shares the /go/ namespace. Digest items flow into notification-wc as `stewardship` type. |
+| [ProfPowell/good-url](https://github.com/ProfPowell/good-url) | Standalone link stewardship system (extracted from `GOODURL.md`). Shares the `/go/` namespace. Digest items flow into `notification-wc` as `stewardship` type via `/go/notify`. |
 | `admin/r-n-d/server-side-service-facade.md` | Prior research on first-party proxy pattern. Influenced the /go/ convention. |
 | `admin/r-n-d/virtual-scroll.md` | Unrelated. Virtual scrolling research from the same session. |
 
@@ -51,7 +51,7 @@ go-convention.md          ← Foundation: the /go/ URL namespace
 | 6 | vb-store.md + vb-service.md | Migrate existing components | Medium |
 | 7 | service-contracts.md | Endpoint contracts + reference implementations | Medium |
 
-GoodURL phases are independent and defined in `admin/GOODURL.md`.
+GoodURL phases are independent and tracked in the standalone [ProfPowell/good-url](https://github.com/ProfPowell/good-url) repository.
 
 ## Key Decisions
 

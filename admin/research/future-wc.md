@@ -61,12 +61,12 @@ Current surface: **137 web components** across 7 categories (as of 2026-05-15).
 
 | Component | Type | Notes |
 |-----------|------|-------|
-| ~~`layout-specimen`~~ | **Shipped** as `layout-specimen` (`src/web-components/layout-specimen/`). Renders all 14 VB layout primitives (`stack` / `cluster` / `grid` / `center` / `cover` / `imposter` / `columns` / `card` / `canvas` / `badge` / `reel` / `sidebar` / `switcher` / `text`) with name + description + live mini-example + canonical HTML snippet. Optional `data-only="cluster,grid,stack"` subset. Docs: [reference](/docs/elements/web-components/layout-specimen/). Bead: `vanilla-breeze-l6mu`. | |
-| ~~`accessibility-specimen`~~ | **Shipped** as `accessibility-specimen` (`src/web-components/accessibility-specimen/`). Two modes: contrast-pair table with WCAG 2.x ratio + AA/AAA badges (default), and slot-driven a11y checklist with `data-status="pass\|fail\|warn\|na"` icons. Docs: [reference](/docs/elements/web-components/accessibility-specimen/). Bead: `vanilla-breeze-o6l9`. | |
-| ~~`animation-specimen`~~ | **Shipped** as `motion-specimen` (`src/web-components/motion-specimen/`) — easing curves with animated preview dots and durations as bars. Same component, different name. | |
-| ~~`breakpoint-specimen`~~ | **Shipped** as `breakpoint-specimen` (`src/web-components/breakpoint-specimen/`). Bead: `vanilla-breeze-a7a7`. | |
-| ~~`theme-import`~~ | **Shipped** as `theme-import` (`src/web-components/theme-import/`). Apply DTCG (Design Tokens Community Group, stable 2025.10) JSON to a preview scope via paste / file / URL. Round-trip lossless via `$extensions["com.vanilla-breeze"]`. Phase 3 of the DTCG pipeline epic. Bead: `vanilla-breeze-uojr`. | |
-| ~~`theme-catalog`~~ | **Shipped** as `theme-catalog` (`src/web-components/theme-catalog/`). Tile grid of curated public design systems (Material 3, IBM Carbon, Salesforce Lightning, GOV.UK, Atlassian, Tailwind, Bootstrap, Catppuccin Mocha) with one-click apply via the Phase 3 deserializer. License attribution surfaced per entry. Phase 4 of the DTCG pipeline epic. Bead: `vanilla-breeze-073k`. | |
+| ~~`layout-specimen`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system). Renders all 14 VB layout primitives with name + description + live mini-example + canonical HTML snippet. Docs: [vb-design-system](https://profpowell.github.io/vb-design-system/elements/layout-specimen/). Bead: `vanilla-breeze-l6mu`. | |
+| ~~`accessibility-specimen`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system). Contrast-pair table with WCAG 2.x ratio + AA/AAA badges and slot-driven a11y checklist. Docs: [vb-design-system](https://profpowell.github.io/vb-design-system/elements/accessibility-specimen/). Bead: `vanilla-breeze-o6l9`. | |
+| ~~`animation-specimen`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system) as `motion-specimen` — easing curves with animated preview dots and durations as bars. | |
+| ~~`breakpoint-specimen`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system) as `breakpoint-specimen`. Bead: `vanilla-breeze-a7a7`. | |
+| ~~`theme-import`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system) as `theme-import`. Apply DTCG (Design Tokens Community Group, stable 2025.10) JSON to a preview scope via paste / file / URL. Bead: `vanilla-breeze-uojr`. | |
+| ~~`theme-catalog`~~ | **Extracted** to [`@profpowell/vb-design-system`](https://github.com/ProfPowell/vb-design-system) as `theme-catalog`. Tile grid of curated public design systems with one-click apply. Bead: `vanilla-breeze-073k`. | |
 
 
 ## Planning
@@ -75,14 +75,14 @@ Consolidation outcome (May 2026): five proposed components reduced to **1 primit
 
 | Component | Type | Notes |
 |-----------|------|-------|
-| ~~`gantt-chart`~~ | **Shipped** as `gantt-chart` (`src/web-components/gantt-chart/`) | |
-| ~~`quadrant-grid`~~ | **Shipped** as `quadrant-grid` (`src/web-components/quadrant-grid/`). Bead: `vanilla-breeze-5zyk`. Generic 2x2 primitive backing SWOT, stakeholder-map, custom 2x2s. | |
-| ~~`risk-register`~~ | **Shipped** as `risk-register` (`src/web-components/risk-register/`). Bead: `vanilla-breeze-vs0y`. Composes `data-table` + `quadrant-grid` from one source. | |
+| ~~`gantt-chart`~~ | **Extracted** to [`@profpowell/vb-project-planning`](https://github.com/ProfPowell/vb-project-planning) as `gantt-chart`. | |
+| ~~`quadrant-grid`~~ | **Extracted** to [`@profpowell/vb-project-planning`](https://github.com/ProfPowell/vb-project-planning) as `quadrant-grid`. Bead: `vanilla-breeze-5zyk`. Generic 2x2 primitive backing SWOT, stakeholder-map, custom 2x2s. | |
+| ~~`risk-register`~~ | **Extracted** to [`@profpowell/vb-project-planning`](https://github.com/ProfPowell/vb-project-planning) as `risk-register`. Bead: `vanilla-breeze-vs0y`. Composes `data-table` + `quadrant-grid` from one source. | |
 | ~~`decision-matrix`~~ | **Recipe**: use `<data-table>` with `data-weight` + `data-rollup="weighted-sum"` + `data-heatmap="high-good"` (shipped, bead `vanilla-breeze-7ygu`). See data-table doc page. | |
-| ~~`swot-analysis`~~ | **Recipe**: use `<quadrant-grid>` with SWOT axis/quadrant labels. See quadrant-grid doc page. | |
-| ~~`stakeholder-map`~~ | **Recipe**: use `<quadrant-grid>` with Power/Interest labels and `data-x`/`data-y` for labelled-dot positioning. | |
-| ~~`retrospective-board`~~ | **Recipe**: use `<kanban-board>` with three `data-column` children (Start/Stop/Continue). Bead: `vanilla-breeze-68af`. | |
-| ~~`burndown-chart`~~ | **Shipped** as `burndown-chart` (`src/web-components/burndown-chart/`). Bead: `vanilla-breeze-ylh2`. Wraps `<chart-wc>` with auto-computed ideal line + scope-change annotations. | |
+| ~~`swot-analysis`~~ | **Recipe**: use `<quadrant-grid>` (in `@profpowell/vb-project-planning`) with SWOT axis/quadrant labels. | |
+| ~~`stakeholder-map`~~ | **Recipe**: use `<quadrant-grid>` (in `@profpowell/vb-project-planning`) with Power/Interest labels and `data-x`/`data-y` for labelled-dot positioning. | |
+| ~~`retrospective-board`~~ | **Recipe**: use `<kanban-board>` (in `@profpowell/vb-project-planning`) with three `data-column` children (Start/Stop/Continue). Bead: `vanilla-breeze-68af`. | |
+| ~~`burndown-chart`~~ | **Extracted** to [`@profpowell/vb-project-planning`](https://github.com/ProfPowell/vb-project-planning) as `burndown-chart`. Bead: `vanilla-breeze-ylh2`. Wraps `<chart-wc>` with auto-computed ideal line + scope-change annotations. | |
 | ~~`product-roadmap`~~ | **Shipped** as `product-roadmap` (`src/web-components/product-roadmap/`). Bead: `vanilla-breeze-epvt`. Interactive themes × quarters with drag-to-reschedule. | |
 | `decision-matrix` (continued ideas) | Backlog | Multi-evaluator scoring + per-cell rationale notes. Defer until requested. |
 | `risk-register` (continued ideas) | Backlog | Bidirectional editing (table edit → quadrant move → table refresh). Currently one-way render. |

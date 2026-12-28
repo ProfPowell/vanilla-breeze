@@ -7,8 +7,8 @@
  * notification panel can surface the change. Inspired by Medium's bookmark
  * — but actively monitors for updates instead of passively saving.
  *
- * Distinct from GoodURL: GoodURL watches *outbound* link health; page-watch
- * monitors *internal* page content drift.
+ * Distinct from GoodURL (https://github.com/ProfPowell/good-url): GoodURL
+ * watches *outbound* link health; page-watch monitors *internal* page content drift.
  *
  * @example Inside <page-tools>
  *   <page-tools>
