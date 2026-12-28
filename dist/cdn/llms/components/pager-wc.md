@@ -41,6 +41,8 @@ Standalone pagination controls element targeting any [data-paged] container. The
 | Event | Detail | Description |
 | --- | --- | --- |
 | `pager-wc:navigate` | `{ page }` | Bubbles from the pager before it dispatches paged:goto on the target. Fired for page navigations only (numbered / prev-next), not for load-more. Not cancelable. Use for analytics / scroll-restore hooks; listen for paged:change on the target for after-navigation work. |
+| `paged:goto` | `{ page }` | Dispatched on the resolved [data-paged] target element to request navigation to a specific 1-based page number. |
+| `paged:loadmore` |  | Dispatched on the resolved [data-paged] target element in load-more mode to reveal the next batch of items. |
 
 ## Accessibility
 

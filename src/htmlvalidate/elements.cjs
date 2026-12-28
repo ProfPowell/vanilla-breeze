@@ -963,6 +963,7 @@ module.exports = {
       "data-heading-level": {},
       "src": {},
       "searchable": { boolean: true },
+      "lang": {},
       "compact": { boolean: true },
       "data-state": { enum: ["loading", "ready", "error"] },
       "data-label-search": {},

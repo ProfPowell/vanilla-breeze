@@ -9617,6 +9617,13 @@ export default {
         "description": "Adds a search input (inside a <search> landmark) that filters terms by name and definition. Observed."
       },
       {
+        "name": "lang",
+        "kind": "host-api",
+        "purpose": "config",
+        "type": "string",
+        "description": "BCP 47 language tag used for locale-aware collation, grapheme bucketing, and pluralisation. Observed."
+      },
+      {
         "name": "compact",
         "kind": "host-api",
         "purpose": "visual-variant",
@@ -13040,6 +13047,15 @@ export default {
         "name": "pager-wc:navigate",
         "detail": "{ page }",
         "description": "Bubbles from the pager before it dispatches paged:goto on the target. Fired for page navigations only (numbered / prev-next), not for load-more. Not cancelable. Use for analytics / scroll-restore hooks; listen for paged:change on the target for after-navigation work."
+      },
+      {
+        "name": "paged:goto",
+        "detail": "{ page }",
+        "description": "Dispatched on the resolved [data-paged] target element to request navigation to a specific 1-based page number."
+      },
+      {
+        "name": "paged:loadmore",
+        "description": "Dispatched on the resolved [data-paged] target element in load-more mode to reveal the next batch of items."
       }
     ],
     "htmlvalidate": {

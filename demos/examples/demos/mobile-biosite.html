@@ -17,9 +17,6 @@
       .observe(_html, { attributes: true, attributeFilter: ['data-theme'] });
   </script>
   <style>
-    /* ============================================================
-       BRAND THEME — Override VB tokens for pharma branding
-       ============================================================ */
     :root {
       --color-primary: oklch(18% 0.05 260);
       --color-primary-subtle: oklch(25% 0.07 260);
@@ -29,18 +26,15 @@
       --color-teal-light: oklch(58% 0.12 180);
     }
 
-    /* ============================================================
-       LANDING GRID FIX — main takes the hero grid area so
-       all content sections render between header and footer.
-       Empty named rows (feature, cta) collapse to 0 height.
-       Bottom nav overrides body-nav (not in landing template)
-       to avoid implicit column creation.
-       ============================================================ */
-    body > main {
-      grid-area: hero;
+    body { padding-block-end: 4rem; }
+    body > main { grid-area: hero; }
+
+    article, layout-card {
+      border: none !important;
+      box-shadow: none !important;
     }
 
-    /* Bottom nav — fixed to viewport bottom (mirrors original R&D biosite) */
+    /* Bottom nav */
     .site-bottom-nav {
       --_active-color: var(--color-accent);
       display: flex;
@@ -52,7 +46,6 @@
       border-block-start: 1px solid oklch(100% 0 0 / var(--opacity-10, 0.1));
       padding-block-end: var(--safe-bottom, 0px);
     }
-
     .site-bottom-nav a,
     .site-bottom-nav button {
       flex: 1;
@@ -72,13 +65,9 @@
       border: none;
       cursor: pointer;
     }
-
     .site-bottom-nav a.active,
     .site-bottom-nav a:hover,
-    .site-bottom-nav button:hover {
-      color: var(--color-accent);
-    }
-
+    .site-bottom-nav button:hover { color: var(--color-accent); }
     .site-bottom-nav svg {
       inline-size: 20px;
       block-size: 20px;
@@ -89,51 +78,63 @@
       stroke-linejoin: round;
     }
 
-    /* Body padding so content doesn't hide behind fixed nav */
-    body { padding-block-end: 4rem; }
-
-    /* Suppress VB default card/article borders in branded demo */
-    article, layout-card {
-      border: none !important;
-      box-shadow: none !important;
+    /* Shared typography & surface helpers */
+    .brand-ticker,
+    .hero-eyebrow,
+    .stat-label,
+    .section-label,
+    .phase-indicator,
+    .compound-id,
+    .job-dept,
+    .investor-label,
+    .contact-dt,
+    .footer-heading {
+      font-size: var(--font-size-xs);
+      text-transform: uppercase;
     }
+    .pipeline-desc,
+    .value-desc,
+    .leader-title,
+    .news-desc {
+      color: var(--color-text-muted);
+      font-size: var(--font-size-s);
+    }
+    .news-date,
+    .investor-note {
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+    }
+    .section-pad,
+    .contact-section { padding: var(--size-xl) var(--size-m); }
+    .alert-pad,
+    .dialog-pad { padding: var(--size-m); }
+    .value-item,
+    .contact-section,
+    .alt-bg { background: var(--color-surface-alt, var(--color-surface)); }
+    .footer-nav-list,
+    .menu-list { list-style: none; padding: 0; }
 
-    /* ============================================================
-       HEADER — Fixed top bar
-       ============================================================ */
+    /* Header */
     body > header {
       background: var(--color-primary);
       border-block-end: 1px solid rgba(255, 255, 255, 0.08);
       padding: var(--size-s) var(--size-m);
       padding-block-start: calc(var(--size-s) + var(--safe-top, 0px));
     }
-
-    body > header a {
+    body > header a { text-decoration: none; }
+    body > header button { color: white; }
+    header nav a {
+      color: rgba(255, 255, 255, 0.7);
       text-decoration: none;
-    }
-
-    body > header button {
-      color: white;
-    }
-
-    .brand-name {
-      font-size: var(--font-size-l);
-      font-weight: 600;
-      color: white;
-      line-height: 1;
-    }
-
-    .brand-ticker {
-      font-size: var(--font-size-xs);
+      font-size: var(--font-size-s);
       font-weight: 500;
-      letter-spacing: 0.12em;
-      color: var(--color-accent);
-      text-transform: uppercase;
+      transition: color 0.2s;
     }
+    header nav a:hover { color: white; }
+    .brand-name { font-size: var(--font-size-l); font-weight: 600; color: white; line-height: 1; }
+    .brand-ticker { font-weight: 500; letter-spacing: 0.12em; color: var(--color-accent); }
 
-    /* ============================================================
-       HERO — Full viewport cover
-       ============================================================ */
+    /* Hero */
     .hero-cover {
       background:
         radial-gradient(ellipse 80% 60% at 70% 40%, rgba(0, 125, 116, 0.18) 0%, transparent 60%),
@@ -141,60 +142,27 @@
         linear-gradient(135deg, var(--color-primary) 0%, #0d2650 50%, #091829 100%);
       color: white;
     }
-
     .hero-cover h1 {
       font-size: clamp(2.5rem, 6vw + 1rem, 5rem);
       line-height: 1.05;
       font-weight: 500;
       max-width: 14ch;
     }
-
-    .hero-cover h1 em {
-      color: var(--color-teal-light);
-    }
-
-    .hero-cover p {
-      color: rgba(255, 255, 255, 0.7);
-    }
-
-    .hero-eyebrow {
-      font-size: var(--font-size-xs);
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--color-accent);
-    }
-
-    .hero-ticker-strip {
-      width: 100%;
-    }
-
+    .hero-cover h1 em { color: var(--color-teal-light); }
+    .hero-cover p { color: rgba(255, 255, 255, 0.7); }
+    .hero-eyebrow { font-weight: 600; letter-spacing: 0.15em; color: var(--color-accent); }
+    .hero-ticker-strip { width: 100%; }
     .hero-ticker-card {
       background: rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(8px);
       border-radius: var(--radius-m);
       padding: var(--size-s) var(--size-m);
     }
+    .ticker-symbol { color: var(--color-accent); letter-spacing: 0.08em; font-weight: 700; }
+    .ticker-up { color: #4ade80; }
 
-    .ticker-symbol {
-      color: var(--color-accent);
-      letter-spacing: 0.08em;
-      font-weight: 700;
-    }
-
-    .ticker-up {
-      color: #4ade80;
-    }
-
-    /* ============================================================
-       STATS REEL — Horizontal scroll strip
-       ============================================================ */
-    .stats-strip {
-      background: var(--color-primary);
-      padding: var(--size-m);
-      color: white;
-    }
-
+    /* Stats strip */
+    .stats-strip { background: var(--color-primary); padding: var(--size-m); color: white; }
     .stat-item {
       text-align: center;
       flex-shrink: 0;
@@ -202,153 +170,55 @@
       border-inline-end: 1px solid rgba(255, 255, 255, 0.12);
       container-type: normal;
     }
-
-    .stat-item:last-child {
-      border-inline-end: none;
-    }
-
-    .stat-value {
-      font-size: var(--font-size-2xl);
-      font-weight: 600;
-      line-height: 1;
-    }
-
+    .stat-item:last-child { border-inline-end: none; }
+    .stat-value { font-size: var(--font-size-2xl); font-weight: 600; line-height: 1; }
     .stat-label {
-      font-size: var(--font-size-xs);
       font-weight: 500;
       letter-spacing: 0.08em;
-      text-transform: uppercase;
       color: rgba(255, 255, 255, 0.5);
       margin-block-start: var(--size-3xs);
       white-space: nowrap;
     }
 
-    /* ============================================================
-       SECTION HEADER — Reusable section intro
-       ============================================================ */
-    .section-label {
-      font-size: var(--font-size-xs);
-      font-weight: 700;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--color-teal);
-    }
-
+    /* Section headers */
+    .section-label { font-weight: 700; letter-spacing: 0.2em; color: var(--color-teal); }
     .section-heading {
       font-size: clamp(1.75rem, 3vw + 0.75rem, 3rem);
       font-weight: 500;
       line-height: 1.15;
       color: var(--color-primary);
     }
+    .section-sub { color: var(--color-text-muted); max-width: 58ch; }
 
-    .section-sub {
-      color: var(--color-text-muted);
-      max-width: 58ch;
-    }
-
-    .section-pad {
-      padding: var(--size-xl) var(--size-m);
-    }
-
-    /* ============================================================
-       PIPELINE CARDS
-       ============================================================ */
+    /* Pipeline cards */
     .phase-indicator {
-      font-size: var(--font-size-xs);
       font-weight: 700;
       letter-spacing: 0.12em;
-      text-transform: uppercase;
       padding: var(--size-3xs) var(--size-s);
       border-radius: var(--radius-full);
       display: inline-block;
     }
-
-    [data-phase="3"] .phase-indicator {
-      background: rgba(184, 146, 42, 0.12);
-      color: var(--color-accent);
-    }
-
-    [data-phase="2"] .phase-indicator {
-      background: rgba(0, 125, 116, 0.1);
-      color: var(--color-teal);
-    }
-
-    [data-phase="1"] .phase-indicator {
-      background: rgba(90, 100, 120, 0.1);
-      color: var(--color-text-muted);
-    }
-
-    .phase-bar {
-      display: flex;
-      gap: 3px;
-    }
-
-    .phase-bar span {
-      height: 4px;
-      flex: 1;
-      background: var(--color-border);
-      border-radius: 2px;
-    }
-
+    [data-phase="3"] .phase-indicator { background: rgba(184, 146, 42, 0.12); color: var(--color-accent); }
+    [data-phase="2"] .phase-indicator { background: rgba(0, 125, 116, 0.1); color: var(--color-teal); }
+    [data-phase="1"] .phase-indicator { background: rgba(90, 100, 120, 0.1); color: var(--color-text-muted); }
+    .phase-bar { display: flex; gap: 3px; }
+    .phase-bar span { height: 4px; flex: 1; background: var(--color-border); border-radius: 2px; }
     [data-phase="3"] .phase-bar span:nth-child(-n+3) { background: var(--color-accent); }
     [data-phase="2"] .phase-bar span:nth-child(-n+2) { background: var(--color-teal); }
     [data-phase="1"] .phase-bar span:first-child { background: var(--color-text-muted); }
+    .compound-id { font-weight: 600; letter-spacing: 0.1em; color: var(--color-text-muted); }
+    .brand-drug { font-size: var(--font-size-xl); font-weight: 600; color: var(--color-primary); line-height: 1.1; }
+    .pipeline-indication,
+    .pipeline-meta dt { color: var(--color-text-muted); }
+    .pipeline-meta { border-block-start: 1px solid var(--color-border); padding-block-start: var(--size-s); }
+    .pipeline-meta dd { font-weight: 600; }
 
-    .compound-id {
-      font-size: var(--font-size-xs);
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      color: var(--color-text-muted);
-      text-transform: uppercase;
-    }
-
-    .brand-drug {
-      font-size: var(--font-size-xl);
-      font-weight: 600;
-      color: var(--color-primary);
-      line-height: 1.1;
-    }
-
-    .pipeline-indication {
-      color: var(--color-text-muted);
-    }
-
-    .pipeline-desc {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-s);
-    }
-
-    .pipeline-meta {
-      border-block-start: 1px solid var(--color-border);
-      padding-block-start: var(--size-s);
-    }
-
-    .pipeline-meta dt {
-      color: var(--color-text-muted);
-    }
-
-    .pipeline-meta dd {
-      font-weight: 600;
-    }
-
-    /* ============================================================
-       ABOUT VALUES
-       ============================================================ */
+    /* About & Leadership */
     .value-item {
       padding: var(--size-m);
-      background: var(--color-surface-alt, var(--color-surface));
       border-radius: var(--radius-m);
       border-inline-start: 3px solid var(--color-teal);
     }
-
-    .value-desc {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-s);
-    }
-
-    /* ============================================================
-       LEADER CARDS
-       ============================================================ */
     .leader-photo {
       aspect-ratio: 1;
       overflow: hidden;
@@ -359,66 +229,15 @@
       border-radius: var(--radius-m) var(--radius-m) 0 0;
       padding: 0;
     }
+    .leader-card { overflow: hidden; padding: 0; }
+    .leader-info { padding: var(--size-m); }
+    .news-link { color: var(--color-teal); font-weight: 600; font-size: var(--font-size-s); }
 
-    .leader-initials {
-      font-size: var(--font-size-2xl);
-      color: rgba(255, 255, 255, 0.5);
-      letter-spacing: 0.05em;
-    }
-
-    .leader-card {
-      overflow: hidden;
-      padding: 0;
-    }
-
-    .leader-info {
-      padding: var(--size-m);
-    }
-
-    .leader-title {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-s);
-    }
-
-    /* ============================================================
-       NEWS CARDS
-       ============================================================ */
-    .news-date {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-xs);
-    }
-
-    .news-link {
-      color: var(--color-teal);
-      font-weight: 600;
-      font-size: var(--font-size-s);
-    }
-
-    .news-desc {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-s);
-    }
-
-    /* ============================================================
-       DARK SECTIONS
-       ============================================================ */
-    .dark-section {
-      background: var(--color-primary);
-      color: white;
-    }
-
-    .dark-section .section-label {
-      color: var(--color-accent);
-    }
-
-    .dark-section .section-heading {
-      color: white;
-    }
-
-    .dark-section .section-sub {
-      color: rgba(255, 255, 255, 0.65);
-    }
-
+    /* Dark sections & Careers */
+    .dark-section { background: var(--color-primary); color: white; }
+    .dark-section .section-label { color: var(--color-accent); }
+    .dark-section .section-heading { color: white; }
+    .dark-section .section-sub { color: rgba(255, 255, 255, 0.65); }
     .job-row {
       display: grid;
       grid-template-columns: 1fr auto;
@@ -432,35 +251,19 @@
       color: inherit;
       transition: background 0.2s;
     }
-
-    .job-row:hover {
-      background: rgba(255, 255, 255, 0.09);
-    }
-
-    .job-title {
-      font-weight: 600;
-      color: white;
-    }
-
-    .job-location {
-      font-size: var(--font-size-xs);
-      color: rgba(255, 255, 255, 0.5);
-    }
-
+    .job-row:hover { background: rgba(255, 255, 255, 0.09); }
+    .job-title { font-weight: 600; color: white; }
+    .job-location { font-size: var(--font-size-xs); color: rgba(255, 255, 255, 0.5); }
     .job-dept {
-      font-size: var(--font-size-xs);
       font-weight: 700;
       letter-spacing: 0.1em;
-      text-transform: uppercase;
       color: var(--color-accent);
       background: rgba(184, 146, 42, 0.12);
       padding: var(--size-3xs) var(--size-s);
       border-radius: var(--radius-s);
     }
 
-    /* ============================================================
-       NOTIFICATION BANNER — Gesture dismiss demo
-       ============================================================ */
+    /* Banner, Investors, Contact */
     .alert-banner {
       background: var(--color-teal);
       color: white;
@@ -468,144 +271,26 @@
       border-radius: var(--radius-m);
       cursor: grab;
     }
+    .alert-banner[data-dismissed] { display: none; }
+    .investor-label { font-weight: 600; letter-spacing: 0.1em; color: var(--color-text-muted); }
+    .investor-value { font-size: var(--font-size-2xl); font-weight: 600; color: var(--color-primary); }
+    .contact-dt { font-weight: 700; letter-spacing: 0.1em; color: var(--color-teal); }
 
-    .alert-banner[data-dismissed] {
-      display: none;
-    }
-
-    .alert-pad {
-      padding: var(--size-m);
-    }
-
-    /* ============================================================
-       INVESTORS
-       ============================================================ */
-    .investor-label {
-      font-size: var(--font-size-xs);
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--color-text-muted);
-    }
-
-    .investor-value {
-      font-size: var(--font-size-2xl);
-      font-weight: 600;
-      color: var(--color-primary);
-    }
-
-    .investor-note {
-      font-size: var(--font-size-xs);
-      color: var(--color-text-muted);
-    }
-
-    /* ============================================================
-       CONTACT
-       ============================================================ */
-    .contact-section {
-      background: var(--color-surface-alt, var(--color-surface));
-      padding: var(--size-xl) var(--size-m);
-    }
-
-    .contact-dt {
-      font-size: var(--font-size-xs);
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--color-teal);
-    }
-
-    /* ============================================================
-       FOOTER
-       ============================================================ */
+    /* Footer & Dialog */
     .site-footer {
       background: var(--color-primary);
       color: rgba(255, 255, 255, 0.6);
       padding: var(--size-2xl) var(--size-m) var(--size-l);
     }
-
-    .site-footer a {
-      color: rgba(255, 255, 255, 0.65);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-
-    .site-footer a:hover {
-      color: white;
-    }
-
-    .footer-heading {
-      font-size: var(--font-size-xs);
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: rgba(255, 255, 255, 0.4);
-      margin-block-end: var(--size-m);
-    }
-
-    .footer-tagline {
-      color: rgba(255, 255, 255, 0.45);
-      margin-block-start: var(--size-s);
-      max-width: 28ch;
-    }
-
-    .footer-nav-list {
-      list-style: none;
-      padding: 0;
-    }
-
-    .footer-legal {
-      font-size: var(--font-size-xs);
-      color: rgba(255, 255, 255, 0.3);
-      max-width: 70ch;
-    }
-
-    .footer-divider {
-      border-color: rgba(255, 255, 255, 0.08);
-    }
-
-    .footer-bottom {
-      padding-block-start: var(--size-l);
-    }
-
-    .footer-grid {
-      margin-block-end: var(--size-xl);
-    }
-
-    /* ============================================================
-       MENU DIALOG
-       ============================================================ */
-    .menu-link {
-      padding: var(--size-s);
-      text-decoration: none;
-      border-radius: var(--radius-m);
-    }
-
-    .menu-list {
-      list-style: none;
-      padding: 0;
-    }
-
-    .dialog-pad {
-      padding: var(--size-m);
-    }
-
-    .alt-bg {
-      background: var(--color-surface-alt, var(--color-surface));
-    }
-
-    /* Desktop nav link colors (layout from nav.horizontal, visibility from data-visible) */
-    header nav a {
-      color: rgba(255, 255, 255, 0.7);
-      text-decoration: none;
-      font-size: var(--font-size-s);
-      font-weight: 500;
-      transition: color 0.2s;
-    }
-
-    header nav a:hover {
-      color: white;
-    }
+    .site-footer a { color: rgba(255, 255, 255, 0.65); text-decoration: none; transition: color 0.2s; }
+    .site-footer a:hover { color: white; }
+    .footer-heading { font-weight: 700; letter-spacing: 0.14em; color: rgba(255, 255, 255, 0.4); margin-block-end: var(--size-m); }
+    .footer-tagline { color: rgba(255, 255, 255, 0.45); margin-block-start: var(--size-s); max-width: 28ch; }
+    .footer-legal { font-size: var(--font-size-xs); color: rgba(255, 255, 255, 0.3); max-width: 70ch; }
+    .footer-divider { border-color: rgba(255, 255, 255, 0.08); }
+    .footer-bottom { padding-block-start: var(--size-l); }
+    .footer-grid { margin-block-end: var(--size-xl); }
+    .menu-link { padding: var(--size-s); text-decoration: none; border-radius: var(--radius-m); }
   </style>
 </head>
 <body data-page-layout="landing" data-layout-gap="none">

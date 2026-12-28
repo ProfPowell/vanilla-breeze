@@ -5,10 +5,17 @@ A theme changes colour, type, shape and shadow for the whole page or for one ele
 ## Use a theme
 
 ```html
+<!-- Whole page -->
 <html lang="en" data-theme="modern">
+
+<!-- Scoped to a single section or container -->
+<section data-theme="nord" data-mode="dark">…</section>
+
+<!-- Page-only switcher (does not overwrite the saved site-wide preference) -->
+<theme-picker scope="page"></theme-picker>
 ```
 
-Colour scheme is separate: `data-mode="light"` or `data-mode="dark"` on `<html>` forces one; without it the page follows the visitor's system setting. Every theme has both.
+Colour scheme is separate: `data-mode="light"` or `data-mode="dark"` on `<html>` (or a scoped container) forces one; without it the page follows the visitor's system setting. Every theme has both.
 
 ## Core themes (in the main stylesheet)
 
@@ -37,11 +44,11 @@ An accent swaps the brand hues and keeps everything else. It is a separate attri
 
 ## Standalone themes (one extra stylesheet each)
 
-Add the theme file after the main stylesheet, then set `data-theme`:
+Load the theme stylesheet alongside the main bundle (or with npm, `import 'vanilla-breeze/themes/nord.css'`), then set `data-theme`:
 
 ```html
-<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/vanilla-breeze.css">
-<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/themes/nord.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/vanilla-breeze.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/themes/nord.css">
 ```
 
 - `swiss`: Precision grid typography with Swiss red

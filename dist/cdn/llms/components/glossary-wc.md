@@ -37,6 +37,7 @@ Searchable, categorized, cross-linked glossary that progressively enhances a def
 | `data-heading-level` | number | `2` | Heading level (1-6) for data-title. Observed. |
 | `src` | string |  | URL to JSON term data: { title?, terms: [{ id, term, definition, category?, seeAlso?, definitionHtml? }] }. Fetched once per URL; an inline <dl> renders as the fallback while loading and if the fetch fails. Observed. |
 | `searchable` | boolean |  | Adds a search input (inside a <search> landmark) that filters terms by name and definition. Observed. |
+| `lang` | string |  | BCP 47 language tag used for locale-aware collation, grapheme bucketing, and pluralisation. Observed. |
 | `compact` | boolean |  | Reduced spacing variant. CSS only. |
 | `data-state` | `loading`, `ready`, `error` |  | Set in src mode: loading while fetching, ready after the data renders, error when the fetch fails (an error message is shown and the fallback <dl> is kept). |
 | `data-label-search` | string | `Search glossary terms` | Accessible name of the search input. |

@@ -4939,6 +4939,18 @@
       "path": "src/web-components/chart-wc/logic.js",
       "declarations": [
         {
+          "kind": "function",
+          "name": "mergeDeep",
+          "parameters": [
+            {
+              "name": "target"
+            },
+            {
+              "name": "source"
+            }
+          ]
+        },
+        {
           "kind": "class",
           "description": "Progressive enhancement: semantic table → CSS chart → SVG chart.\nSupports five data sources:\n  1. JS property (.data)\n  2. data-values attribute (JSON)\n  3. <script type=\"application/json\"> child\n  4. <template data-chart-data> child\n  5. Child <table> extraction",
           "name": "ChartWc",
@@ -5261,6 +5273,14 @@
           "name": "ChartWc",
           "declaration": {
             "name": "ChartWc",
+            "module": "src/web-components/chart-wc/logic.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "mergeDeep",
+          "declaration": {
+            "name": "mergeDeep",
             "module": "src/web-components/chart-wc/logic.js"
           }
         }
@@ -9401,6 +9421,16 @@
             },
             {
               "kind": "field",
+              "name": "#pendingRows",
+              "privacy": "private",
+              "type": {
+                "text": "Array<Record<string, unknown>> | null"
+              },
+              "default": "null",
+              "description": "Rows assigned before connect"
+            },
+            {
+              "kind": "field",
               "name": "#rowNodes",
               "privacy": "private",
               "default": "new Map()",
@@ -11277,6 +11307,15 @@
               "description": "Increments per render so a slow, superseded render is discarded"
             },
             {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController|null"
+              },
+              "default": "null"
+            },
+            {
               "kind": "method",
               "name": "setup"
             },
@@ -11361,6 +11400,25 @@
                   }
                 }
               ]
+            },
+            {
+              "kind": "method",
+              "name": "#resolveSrcUrl",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Validate a `src` URL: allow http(s) and same-origin by default\n(cross-origin requires `allow-cross-origin`).",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              }
             },
             {
               "kind": "method",
@@ -12579,12 +12637,12 @@
             },
             {
               "kind": "field",
-              "name": "#hostBound",
+              "name": "#hostAbort",
               "privacy": "private",
               "type": {
-                "text": "boolean"
+                "text": "AbortController | null"
               },
-              "default": "false"
+              "default": "null"
             },
             {
               "kind": "field",
@@ -13419,6 +13477,15 @@
             },
             {
               "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController|null"
+              },
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "#id",
               "privacy": "private",
               "default": "`fd-${++uid}`"
@@ -13608,6 +13675,19 @@
                   "name": "e",
                   "type": {
                     "text": "KeyboardEvent"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "#resolveSrcUrl",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": {
+                    "text": "string"
                   }
                 }
               ]
@@ -15498,6 +15578,15 @@
             },
             {
               "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController | null"
+              },
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "#source",
               "privacy": "private",
               "type": {
@@ -15794,6 +15883,19 @@
             {
               "kind": "method",
               "name": "#applySearch",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "#resolveSrcUrl",
               "privacy": "private",
               "parameters": [
                 {
@@ -26240,6 +26342,15 @@
               "default": "null"
             },
             {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController|null"
+              },
+              "default": "null"
+            },
+            {
               "kind": "method",
               "name": "setup"
             },
@@ -26544,6 +26655,15 @@
               },
               "default": "false",
               "description": "True while the toolbar itself writes data-orientation / data-detail"
+            },
+            {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController | null"
+              },
+              "default": "null"
             },
             {
               "kind": "field",
@@ -27402,6 +27522,19 @@
                   "text": "object | null"
                 }
               }
+            },
+            {
+              "kind": "method",
+              "name": "#resolveSrcUrl",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -28797,6 +28930,15 @@
                 "text": "Promise<void> | null"
               },
               "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "#appliedHeight",
+              "privacy": "private",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false"
             },
             {
               "kind": "method",
@@ -31877,8 +32019,21 @@
               "default": "false"
             },
             {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController | null"
+              },
+              "default": "null"
+            },
+            {
               "kind": "method",
               "name": "setup"
+            },
+            {
+              "kind": "method",
+              "name": "teardown"
             },
             {
               "kind": "method",
@@ -33330,16 +33485,6 @@
               "kind": "method",
               "name": "#getMaxVisible",
               "privacy": "private"
-            },
-            {
-              "kind": "method",
-              "name": "#escapeHtml",
-              "privacy": "private",
-              "parameters": [
-                {
-                  "name": "text"
-                }
-              ]
             }
           ],
           "events": [
@@ -33834,6 +33979,15 @@
               "description": "Bumped per setup/teardown so stale fetches never render."
             },
             {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController | null"
+              },
+              "default": "null"
+            },
+            {
               "kind": "method",
               "name": "setup"
             },
@@ -34194,12 +34348,34 @@
               "description": "Bumped per setup/teardown so stale fetches never render."
             },
             {
+              "kind": "field",
+              "name": "#abortController",
+              "privacy": "private",
+              "type": {
+                "text": "AbortController | null"
+              },
+              "default": "null"
+            },
+            {
               "kind": "method",
               "name": "setup"
             },
             {
               "kind": "method",
               "name": "teardown"
+            },
+            {
+              "kind": "method",
+              "name": "#resolveSrcUrl",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "raw",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",

@@ -11,6 +11,11 @@
 
 With npm: `npm install vanilla-breeze`, then `import 'vanilla-breeze/css'` and `import 'vanilla-breeze'`.
 
+Key subpath exports in `package.json`:
+- Full & slim bundles: `vanilla-breeze`, `vanilla-breeze/css`, `vanilla-breeze/core-css`, `vanilla-breeze/core-js`, `vanilla-breeze/extras-js`, `vanilla-breeze/components/<name>.js`
+- Themes & packs: `vanilla-breeze/themes/<id>.css`, `vanilla-breeze/ui-css`, `vanilla-breeze/ui-js`, `vanilla-breeze/effects-css`, `vanilla-breeze/effects-js`, `vanilla-breeze/icons-css`, `vanilla-breeze/ambient-css`, `vanilla-breeze/ambient-js`, `vanilla-breeze/charts-css`, `vanilla-breeze/charts-js`
+- Standalone modules & tooling: `vanilla-breeze/form-request` (zero-dependency form submission contract), `vanilla-breeze/view-transitions-css`, `vanilla-breeze/html-validate`, `vanilla-breeze/custom-elements.json`
+
 ## Rules for writing markup
 
 1. **Write complete native HTML first.** Use `header`, `nav`, `main`, `article`, `section`, `aside`, `footer`, headings in order, `label` with every form control. The page must be readable and usable before any Vanilla Breeze element or script is involved.
@@ -21,8 +26,26 @@ With npm: `npm install vanilla-breeze`, then `import 'vanilla-breeze/css'` and `
 6. **Classes are a short documented vocabulary, not utilities.** Vanilla Breeze defines a few named variants, such as `header.site`, `nav.horizontal`, `section.hero`, `p.lead`, `a.button`, `button.secondary` and `button.ghost`. Use the ones the patterns and component files show. Do not invent utility classes, and do not use a class for state.
 7. **Custom elements wrap working markup.** A component's children are its fallback: `<tab-set>` and `<accordion-wc>` wrap `<details>`, `<form-field>` wraps a `label` and an `input`. Never leave a component empty and expect script to fill it.
 8. **Use `<form-field>` for form controls and `<icon-wc name="…">` for icons**, not hand-written wrappers or inline SVG.
-9. **Choose a theme.** Set `data-theme` on `<html>` from `themes.md` to suit the content (and `data-accent` for brand hues); `data-mode="light"` or `"dark"` forces a colour scheme. An unthemed page works but looks generic.
+9. **Choose a theme.** Set `data-theme` on `<html>` from `themes.md` to suit the content (and `data-accent` for brand hues); `data-mode="light"` or `"dark"` forces a colour scheme. Themes also scope to any container (`<section data-theme="nord" data-mode="dark">`), and `<theme-picker scope="page">` lets visitors switch only the current page without overwriting their saved site-wide preference. An unthemed page works but looks generic.
 10. **Style with a stylesheet and tokens, never inline.** No `style` attributes. When a pattern includes CSS, or the page needs a rule of its own (a hero background, a highlighted card), put it in a `<style>` block or a stylesheet and use design tokens such as `var(--color-primary)` and `var(--size-l)`, not literal colours or lengths. Keep it small: if you are writing layout CSS, there is a layout attribute for it.
+
+## Forms & submission (Form Next)
+
+Add `data-validate` and/or `data-submit` (`"native"`, `"event"`, or `"fetch"`) to a `<form>` to opt into `form-coordinator`. It coordinates `<form-field>` validation, error summaries (`[data-form-summary]`), `data-match`, `data-min-checked`/`data-max-checked`, status regions (`[data-form-success]`, `[data-form-error]`), request encoding (`enctype="application/json"`, `data-header`, `data-response`, `data-value-type`, `data-timeout`), and lifecycle events (`vb:beforesubmit`, `vb:request`, `vb:response`, `vb:rerender`, `vb:submit`).
+
+```html
+<form action="/api/contact" method="post" data-validate data-submit="fetch">
+  <form-field>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required />
+  </form-field>
+  <button type="submit">Send</button>
+  <output data-form-success hidden></output>
+  <output data-form-error hidden></output>
+</form>
+```
+
+For custom senders without the full runtime, import the pure-function request/response contract directly from `vanilla-breeze/form-request` (`planRequest`, `toRequest`, `formToJSON`, `checkForm`, `classify`, `readErrors`, `parsePath`, `toStructure`, `coerceValue`, `retryDelay`).
 
 ## Check your work
 
@@ -11312,6 +11335,7 @@ Searchable, categorized, cross-linked glossary that progressively enhances a def
 | `data-heading-level` | number | `2` | Heading level (1-6) for data-title. Observed. |
 | `src` | string |  | URL to JSON term data: { title?, terms: [{ id, term, definition, category?, seeAlso?, definitionHtml? }] }. Fetched once per URL; an inline <dl> renders as the fallback while loading and if the fetch fails. Observed. |
 | `searchable` | boolean |  | Adds a search input (inside a <search> landmark) that filters terms by name and definition. Observed. |
+| `lang` | string |  | BCP 47 language tag used for locale-aware collation, grapheme bucketing, and pluralisation. Observed. |
 | `compact` | boolean |  | Reduced spacing variant. CSS only. |
 | `data-state` | `loading`, `ready`, `error` |  | Set in src mode: loading while fetching, ready after the data renders, error when the fetch fails (an error message is shown and the fallback <dl> is kept). |
 | `data-label-search` | string | `Search glossary terms` | Accessible name of the search input. |
@@ -13398,6 +13422,8 @@ Standalone pagination controls element targeting any [data-paged] container. The
 | Event | Detail | Description |
 | --- | --- | --- |
 | `pager-wc:navigate` | `{ page }` | Bubbles from the pager before it dispatches paged:goto on the target. Fired for page navigations only (numbered / prev-next), not for load-more. Not cancelable. Use for analytics / scroll-restore hooks; listen for paged:change on the target for after-navigation work. |
+| `paged:goto` | `{ page }` | Dispatched on the resolved [data-paged] target element to request navigation to a specific 1-based page number. |
+| `paged:loadmore` |  | Dispatched on the resolved [data-paged] target element in load-more mode to reveal the next batch of items. |
 
 ## Accessibility
 
@@ -16717,10 +16743,17 @@ A theme changes colour, type, shape and shadow for the whole page or for one ele
 ## Use a theme
 
 ```html
+<!-- Whole page -->
 <html lang="en" data-theme="modern">
+
+<!-- Scoped to a single section or container -->
+<section data-theme="nord" data-mode="dark">…</section>
+
+<!-- Page-only switcher (does not overwrite the saved site-wide preference) -->
+<theme-picker scope="page"></theme-picker>
 ```
 
-Colour scheme is separate: `data-mode="light"` or `data-mode="dark"` on `<html>` forces one; without it the page follows the visitor's system setting. Every theme has both.
+Colour scheme is separate: `data-mode="light"` or `data-mode="dark"` on `<html>` (or a scoped container) forces one; without it the page follows the visitor's system setting. Every theme has both.
 
 ## Core themes (in the main stylesheet)
 
@@ -16749,11 +16782,11 @@ An accent swaps the brand hues and keeps everything else. It is a separate attri
 
 ## Standalone themes (one extra stylesheet each)
 
-Add the theme file after the main stylesheet, then set `data-theme`:
+Load the theme stylesheet alongside the main bundle (or with npm, `import 'vanilla-breeze/themes/nord.css'`), then set `data-theme`:
 
 ```html
-<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/vanilla-breeze.css">
-<link rel="stylesheet" href="node_modules/vanilla-breeze/dist/cdn/themes/nord.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/vanilla-breeze.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze@0.7.5/dist/cdn/themes/nord.css">
 ```
 
 - `swiss`: Precision grid typography with Swiss red
