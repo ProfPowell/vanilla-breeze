@@ -13,6 +13,7 @@
  * - cdn/vanilla-breeze-extras.js (niche/heavy components)
  * - cdn/doc-extras.js (docs-only external components)
  * - cdn/vanilla-breeze-dev.js (debug utilities)
+ * - cdn/vanilla-breeze-tune.js (Labs opt-in dev-only live page tuner)
  * - cdn/themes/*.css (individual theme files)
  * - cdn/themes/manifest.json (theme metadata)
  * - cdn/components/*.js (individual component files)
@@ -741,6 +742,27 @@ async function buildCDN() {
       entryPoints: [labsJsPath],
       outfile: join(CDN, 'vanilla-breeze-labs.js'),
       logLevel: 'info',
+    });
+  }
+
+  // Build Labs live page tuner (opt-in, dev-only — never bundled into main,
+  // core, extras, or labs). Inlines vb-tune-meta.json at build time so the
+  // standalone CDN/npm bundle works with zero runtime fetch.
+  const tuneJsPath = join(SRC, 'labs', 'vb-tune.js');
+  const tuneMetaPath = join(SRC, 'labs', 'vb-tune-meta.json');
+  if (existsSync(tuneJsPath)) {
+    const tuneMetaJson = existsSync(tuneMetaPath)
+      ? JSON.stringify(JSON.parse(readFileSync(tuneMetaPath, 'utf-8')))
+      : '{}';
+    await esbuild.build({
+      ...JS_DEFAULTS,
+      entryPoints: [tuneJsPath],
+      outfile: join(CDN, 'vanilla-breeze-tune.js'),
+      logLevel: 'info',
+      define: {
+        ...JS_DEFAULTS.define,
+        '__VB_TUNE_META__': tuneMetaJson,
+      },
     });
   }
 

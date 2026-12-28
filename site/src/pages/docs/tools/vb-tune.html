@@ -1,0 +1,210 @@
+---
+layout: docs
+title: "vb-tune (Labs)"
+description: "Opt-in, dev-only live tuning panel for Vanilla Breeze design tokens and HTML attributes. Adjust one page live, copy a JSON or CSS patch, and remove the script tag before shipping."
+currentSection: resources
+currentPath: /docs/tools/vb-tune/
+---
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="/docs/quick-start/">Docs</a></li>
+    <li><a href="/docs/tools/">Tools</a></li>
+    <li><span aria-current="page">vb-tune (Labs)</span></li>
+  </ol>
+</nav>
+
+<h1>vb-tune <layout-badge data-variant="subtle">Labs</layout-badge></h1>
+<p class="lead">An opt-in, dev-only live tuning panel for adjusting a single page's CSS custom properties and HTML attributes in the browser, copying a clean JSON or CSS patch, and removing the script before shipping.</p>
+
+<section>
+  <h2>What it is (and is not)</h2>
+  <layout-text>
+    <p><code>vb-tune</code> renders a Shadow DOM floating panel isolated from your page's styles, so dragging <code>--size-unit</code>, <code>--radius-m</code>, or <code>--hue-primary</code> changes your page live without distorting the panel itself.</p>
+    <p>It is strictly opt-in and <strong>never ships in production bundles</strong>: it is excluded from <code>vanilla-breeze.js</code>, <code>vanilla-breeze-core.js</code>, <code>vanilla-breeze-extras.js</code>, and <code>vanilla-breeze-labs.js</code>. Drop it onto a page while dialing in visual rhythm, apply the exported changes to your CSS and HTML, and remove the script tag when done.</p>
+  </layout-text>
+</section>
+
+<section>
+  <h2>Quick drop-in</h2>
+  <layout-text>
+    <p>Add a single <code>&lt;script type="module"&gt;</code> tag listing the tokens and attributes you want to tune:</p>
+  </layout-text>
+  <code-block language="html" label="Drop-in CDN script" data-escape><script type="module" src="/cdn/vanilla-breeze-tune.js"
+  data-tokens="--hue-primary --radius-m --size-unit section.hero:--size-l"
+  data-attrs="main:data-layout-gap section.hero:data-layout-max"></script></code-block>
+  <layout-text>
+    <p>From unpkg, pin your installed version:</p>
+  </layout-text>
+  <code-block language="html" label="From unpkg" data-escape><script type="module" src="https://unpkg.com/vanilla-breeze@VERSION/dist/cdn/vanilla-breeze-tune.js"
+  data-tokens="--hue-primary --radius-m --size-unit"
+  data-attrs="main:data-layout-gap"></script></code-block>
+  <layout-text>
+    <p>In a bundled npm project, import the dedicated <code>vanilla-breeze/labs-tune</code> subpath export in development only (and keep it out of production builds):</p>
+  </layout-text>
+  <code-block language="js" label="Programmatic dev import (npm)" data-escape>import { initVbTune } from 'vanilla-breeze/labs-tune';
+
+if (import.meta.env.DEV) {
+  await initVbTune({
+    tokens: '--hue-primary --radius-m --size-unit',
+    attrs: 'main:data-layout-gap section.hero:data-layout-max',
+    position: 'bottom-right',
+  });
+}</code-block>
+</section>
+
+<section>
+  <h2>Script attributes</h2>
+  <layout-text>
+    <p>Configure the panel directly on the <code>&lt;script&gt;</code> tag. Both <code>data-tokens</code> and <code>data-attrs</code> accept whitespace- or comma-separated lists.</p>
+  </layout-text>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Attribute</th>
+        <th scope="col">Syntax</th>
+        <th scope="col">Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>data-tokens</code></td>
+        <td><code>--token</code> or <code>selector:--token</code></td>
+        <td>CSS custom properties to expose as live controls. Bare token names apply to <code>:root</code>; prefix with a selector (such as <code>section.hero:--size-l</code> or <code>aside:--sidebar-width</code>) to scope overrides to matching elements.</td>
+      </tr>
+      <tr>
+        <td><code>data-attrs</code></td>
+        <td><code>selector:attr</code></td>
+        <td>Element selector and HTML or <code>data-*</code> attribute pairs (such as <code>main:data-layout-gap</code>, <code>section.hero:data-layout-max</code>, or <code>html:data-theme</code>).</td>
+      </tr>
+      <tr>
+        <td><code>data-position</code></td>
+        <td><code>bottom-right</code> | <code>top-right</code> | <code>bottom-left</code> | <code>top-left</code></td>
+        <td>Viewport corner anchor for the floating panel. Defaults to <code>bottom-right</code>.</td>
+      </tr>
+      <tr>
+        <td><code>data-open</code></td>
+        <td><code>"false"</code></td>
+        <td>Starts the panel collapsed to its compact header bar when set to <code>false</code>. Open by default.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Auto-discovery and controls</h2>
+  <layout-text>
+    <p>You never have to declare control types, min/max ranges, or option lists manually. <code>vb-tune</code> combines two metadata sources:</p>
+  </layout-text>
+  <ul>
+    <li><strong>Vanilla Breeze manifests (inlined at build time):</strong> <code>vanilla-breeze-tune.js</code> inlines curated token ranges, units, easing choices, and every element/global attribute vocabulary generated from the component manifests—zero runtime network fetches.</li>
+    <li><strong>Live <code>@property</code> inspection:</strong> at startup, <code>vb-tune</code> scans accessible stylesheets for registered <code>CSSPropertyRule</code> entries (<code>&lt;length&gt;</code>, <code>&lt;angle&gt;</code>, <code>&lt;percentage&gt;</code>, <code>&lt;time&gt;</code>, <code>&lt;number&gt;</code>, <code>&lt;color&gt;</code>) and safely skips cross-origin sheets without CORS headers.</li>
+  </ul>
+  <layout-text>
+    <h3>Control features</h3>
+  </layout-text>
+  <ul>
+    <li><strong>Range and numeric controls:</strong> paired slider and numeric input that convert between units (such as <code>px</code> and <code>rem</code>) and measure <code>clamp()</code> / <code>calc()</code> expressions cleanly.</li>
+    <li><strong>OKLCH color controls:</strong> color tokens initialize the native <code>&lt;input type="color"&gt;</code> swatch accurately from <code>oklch(...)</code> values and include a per-row <strong>OKLCH / Hex</strong> format toggle so patches stay in modern OKLCH (or switch to <code>#rrggbb</code> when needed).</li>
+    <li><strong>Enum and boolean attributes:</strong> attributes from VB manifests render as <code>&lt;select&gt;</code> menus (with <code>(unset)</code> and bare-attribute options where valid) or checkboxes for boolean attributes.</li>
+    <li><strong>Per-row reset (<code>↺</code>):</strong> every modified token or attribute row reveals an accessible <code>↺</code> button that restores just that row (removing inline overrides when the property was not originally inline), alongside the footer <strong>Reset</strong> button for reverting everything at once.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Exporting patches and agent hooks</h2>
+  <layout-text>
+    <p>Use the panel's <strong>JSON | CSS</strong> format switch to toggle both the collapsible live preview and the Copy button between <strong>Copy JSON</strong> and <strong>Copy CSS</strong>.</p>
+  </layout-text>
+  <code-block language="json" label="Copy JSON output (structured patch)" data-escape>{
+  "tokens": [
+    { "name": "--hue-primary", "from": "250", "to": "150" },
+    { "name": "--radius-m", "from": "8px", "to": "16px" },
+    { "selector": "section.hero", "name": "--size-l", "from": "1.5rem", "to": "2rem" }
+  ],
+  "attrs": [
+    { "selector": "main", "name": "data-layout-gap", "from": "m", "to": "xl" }
+  ]
+}</code-block>
+  <code-block language="css" label="Copy CSS output (for manual edits)" data-escape>:root {
+  --hue-primary: 150;
+  --radius-m: 16px;
+}
+
+section.hero {
+  --size-l: 2rem;
+}
+
+/* HTML attributes:
+ * main: data-layout-gap="xl"
+ */</code-block>
+  <layout-text>
+    <p>Unchanged entries are omitted automatically, and every emitted value is validated against its control specification. For coding agents, browser tooling, or test harnesses, two live JavaScript hooks always provide the structured JSON <code>{ tokens, attrs }</code> object regardless of the active copy format:</p>
+  </layout-text>
+  <ul>
+    <li><code>window.__vbTunePatch</code> — updated on every live adjustment so an agent or DevTools console can read the latest patch directly.</li>
+    <li><code>vb-tune:apply</code> — a bubbling, composed <code>CustomEvent</code> dispatched on copy with <code>event.detail.patch</code>.</li>
+  </ul>
+  <code-block language="js" label="Listening for vb-tune:apply" data-escape>window.addEventListener('vb-tune:apply', (event) => {
+  console.log(event.detail.patch);
+});</code-block>
+</section>
+
+<section>
+  <h2>Pre-ship guard: <code>vb-check</code></h2>
+  <layout-text>
+    <p>Because <code>vb-tune</code> is strictly a development aid, <a href="/docs/integrations/ai-agents/"><code>vb-check</code></a> ships the <code>vb/no-vb-tune</code> error rule. Running <code>npx vb-check</code> fails your build or pre-commit check if any <code>&lt;script&gt;</code> referencing <code>vb-tune.js</code>, <code>vanilla-breeze-tune.js</code>, or <code>vanilla-breeze/labs-tune</code> is left in your HTML:</p>
+  </layout-text>
+  <code-block language="text" label="vb-check output" data-escape>page.html:42:3  error  Remove dev-only vb-tune script before shipping  [vb/no-vb-tune]</code-block>
+</section>
+
+<section>
+  <h2>Choosing the right tool</h2>
+  <layout-text>
+    <p><code>vb-tune</code> has a narrow job on purpose. Pick the tool that matches what you are changing:</p>
+  </layout-text>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Tool</th>
+        <th scope="col">Scope</th>
+        <th scope="col">Ships to visitors?</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong><code>vb-tune</code> (Labs)</strong></td>
+        <td>Adjust one page's tokens and layout attributes live during development, then copy a patch and remove the script.</td>
+        <td>No (dev-only; blocked by <code>vb/no-vb-tune</code>)</td>
+      </tr>
+      <tr>
+        <td><a href="https://profpowell.github.io/vb-design-system/tools/theme-composer/"><strong>Theme Composer</strong></a></td>
+        <td>Author, preview, and export a complete reusable <a href="/docs/themes/">theme</a> across an entire site.</td>
+        <td>Outputs production theme CSS</td>
+      </tr>
+      <tr>
+        <td><a href="/docs/elements/web-components/settings-panel/"><strong><code>&lt;settings-panel&gt;</code></strong></a></td>
+        <td>End-user runtime preferences (theme, light/dark mode, type scale, reduced motion).</td>
+        <td>Yes (production UI component)</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Related</h2>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <a href="/docs/integrations/ai-agents/" class="section-card">
+      <h3>AI Agents &amp; vb-check</h3>
+      <p>How coding agents use <code>llms.txt</code>, the Vanilla Breeze skill, <code>vb-tune</code>, and <code>vb-check</code>.</p>
+    </a>
+    <a href="/docs/tokens/" class="section-card">
+      <h3>Design Tokens</h3>
+      <p>Complete reference of CSS custom properties you can pass to <code>data-tokens</code>.</p>
+    </a>
+    <a href="/docs/themes/" class="section-card">
+      <h3>Themes</h3>
+      <p>Built-in themes, scoped themes, and authoring a full reusable theme.</p>
+    </a>
+  </layout-grid>
+</section>

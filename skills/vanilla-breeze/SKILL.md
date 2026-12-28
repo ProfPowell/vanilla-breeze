@@ -78,6 +78,25 @@ Read the page as if no script ran: every heading, link, form and piece of conten
 
 Match what the page already does: keep its layouts, theme attributes and component choices, and change only what was asked. Run the checker on the file before you edit it as well, so you can tell your problems from the ones that were already there.
 
+## Live visual tuning (`vb-tune`, Labs)
+
+When a user wants to dial in page rhythm, spacing, radii, hue/chroma seeds, or hero proportions interactively (not a structural rewrite or full theme authoring), offer the opt-in dev tuner instead of guessing values over multiple turns:
+
+1. **Instrument the page** with one `<script type="module">` tag listing only the tokens (`--token` or `selector:--token`) and attributes (`selector:attr`) under review:
+
+   ```html
+   <script type="module" src="/cdn/vanilla-breeze-tune.js"
+     data-tokens="--hue-primary --radius-m --size-unit section.hero:--size-l"
+     data-attrs="main:data-layout-gap section.hero:data-layout-max"></script>
+   ```
+
+   In bundled npm dev apps, import `vanilla-breeze/labs-tune` (never ship it in production bundles).
+
+2. **Apply the patch and clean up** once the user finishes adjusting controls:
+   - Read the structured `{ tokens, attrs }` JSON patch (pasted by the user from **Copy JSON**, or read from `window.__vbTunePatch` / `vb-tune:apply`).
+   - Write token changes into the page's CSS stylesheet (or `<style>` block) and attribute changes into the HTML markup.
+   - Remove the `<script>` tag (or dev import) and run `npx vb-check` — the `vb/no-vb-tune` rule fails if any `vb-tune` script remains in markup.
+
 ## Common mistakes
 
 These come from watching agents build pages with and without this skill.

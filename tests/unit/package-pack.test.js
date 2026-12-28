@@ -82,6 +82,7 @@ const REQUIRED_FILES = [
   'dist/cdn/vanilla-breeze-charts.css',
   'dist/cdn/vanilla-breeze-labs.js',
   'dist/cdn/vanilla-breeze-labs.css',
+  'dist/cdn/vanilla-breeze-tune.js',
   'dist/cdn/emoji-extended.js',
   'dist/cdn/form-request.js',
   'dist/cdn/llms/llms.txt',
@@ -134,6 +135,18 @@ describe('npm pack tarball invariants', () => {
   test('zero .map source map files leak into the tarball', () => {
     const maps = packedPaths.filter((file) => file.endsWith('.map'));
     assert.deepEqual(maps, [], `Leaked .map files in tarball: ${maps.join(', ')}`);
+    assert.ok(
+      !packedSet.has('dist/cdn/vanilla-breeze-tune.js.map'),
+      'dist/cdn/vanilla-breeze-tune.js.map must not leak into tarball',
+    );
+  });
+
+  test('opt-in ./labs-tune export resolves in the tarball', () => {
+    assert.equal(pkg.exports?.['./labs-tune'], './dist/cdn/vanilla-breeze-tune.js');
+    assert.ok(
+      packedSet.has('dist/cdn/vanilla-breeze-tune.js'),
+      'exports["./labs-tune"] -> "./dist/cdn/vanilla-breeze-tune.js" is missing from tarball',
+    );
   });
 
   test('excluded internal CDN artifacts and icon fonts do not leak', () => {
