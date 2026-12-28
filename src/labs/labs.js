@@ -5,90 +5,7 @@
  * These features are in development and may change or be removed.
  */
 
-/**
- * Sound Effects Manager
- *
- * Provides audio feedback for UI interactions using Web Audio API.
- * Sound is disabled by default and must be explicitly enabled.
- *
- * @example
- * // Enable sound
- * VBLabs.sound.enable();
- *
- * // Play a sound
- * VBLabs.sound.play('click');
- *
- * // Available sounds: click, success, error, notification
- */
-class SoundManager {
-  constructor() {
-    this.audioContext = null;
-    this.enabled = false;
-    this.volume = 0.5;
-  }
-
-  enable() {
-    if (!this.audioContext) {
-      this.audioContext = new AudioContext();
-    }
-    this.enabled = true;
-    return this;
-  }
-
-  disable() {
-    this.enabled = false;
-    return this;
-  }
-
-  setVolume(value) {
-    this.volume = Math.max(0, Math.min(1, value));
-    return this;
-  }
-
-  playTone(frequency, duration, type = 'sine') {
-    if (!this.enabled || !this.audioContext) return;
-
-    const oscillator = this.audioContext.createOscillator();
-    const gainNode = this.audioContext.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.audioContext.destination);
-
-    oscillator.frequency.value = frequency;
-    oscillator.type = /** @type {OscillatorType} */ (type);
-    gainNode.gain.value = this.volume * 0.3;
-
-    oscillator.start();
-    gainNode.gain.exponentialRampToValueAtTime(
-      0.01,
-      this.audioContext.currentTime + duration
-    );
-    oscillator.stop(this.audioContext.currentTime + duration);
-  }
-
-  play(soundName) {
-    const sounds = {
-      click: () => this.playTone(800, 0.1),
-      success: () => {
-        this.playTone(523, 0.1);
-        setTimeout(() => this.playTone(659, 0.1), 100);
-        setTimeout(() => this.playTone(784, 0.15), 200);
-      },
-      error: () => {
-        this.playTone(200, 0.15, 'sawtooth');
-        setTimeout(() => this.playTone(180, 0.2, 'sawtooth'), 150);
-      },
-      notification: () => {
-        this.playTone(880, 0.1);
-        setTimeout(() => this.playTone(1100, 0.15), 100);
-      },
-    };
-
-    if (sounds[soundName]) {
-      sounds[soundName]();
-    }
-  }
-}
+import { SoundManager } from '../lib/sound-manager.js';
 
 /**
  * Stagger Animation Controller
@@ -135,7 +52,7 @@ class StaggerController {
  * Access experimental features through this namespace.
  */
 const VBLabs = {
-  sound: new SoundManager(),
+  sound: SoundManager,
   stagger: new StaggerController(),
 
   /**
@@ -147,7 +64,8 @@ const VBLabs = {
     // Auto-bind sound to elements with data-labs-sound attribute
     document.querySelectorAll('[data-labs-sound]').forEach((el) => {
       el.addEventListener('click', () => {
-        this.sound.play(/** @type {HTMLElement} */ (el).dataset.labsSound);
+        const name = /** @type {HTMLElement} */ (el).dataset.labsSound;
+        if (name) this.sound.play(/** @type {Parameters<typeof SoundManager.play>[0]} */ (name));
       });
     });
 

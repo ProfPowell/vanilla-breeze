@@ -128,20 +128,24 @@ export const SoundManager = {
 
   /**
    * Enable sound effects
+   * @returns {typeof SoundManager}
    */
   enable() {
     this._enabled = true;
     this._save({ enabled: true });
     // Play click to confirm
     this.play('click');
+    return this;
   },
 
   /**
    * Disable sound effects
+   * @returns {typeof SoundManager}
    */
   disable() {
     this._enabled = false;
     this._save({ enabled: false });
+    return this;
   },
 
   /**
@@ -168,10 +172,12 @@ export const SoundManager = {
   /**
    * Set volume level
    * @param {number} volume - Volume from 0 to 1
+   * @returns {typeof SoundManager}
    */
   setVolume(volume) {
     this._volume = Math.max(0, Math.min(1, volume));
     this._save({ volume: this._volume });
+    return this;
   },
 
   /**

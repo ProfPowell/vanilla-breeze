@@ -11,6 +11,8 @@
  * <!-- equivalent to style="view-transition-name: hero-42" -->
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = '[data-vt-name]';
 
 /**
@@ -29,32 +31,9 @@ function init(root = document) {
   root.querySelectorAll(SELECTOR).forEach(enhance);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => init());
-} else {
-  init();
-}
-
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    if (mutation.type === 'attributes') {
-      enhance(/** @type {Element} */ (mutation.target));
-      continue;
-    }
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhance(el);
-      el.querySelectorAll(SELECTOR).forEach(enhance);
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['data-vt-name'],
+registerInit(SELECTOR, enhance, {
+  attributes: ['data-vt-name'],
+  onAttribute: (el) => enhance(el),
 });
 
 export { init as initViewTransitions };

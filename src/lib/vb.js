@@ -10,11 +10,13 @@
  * VB.observe()
  */
 
-const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotionMq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false }
 
 function prefersReducedMotion() {
   return reducedMotionMq.matches
-    || document.documentElement.hasAttribute('data-motion-reduced')
+    || (typeof document !== 'undefined' && !!document.documentElement?.hasAttribute('data-motion-reduced'))
 }
 
 let _uidCounter = 0

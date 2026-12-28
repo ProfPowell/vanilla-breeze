@@ -24,10 +24,12 @@ const CONTENT_MODELS = {
  * @returns {boolean} True when data-debug or the localStorage flag is set.
  */
 function isDebugEnabled() {
-  return (
-    document.documentElement.hasAttribute('data-debug') ||
-    localStorage.getItem('vanillaBreeze.debug') === 'true'
-  );
+  if (document.documentElement.hasAttribute('data-debug')) return true;
+  try {
+    return localStorage.getItem('vanillaBreeze.debug') === 'true';
+  } catch {
+    return false;
+  }
 }
 
 /**

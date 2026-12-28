@@ -11,7 +11,9 @@ import { getCdnBase } from './theme-loader.js'
 
 const effects = new Map()
 let observer = null
-const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotionMq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false }
 
 function startObserver() {
   if (observer) return

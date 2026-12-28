@@ -34,28 +34,84 @@ const PREFIX = 'vb:';
  */
 
 /** @returns {Backend} */
-function createLocalStorageBackend() {
-  const storage = globalThis.localStorage;
-  if (!storage) {
-    throw new Error('VBStore: localStorage is not available in this environment');
-  }
+function createMemoryBackend() {
+  /** @type {Map<string, string>} */
+  const mem = new Map();
   return {
     async getRaw(key) {
-      return storage.getItem(key);
+      return mem.has(key) ? (mem.get(key) ?? null) : null;
     },
     async setRaw(key, value) {
-      storage.setItem(key, value);
+      mem.set(key, value);
     },
     async removeRaw(key) {
-      storage.removeItem(key);
+      mem.delete(key);
     },
     async keys(prefix) {
-      const out = [];
-      for (let i = 0; i < storage.length; i++) {
-        const k = storage.key(i);
-        if (k && k.startsWith(prefix)) out.push(k);
+      return [...mem.keys()].filter((k) => k.startsWith(prefix));
+    },
+  };
+}
+
+/** @returns {Backend} */
+function createLocalStorageBackend() {
+  /** @type {Storage | undefined} */
+  let storage;
+  try {
+    storage = globalThis.localStorage;
+    // Probe access — sandboxed iframes and strict privacy modes can throw
+    // SecurityError either on the getter or on the first method call.
+    if (storage) storage.getItem(`${PREFIX}__probe__`);
+  } catch {
+    return createMemoryBackend();
+  }
+  if (!storage) {
+    return createMemoryBackend();
+  }
+
+  /** @type {Map<string, string>} */
+  const fallback = new Map();
+  const store = storage;
+  return {
+    async getRaw(key) {
+      try {
+        const val = store.getItem(key);
+        return val !== null ? val : (fallback.get(key) ?? null);
+      } catch {
+        return fallback.get(key) ?? null;
       }
-      return out;
+    },
+    async setRaw(key, value) {
+      try {
+        store.setItem(key, value);
+        fallback.delete(key);
+      } catch {
+        fallback.set(key, value);
+      }
+    },
+    async removeRaw(key) {
+      fallback.delete(key);
+      try {
+        store.removeItem(key);
+      } catch {
+        /* ignore */
+      }
+    },
+    async keys(prefix) {
+      /** @type {Set<string>} */
+      const seen = new Set();
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k && k.startsWith(prefix)) seen.add(k);
+        }
+      } catch {
+        /* fall through to in-memory keys */
+      }
+      for (const k of fallback.keys()) {
+        if (k.startsWith(prefix)) seen.add(k);
+      }
+      return [...seen];
     },
   };
 }

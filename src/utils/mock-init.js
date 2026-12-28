@@ -19,6 +19,7 @@
  */
 
 import { portraitUrl } from '../lib/portrait-url.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = ':is(img, video, iframe, canvas)[data-mock]';
 let portraitCounter = 0;
@@ -189,25 +190,6 @@ function initMockMedia(root = document) {
   root.querySelectorAll(SELECTOR).forEach(enhanceMock);
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initMockMedia());
-} else {
-  initMockMedia();
-}
-
-// Watch for dynamically added elements
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhanceMock(/** @type {HTMLElement} */ (el));
-      el.querySelectorAll(SELECTOR).forEach(child => enhanceMock(/** @type {HTMLElement} */ (child)));
-    }
-  }
-});
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, (el) => enhanceMock(/** @type {HTMLElement} */ (el)));
 
 export { initMockMedia };

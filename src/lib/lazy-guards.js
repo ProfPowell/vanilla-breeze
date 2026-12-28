@@ -72,7 +72,7 @@ export const CORE_GUARDS = /** @type {const} */ ([
   { selector: '[data-gesture]', load: () => import('./vb-gestures.js') },
   { selector: '[data-keyboard-aware]', load: () => import('./vb-forms.js') },
   { selector: '[data-focus-trap]', load: () => import('../utils/focus-trap-init.js') },
-  { selector: '[data-scroll-hide]', load: () => import('../utils/scroll-hide-init.js') },
+  { selector: 'header[data-scroll-hide]', load: () => import('../utils/scroll-hide-init.js') },
   { selector: '[data-spotlight]', load: () => import('../utils/spotlight-init.js') },
   { selector: '[data-splitter]', load: () => import('../utils/splitter-init.js') },
   { selector: '[data-back-to-top]', load: () => import('../utils/back-to-top-init.js') },
@@ -131,18 +131,73 @@ const pending = new Set();
 /** @type {MutationObserver | null} */
 let lateObserver = null;
 let lateCheck = 0;
+/** @type {string} */
+let watchedAttrsKey = '';
+
+/**
+ * Extract the exact attribute names referenced by a set of guard selectors
+ * (e.g. `[data-wizard]`, `input[type="file"][data-upload]`, `[commandfor]`)
+ * so `lateObserver` only wakes for attribute changes that could actually
+ * satisfy a pending guard — ignoring `style`, `class`, `aria-*`, etc.
+ *
+ * @param {Iterable<LazyGuard>} guards
+ * @returns {string[]}
+ */
+export function extractGuardAttributes(guards) {
+  /** @type {Set<string>} */
+  const attrs = new Set();
+  for (const guard of guards) {
+    for (const match of guard.selector.matchAll(/\[\s*([a-zA-Z0-9_-]+)/g)) {
+      attrs.add(match[1]);
+    }
+  }
+  return [...attrs].sort();
+}
+
+/** Sync `lateObserver` to the exact attributes of currently pending guards. */
+function syncLateObserver() {
+  if (!pending.size) {
+    lateObserver?.disconnect();
+    lateObserver = null;
+    watchedAttrsKey = '';
+    return;
+  }
+  if (typeof MutationObserver === 'undefined') return;
+  const target = document.documentElement;
+  if (!target) return;
+
+  const attributeFilter = extractGuardAttributes(pending);
+  const nextKey = attributeFilter.join(',');
+  if (lateObserver && nextKey === watchedAttrsKey) return;
+
+  if (!lateObserver) {
+    lateObserver = new MutationObserver(() => {
+      if (!lateCheck) lateCheck = window.setTimeout(checkPending, 100);
+    });
+  } else {
+    lateObserver.disconnect();
+  }
+
+  watchedAttrsKey = nextKey;
+  /** @type {MutationObserverInit} */
+  const opts = attributeFilter.length
+    ? { childList: true, subtree: true, attributes: true, attributeFilter }
+    : { childList: true, subtree: true };
+  lateObserver.observe(target, opts);
+}
 
 /** Re-test the unmatched guards; stop observing once none are left. */
 function checkPending() {
   lateCheck = 0;
+  let changed = false;
   for (const guard of pending) {
     if (!document.querySelector(guard.selector)) continue;
     pending.delete(guard);
+    changed = true;
     guard.load();
   }
-  if (!pending.size) {
-    lateObserver?.disconnect();
-    lateObserver = null;
+  if (changed || !pending.size) {
+    syncLateObserver();
   }
 }
 
@@ -152,13 +207,7 @@ function checkPending() {
  * a list rendering) costs one pass over the unmatched selectors.
  */
 function watchPending() {
-  if (lateObserver || !pending.size || typeof MutationObserver === 'undefined') return;
-  const target = document.documentElement;
-  if (!target) return;
-  lateObserver = new MutationObserver(() => {
-    if (!lateCheck) lateCheck = window.setTimeout(checkPending, 100);
-  });
-  lateObserver.observe(target, { childList: true, subtree: true, attributes: true });
+  syncLateObserver();
 }
 
 /**

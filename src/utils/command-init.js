@@ -16,6 +16,7 @@
  */
 
 import { bindHotkey } from './hotkey-bind.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = '[data-command], [commandfor]';
 const DEFAULT_GROUP = 'Page Actions';
@@ -99,51 +100,18 @@ function initCommands(root = document) {
   root.querySelectorAll(SELECTOR).forEach(registerCommand);
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initCommands());
-} else {
-  initCommands();
-}
-
-// Watch for dynamically added/removed command elements
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    // Handle added nodes
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) registerCommand(el);
-      el.querySelectorAll(SELECTOR).forEach(registerCommand);
+registerInit(SELECTOR, registerCommand, {
+  onRemove: (el) => {
+    if (registry.has(el)) unregisterCommand(el);
+  },
+  attributes: ['data-command', 'commandfor'],
+  onAttribute: (el) => {
+    if (el.matches(SELECTOR) && !registry.has(el)) {
+      registerCommand(el);
+    } else if (!el.matches(SELECTOR) && registry.has(el)) {
+      unregisterCommand(el);
     }
-
-    // Handle removed nodes
-    for (const node of mutation.removedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (registry.has(el)) unregisterCommand(el);
-      el.querySelectorAll(SELECTOR).forEach(child => {
-        if (registry.has(child)) unregisterCommand(child);
-      });
-    }
-
-    // Handle attribute changes (data-command added/removed)
-    if (mutation.type === 'attributes' && mutation.target.nodeType === Node.ELEMENT_NODE) {
-      const el = /** @type {Element} */ (mutation.target);
-      if (el.matches(SELECTOR) && !registry.has(el)) {
-        registerCommand(el);
-      } else if (!el.matches(SELECTOR) && registry.has(el)) {
-        unregisterCommand(el);
-      }
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['data-command', 'commandfor']
+  },
 });
 
 /**

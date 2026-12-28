@@ -98,8 +98,54 @@ export function resolveRootPref(pref, authored) {
   return pref == null ? (authored ?? '') : pref;
 }
 
-/** @type {Record<string, string|null>|null} */
-let _authored = null;
+/**
+ * Shared singleton keys so split bundles (e.g. main-autoload.js +
+ * components/theme-picker.js) share one ThemeManager instance and state.
+ */
+const INSTANCE_KEY = Symbol.for('vb.themeManager');
+const STATE_KEY = Symbol.for('vb.themeManager.state');
+/** @type {any} */
+const g = globalThis;
+
+/**
+ * @typedef {object} ThemeManagerInternalState
+ * @property {Record<string, string|null>|null} authored
+ * @property {VBThemePrefs|null} state
+ * @property {VBThemePrefs|null} saved
+ * @property {string} pinnedBrand
+ * @property {string} appliedBrand
+ * @property {'light'|'dark'|null} pageMode
+ * @property {boolean} pageLocal
+ * @property {string|null} themeSource
+ * @property {number} brandSeq
+ * @property {boolean} watchingSystem
+ * @property {boolean} watchingStorage
+ */
+
+/** @type {ThemeManagerInternalState} */
+const shared = g[STATE_KEY] ?? (g[STATE_KEY] = {
+  authored: null,
+  state: null,
+  saved: null,
+  pinnedBrand: '',
+  appliedBrand: '',
+  pageMode: null,
+  pageLocal: false,
+  themeSource: null,
+  brandSeq: 0,
+  watchingSystem: false,
+  watchingStorage: false,
+});
+
+/**
+ * SSR-safe check for system dark-mode preference.
+ * @returns {boolean}
+ */
+function systemPrefersDark() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : false;
+}
 
 /**
  * The root attributes as the page authored them. The docs boot script
@@ -110,9 +156,9 @@ let _authored = null;
  * @returns {Record<string, string|null>}
  */
 function authoredRoot() {
-  if (_authored) return _authored;
+  if (shared.authored) return shared.authored;
   const root = document.documentElement;
-  const boot = /** @type {any} */ (window).__vbAuthoredRoot;
+  const boot = /** @type {any} */ (globalThis).__vbAuthoredRoot;
   /** @param {string} attr */
   const read = (attr) => {
     if (boot && typeof boot === 'object') {
@@ -126,7 +172,7 @@ function authoredRoot() {
   /** @type {Record<string, string|null>} */
   const snap = { theme: read('data-theme'), mode: read('data-mode'), themeSource: read('data-theme-source') };
   for (const [key, attr] of Object.entries(ROOT_ATTRS)) snap[key] = read(attr);
-  _authored = snap;
+  shared.authored = snap;
   return snap;
 }
 
@@ -245,38 +291,7 @@ const SEED_PROPERTIES = [
   '--lightness-accent', '--chroma-accent'
 ];
 
-/** @type {VBThemePrefs|null} In-memory cache populated on init() */
-let _state = null;
-
-/**
- * The prefs last read from or written to the store. save() merges onto this,
- * never onto _state, so an unsaved ({ persist: false }) pick can't leak into
- * the store through a later save of something else.
- * @type {object|null}
- */
-let _saved = null;
-
-/** Brand the page pinned via `<html data-theme>` before init() rewrote it. */
-let _pinnedBrand = '';
-
-/** Brand token the manager last wrote into `data-theme` ('' = none). */
-let _appliedBrand = '';
-
-/** @type {'light'|'dark'|null} Scheme the page forced via an authored `data-mode`. */
-let _pageMode = null;
-
-/**
- * Set once a brand or mode was applied with { persist: false }. A page-local
- * pick wins for the rest of the page's life, so the cross-tab storage handler
- * stops applying incoming brand/mode to this document.
- * @type {boolean}
- */
-let _pageLocal = false;
-
-/** @type {string|null} The authored `data-theme-source` ('site' = the site owner chose the theme). */
-let _themeSource = null;
-
-export const ThemeManager = {
+const _themeManagerImpl = {
   /**
    * Initialize theme from storage or defaults
    * Loads saved brand CSS before applying (prevents FOUC for returning visitors)
@@ -286,47 +301,67 @@ export const ThemeManager = {
   /** @type {Promise<VBThemePrefs>|null} */
   _initPromise: null,
 
+  /** @type {MutationObserver|null} */
+  _rootObserver: null,
+
   async init() {
     // Idempotent — second call awaits the first
     if (this._initPromise) return this._initPromise;
 
     this._initPromise = (async () => {
-      const stored = normalizeStored(await VBStore.get(NS, KEY));
-      _state = stored ? { ...DEFAULTS, ...stored } : { ...DEFAULTS };
+      /** @type {unknown} */
+      let rawStored = null;
+      try {
+        rawStored = await VBStore.get(NS, KEY);
+      } catch {
+        rawStored = null;
+      }
+      const stored = normalizeStored(rawStored);
+      const baseState = stored ? { ...DEFAULTS, ...stored } : { ...DEFAULTS };
+
+      if (typeof document === 'undefined') {
+        if (!shared.pageLocal) shared.state = baseState;
+        shared.saved = { ...baseState };
+        return shared.state ?? baseState;
+      }
+
       // A brand the page pinned via <html data-theme="…"> is this page's
       // default; only an explicit, different stored brand replaces it.
       // Read from the authored snapshot: the boot script may already have
       // written the stored brand onto <html>.
-      _themeSource = authoredRoot().themeSource ?? null;
-      _pinnedBrand = pinnedBrandFrom(authoredRoot().theme ?? '', _themeSource);
+      shared.themeSource = authoredRoot().themeSource ?? null;
+      shared.pinnedBrand = pinnedBrandFrom(authoredRoot().theme ?? '', shared.themeSource);
       // The brand token really in the live attribute: the authored pin, or
       // whatever a boot script wrote over it.
-      _appliedBrand = pinnedBrandFrom(document.documentElement.dataset.theme || '', _themeSource);
-      // _state.mode stays the stored preference, never the page's, so
+      shared.appliedBrand = pinnedBrandFrom(document.documentElement.dataset.theme || '', shared.themeSource);
+      // state.mode stays the stored preference, never the page's, so
       // save() cannot persist a page-forced mode.
-      _pageMode = pageModeFrom(authoredRoot().mode);
-      _state.brand = resolveInitialBrand(stored, authoredRoot().theme ?? '', _themeSource);
+      shared.pageMode = pageModeFrom(authoredRoot().mode);
+      baseState.brand = resolveInitialBrand(stored, authoredRoot().theme ?? '', shared.themeSource);
 
       // Load saved brand CSS before applying
       try {
-        await ensureThemeLoaded(_state.brand);
+        await ensureThemeLoaded(baseState.brand);
       } catch {
         // Load failed. A pinned brand stays: the page ships its own CSS for
         // it (a site theme VB has no file for would 404 here and used to
         // lose its data-theme on every first load). A stored brand that
         // fails is a network error — fall back to the pin, then default.
-        if (_state.brand !== _pinnedBrand) _state.brand = _pinnedBrand || DEFAULTS.brand;
+        if (baseState.brand !== shared.pinnedBrand) baseState.brand = shared.pinnedBrand || DEFAULTS.brand;
       }
 
       // What save() merges onto: the resolved initial state, so a default
       // save stores what it always did.
-      _saved = { ..._state };
+      shared.saved = { ...baseState };
+      if (!shared.pageLocal) {
+        shared.state = baseState;
+        this.apply(shared.state);
+      }
 
-      this.apply(_state);
       this._watchSystemPreference();
       this._watchRootAttributes();
       this._watchCrossDocumentStorage();
-      return _state;
+      return shared.state ?? baseState;
     })();
 
     return this._initPromise;
@@ -348,10 +383,33 @@ export const ThemeManager = {
    * @private
    */
   _watchCrossDocumentStorage() {
-    if (typeof window === 'undefined') return;
+    if (shared.watchingStorage || typeof window === 'undefined') return;
+    shared.watchingStorage = true;
 
     window.addEventListener('storage', async (e) => {
-      if (e.key !== `vb:${NS}:${KEY}` || !e.newValue) return;
+      const isThemeKey = e.key === `vb:${NS}:${KEY}`;
+      const isClearAll = e.key === null;
+      if (!isThemeKey && !isClearAll) return;
+
+      // Another tab called reset() / VBStore.remove() (e.newValue === null)
+      // or localStorage.clear() (e.key === null).
+      if (!e.newValue) {
+        const resetPrefs = { ...DEFAULTS, brand: shared.pinnedBrand || DEFAULTS.brand };
+        shared.saved = { ...resetPrefs };
+        if (shared.pageLocal) return;
+        shared.brandSeq++;
+        shared.state = resetPrefs;
+        shared.pageMode = pageModeFrom(authoredRoot().mode);
+        const root = document.documentElement;
+        root.style.removeProperty('--page-bg-color');
+        root.style.removeProperty('--page-bg-gradient');
+        for (const prop of SEED_PROPERTIES) {
+          root.style.removeProperty(prop);
+        }
+        this.apply(shared.state);
+        return;
+      }
+
       let next;
       try {
         const envelope = JSON.parse(e.newValue);
@@ -363,33 +421,35 @@ export const ThemeManager = {
 
       // A page-local (unsaved) pick wins over what another tab saved on screen,
       // but a later save from this page must build on the newer saved prefs.
-      if (_pageLocal) {
-        _saved = { ...DEFAULTS, ..._saved, ...next };
+      if (shared.pageLocal) {
+        shared.saved = { ...DEFAULTS, ...shared.saved, ...next };
         return;
       }
 
       // A mode change from another tab does not show while this page forces
-      // its own mode (_pageMode wins in effectiveModeFor); setMode() here does.
-      const merged = { ...DEFAULTS, ..._state, ...next };
+      // its own mode (pageMode wins in effectiveModeFor); setMode() here does.
+      const merged = { ...DEFAULTS, ...shared.state, ...next };
       // Same precedence as init(): this document's pinned brand beats a
       // sibling's `default` or a mode-only change.
-      merged.brand = resolveInitialBrand(next, authoredRoot().theme ?? '', _themeSource);
+      merged.brand = resolveInitialBrand(next, authoredRoot().theme ?? '', shared.themeSource);
 
       /* Brand CSS pack may not be loaded in this document yet — fetch
          before applying so the new tokens land before the data-theme
          attribute swap. Failures fall back to the pin, then default, to
          avoid leaving the document in a half-themed state. */
-      if (merged.brand && merged.brand !== _state?.brand) {
+      const seq = ++shared.brandSeq;
+      if (merged.brand && merged.brand !== shared.state?.brand) {
         try {
           await ensureThemeLoaded(merged.brand);
         } catch {
-          merged.brand = _pinnedBrand || DEFAULTS.brand;
+          merged.brand = shared.pinnedBrand || DEFAULTS.brand;
         }
       }
+      if (seq !== shared.brandSeq || shared.pageLocal) return;
 
-      _state = merged;
-      _saved = { ...merged };
-      this.apply(/** @type {Partial<VBThemePrefs>} */ (_state || {}));
+      shared.state = merged;
+      shared.saved = { ...merged };
+      this.apply(/** @type {Partial<VBThemePrefs>} */ (shared.state || {}));
     });
   },
 
@@ -399,7 +459,7 @@ export const ThemeManager = {
    * @returns {VBThemePrefs}
    */
   load() {
-    return _state ? { ..._state } : { ...DEFAULTS };
+    return shared.state ? { ...shared.state } : { ...DEFAULTS };
   },
 
   /**
@@ -410,12 +470,14 @@ export const ThemeManager = {
    * @returns {VBThemePrefs} - Updated full preferences
    */
   save(prefs) {
-    const toStore = { ...(_saved ?? _state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
-    _saved = toStore;
+    // Always merge onto shared.saved (never onto shared.state), so an unsaved
+    // { persist: false } pick — even one made before init() — cannot leak.
+    const toStore = { ...(shared.saved ?? DEFAULTS), ...prefs, v: STATE_VERSION };
+    shared.saved = toStore;
     VBStore.set(NS, KEY, toStore).catch(() => { /* ignore */ });
     // What is applied keeps any unsaved pick, plus the incoming prefs.
-    const updated = { ...(_state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
-    _state = updated;
+    const updated = { ...(shared.state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
+    shared.state = updated;
     return updated;
   },
 
@@ -434,19 +496,19 @@ export const ThemeManager = {
 
     // Apply mode — always set data-mode to effective value so theme
     // light/dark selectors match even in auto mode (OS-preference-driven)
-    const effectiveMode = effectiveModeFor(/** @type {'auto'|'light'|'dark'} */ (mode), _pageMode, window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const effectiveMode = effectiveModeFor(/** @type {'auto'|'light'|'dark'} */ (mode), shared.pageMode, systemPrefersDark());
     root.dataset.mode = effectiveMode;
 
     // Brand — replace only the token the manager wrote; a11y ids and any
     // ids the page set (a site's adjustment theme) survive.
-    const keepDefault = _themeSource === 'site';
-    const merged = mergeThemeTokens(root.dataset.theme || '', _appliedBrand, brand, keepDefault);
+    const keepDefault = shared.themeSource === 'site';
+    const merged = mergeThemeTokens(root.dataset.theme || '', shared.appliedBrand, brand, keepDefault);
     if (merged) {
       root.dataset.theme = merged;
     } else {
       delete root.dataset.theme;
     }
-    _appliedBrand = brand === 'default' && !merged.startsWith('default') ? '' : brand;
+    shared.appliedBrand = brand === 'default' && !merged.startsWith('default') ? '' : brand;
 
     // Border style / icon set — a chosen value, else the page's authored
     // attribute, else the theme's CSS hint. 'clean' / 'lucide' are the
@@ -565,7 +627,7 @@ export const ThemeManager = {
    *   to this page only (nothing is saved; cross-tab sync stops for this page)
    */
   setMode(mode, { persist = true } = {}) {
-    _pageMode = null; // the visitor's choice beats the page's forced mode
+    shared.pageMode = null; // the visitor's choice beats the page's forced mode
     const updated = persist ? this.save({ mode }) : this._holdLocally({ mode });
     this.apply(updated);
   },
@@ -579,12 +641,14 @@ export const ThemeManager = {
    * @returns {Promise<void>}
    */
   async setBrand(brand, { persist = true } = {}) {
+    const seq = ++shared.brandSeq;
     try {
       await ensureThemeLoaded(brand);
     } catch (err) {
       console.warn(`[VB] Theme "${brand}" failed to load, using default`, err);
       brand = 'default';
     }
+    if (seq !== shared.brandSeq) return; // superseded by a newer setBrand() or reset()
     const updated = persist ? this.save({ brand }) : this._holdLocally({ brand });
     this.apply(updated);
   },
@@ -597,9 +661,12 @@ export const ThemeManager = {
    * @returns {VBThemePrefs}
    */
   _holdLocally(prefs) {
-    _pageLocal = true;
-    _state = { ...(_state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
-    return _state;
+    if (!shared.saved) {
+      shared.saved = shared.state ? { ...shared.state } : { ...DEFAULTS };
+    }
+    shared.pageLocal = true;
+    shared.state = { ...(shared.state ?? DEFAULTS), ...prefs, v: STATE_VERSION };
+    return shared.state;
   },
 
   /**
@@ -676,7 +743,7 @@ export const ThemeManager = {
    */
   getEffectiveMode() {
     const { mode } = this.load();
-    return effectiveModeFor(/** @type {'auto'|'light'|'dark'} */ (mode), _pageMode, window.matchMedia('(prefers-color-scheme: dark)').matches);
+    return effectiveModeFor(/** @type {'auto'|'light'|'dark'} */ (mode), shared.pageMode, systemPrefersDark());
   },
 
   /**
@@ -725,11 +792,12 @@ export const ThemeManager = {
    * attributes (data-fluid, data-accent, …) come back.
    */
   reset() {
-    _state = { ...DEFAULTS, brand: _pinnedBrand || DEFAULTS.brand };
-    _pageMode = pageModeFrom(authoredRoot().mode);
+    shared.brandSeq++;
+    shared.state = { ...DEFAULTS, brand: shared.pinnedBrand || DEFAULTS.brand };
+    shared.pageMode = pageModeFrom(authoredRoot().mode);
     // Always clear the store: a removal writes nothing, so no unsaved pick
-    // can leak. _pageLocal stays as it is; the page still shows its own state.
-    _saved = { ..._state };
+    // can leak. pageLocal stays as it is; the page still shows its own state.
+    shared.saved = { ...shared.state };
     VBStore.remove(NS, KEY).catch(() => { /* ignore */ });
     const root = document.documentElement;
     root.style.removeProperty('--page-bg-color');
@@ -738,7 +806,7 @@ export const ThemeManager = {
     for (const prop of SEED_PROPERTIES) {
       root.style.removeProperty(prop);
     }
-    this.apply(_state);
+    this.apply(shared.state);
   },
 
   /**
@@ -818,12 +886,11 @@ export const ThemeManager = {
    * @private
    */
   _syncFromDataTheme() {
-    if (!_state) return;
+    if (!shared.state) return;
     const raw = document.documentElement.dataset.theme || '';
-    const tokens = raw.split(/\s+/).filter(Boolean);
-    const brand = pinnedBrandFrom(raw, _themeSource) || 'default';
-    if (brand === _state.brand) return; // our own write or a no-op edit
-    _state.brand = brand;
+    const brand = pinnedBrandFrom(raw, shared.themeSource) || 'default';
+    if (brand === shared.state.brand) return; // our own write or a no-op edit
+    shared.state.brand = brand;
     // Fire-and-forget lazy-load. A bogus brand ("made-up") 404s and the
     // page falls back to the already-applied tokens — no crash.
     ensureThemeLoaded(brand).catch(() => { /* bad brand name — ignore */ });
@@ -838,15 +905,15 @@ export const ThemeManager = {
    * @private
    */
   _syncFromDataMode() {
-    if (!_state) return;
+    if (!shared.state) return;
     const raw = document.documentElement.dataset.mode || 'auto';
     const effective = this.getEffectiveMode();
     if (raw === effective) return; // our own write or a no-op edit
-    _pageMode = null; // an outside write is an explicit override
+    shared.pageMode = null; // an outside write is an explicit override
     // Treat the attribute as an explicit session-scoped override. 'auto'
     // can't be expressed directly on the attribute (we always write the
     // effective value), so we only see concrete 'light'/'dark' here.
-    _state.mode = /** @type {'light' | 'dark'} */ (raw);
+    shared.state.mode = /** @type {'auto' | 'light' | 'dark'} */ (raw);
     this._syncThemeColor();
     window.dispatchEvent(new CustomEvent('vb:theme-change', {
       detail: { ...this.getState() }
@@ -858,6 +925,8 @@ export const ThemeManager = {
    * @private
    */
   _watchSystemPreference() {
+    if (shared.watchingSystem || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    shared.watchingSystem = true;
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     mediaQuery.addEventListener('change', () => {
       const saved = this.load();
@@ -868,6 +937,9 @@ export const ThemeManager = {
     });
   }
 };
+
+/** @type {typeof _themeManagerImpl} */
+export const ThemeManager = g[INSTANCE_KEY] ?? (g[INSTANCE_KEY] = _themeManagerImpl);
 
 // Public entry point for sites: window.VB.themeManager (vb.js keeps it when
 // it installs the effects runtime on window.VB; VB.theme is the effects

@@ -34,6 +34,11 @@ export function getVBVersion() {
  * Detect the SW file path from script tags on the page
  */
 function detectSWPath() {
+  if (typeof window !== 'undefined' && typeof window.__VB_SERVICE_WORKER === 'string') {
+    const custom = window.__VB_SERVICE_WORKER.trim();
+    if (custom) return custom;
+  }
+
   const scripts = document.querySelectorAll('script[src*="vanilla-breeze"]');
   let swPath = '/cdn/sw.js';
 
@@ -139,7 +144,10 @@ function shouldRegister() {
   if (typeof window === 'undefined') return false;
   if (!('serviceWorker' in navigator)) return false;
 
-  if (window.__VB_SERVICE_WORKER) return true;
+  if (typeof window.__VB_SERVICE_WORKER === 'string') {
+    return window.__VB_SERVICE_WORKER.trim().length > 0;
+  }
+  if (window.__VB_SERVICE_WORKER === true) return true;
 
   const meta = /** @type {HTMLMetaElement|null} */ (document.querySelector('meta[name="vb-service-worker"]'));
   return meta?.content === 'true';

@@ -21,6 +21,8 @@
  * </section>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = '[data-splitter]';
 const DEFAULT_LABEL = 'Resize panels';
 
@@ -181,25 +183,8 @@ function enhanceSplitter(container) {
   });
 }
 
-// Auto-init
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initSplitters());
-} else {
-  initSplitters();
-}
-
-// Watch for dynamically added elements. Re-inserting an enhanced container
-// is a no-op (WeakSet), so remove + reinsert never duplicates the divider.
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {HTMLElement} */ (node);
-      if (el.matches(SELECTOR)) enhanceSplitter(el);
-      /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll(SELECTOR)).forEach(enhanceSplitter);
-    }
-  }
-});
-observer.observe(document.documentElement, { childList: true, subtree: true });
+// Re-inserting an enhanced container is a no-op (WeakSet), so remove + reinsert
+// never duplicates the divider.
+registerInit(SELECTOR, (el) => enhanceSplitter(/** @type {HTMLElement} */ (el)));
 
 export { initSplitters, pointerToPercent, keyToDirection };

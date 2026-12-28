@@ -22,6 +22,7 @@
  */
 
 import { isMac, splitHotkey, describeKey } from './hotkey-format.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'kbd[data-hotkey]';
 
@@ -91,31 +92,6 @@ function enhanceHotkey(el) {
   el.removeAttribute('aria-label');
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initHotkeys());
-} else {
-  initHotkeys();
-}
-
-// Watch for dynamically added hotkey elements
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      // Check the node itself
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) {
-        enhanceHotkey(/** @type {HTMLElement} */ (el));
-      }
-
-      // Check descendants
-      el.querySelectorAll(SELECTOR).forEach(child => enhanceHotkey(/** @type {HTMLElement} */ (child)));
-    }
-  }
-});
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, (el) => enhanceHotkey(/** @type {HTMLElement} */ (el)));
 
 export { initHotkeys };

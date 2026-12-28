@@ -22,6 +22,7 @@
  */
 
 import { formatLocale } from '../lib/number-format.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'data[data-format-bytes]';
 const WATCHED = ['value', 'data-format-bytes', 'data-unit', 'data-locale', 'lang'];
@@ -112,42 +113,17 @@ function formatBytes(el) {
   });
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initFormatBytes());
-} else {
-  initFormatBytes();
-}
-
-// Watch for added elements, and re-format when an input attribute changes
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    if (mutation.type === 'attributes') {
-      const target = /** @type {Element} */ (mutation.target);
-      if (mutation.attributeName === 'lang') {
-        if (target.matches(SELECTOR) && enhanced.has(target)) formatBytes(target);
-        target.querySelectorAll(SELECTOR).forEach((el) => { if (enhanced.has(el)) formatBytes(el); });
-      } else if (target.matches(SELECTOR)) {
-        if (enhanced.has(target)) formatBytes(target);
-        else if (target.isConnected) enhanceBytes(target);
-      }
-      continue;
+registerInit(SELECTOR, enhanceBytes, {
+  attributes: WATCHED,
+  onAttribute: (target, attrName) => {
+    if (attrName === 'lang') {
+      if (target.matches(SELECTOR) && enhanced.has(target)) formatBytes(target);
+      target.querySelectorAll(SELECTOR).forEach((el) => { if (enhanced.has(el)) formatBytes(el); });
+    } else if (target.matches(SELECTOR)) {
+      if (enhanced.has(target)) formatBytes(target);
+      else if (target.isConnected) enhanceBytes(target);
     }
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhanceBytes(el);
-      el.querySelectorAll(SELECTOR).forEach(enhanceBytes);
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: WATCHED,
+  },
 });
 
 export { initFormatBytes };

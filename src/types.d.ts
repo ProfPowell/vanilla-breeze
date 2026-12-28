@@ -1,21 +1,24 @@
 /**
  * Public TypeScript declarations and global augmentations for Vanilla Breeze.
  *
- * - Exports the public runtime API (`VBElement`, `VBRecord`, `VBCollection`,
- *   `ThemeManager`, `Analytics`, `VB`, `VBStore`, `VBService`,
- *   `VBServiceError`, `VbI18n`, `getLocale`, `usableLocale`, `isRTL`,
- *   `announce`, `diffLines`, `renderDiffFragment`, `registerComponent`,
- *   `registerEffect`, `activateBundle`).
+ * - Exports the public runtime API matching `src/main.js` (`ThemeManager`,
+ *   `Analytics`, `VB`, `VBStore`, `VBService`, `VBServiceError`, `VbI18n`,
+ *   `getLocale`, `usableLocale`, `isRTL`, `announce`, `diffLines`,
+ *   `renderDiffFragment`, `registerComponent`, `registerEffect`,
+ *   `activateBundle`), plus TypeScript interfaces/types (`VBElement`,
+ *   `VBRecordFieldSchema`, `VBRecordMixin`, `VBCollectionDiff`,
+ *   `VBCollectionMixin`, `TextDiffOp`, `RequestPlan`, `VBFormRequest`,
+ *   `VBThemeMode`, `VBEffectiveMode`, `VBThemePickerElement`, etc.).
  * - Augments global `Window`, `CSSStyleDeclaration`, `Navigator`, `Element`,
  *   and `HTMLElementTagNameMap` for all Vanilla Breeze custom elements.
  */
 
 // ---------------------------------------------------------------------------
-// Public runtime exports
+// Public runtime & library types
 // ---------------------------------------------------------------------------
 
-/** Minimal base class for Vanilla Breeze web components. */
-export declare class VBElement extends HTMLElement {
+/** Minimal base interface for Vanilla Breeze web components (import class from `vanilla-breeze/lib/vb-element.js`). */
+export interface VBElement extends HTMLElement {
   connectedCallback(): void;
   disconnectedCallback(): void;
   /** Track an event listener for automatic cleanup on disconnect. */
@@ -53,6 +56,16 @@ export declare class VBElement extends HTMLElement {
   reportValidity(): boolean;
 }
 
+/** `<theme-picker>` element interface with `scope` and popover controls. */
+export interface VBThemePickerElement extends VBElement {
+  /** `'site'` (default) persists choices; `'page'` applies to this page only. */
+  scope?: 'site' | 'page' | string;
+  readonly isOpen: boolean;
+  open(): void;
+  close(): void;
+  toggle(): void;
+}
+
 /** Field descriptor for a `VBRecord` `static dataSchema` entry. */
 export interface VBRecordFieldSchema {
   attr: string;
@@ -60,20 +73,11 @@ export interface VBRecordFieldSchema {
   reflect?: 'always' | 'whenSet' | 'never';
 }
 
-/** Mixin instance shape added by `VBRecord(Base)`. */
+/** Mixin instance shape added by `VBRecord(Base)` (import from `vanilla-breeze/lib/vb-record.js`). */
 export interface VBRecordMixin {
   data: Record<string, unknown>;
   attributeChangedCallback?(name: string, oldVal: string | null, newVal: string | null): void;
 }
-
-/** Mixin constructor for single-record components with `.data` <-> attribute reflection. */
-export declare function VBRecord<TBase extends new (...args: any[]) => HTMLElement>(
-  Base: TBase,
-): (new (...args: any[]) => InstanceType<TBase> & VBRecordMixin) &
-  TBase & {
-    readonly observedAttributes: string[];
-    dataSchema?: Record<string, VBRecordFieldSchema>;
-  };
 
 /** Result of a keyed collection diff passed to `_postRender()`. */
 export interface VBCollectionDiff<TItem = any> {
@@ -83,7 +87,7 @@ export interface VBCollectionDiff<TItem = any> {
   items: TItem[];
 }
 
-/** Mixin instance shape added by `VBCollection(Base)`. */
+/** Mixin instance shape added by `VBCollection(Base)` (import from `vanilla-breeze/lib/vb-collection.js`). */
 export interface VBCollectionMixin<TItem = any> {
   items: TItem[];
   _renderItem(item: TItem): Element;
@@ -95,13 +99,28 @@ export interface VBCollectionMixin<TItem = any> {
   _setItemsSilently(items: TItem[]): void;
 }
 
-/** Mixin constructor for keyed-collection components with `.items` diffing. */
-export declare function VBCollection<TBase extends new (...args: any[]) => HTMLElement>(
-  Base: TBase,
-): (new (...args: any[]) => InstanceType<TBase> & VBCollectionMixin) &
-  TBase & {
-    keyOf(item: any): unknown;
-  };
+/** A single line operation produced by `diffLines()`. */
+export interface TextDiffOp {
+  type: 'eq' | 'add' | 'del';
+  text: string;
+}
+
+/** Form submission request plan produced by `vanilla-breeze/form-request`'s `planRequest()`. */
+export type RequestPlan = import('./lib/form-request.js').RequestPlan;
+
+/** Full module surface of `vanilla-breeze/form-request`. */
+export type VBFormRequest = typeof import('./lib/form-request.js');
+
+/** Analytics configuration accepted by `Analytics.init()` and `window.vbAnalyticsConfig`. */
+export type VBAnalyticsConfig = Parameters<typeof import('./lib/analytics.js').Analytics.init>[0];
+
+/** Shape of `window.VB` after runtime modules attach. */
+export type VBGlobal = typeof import('./lib/vb.js').VB & {
+  store?: typeof import('./lib/vb-store.js').VBStore;
+  service?: typeof import('./lib/vb-service.js').VBService;
+  ServiceError?: typeof import('./lib/vb-service.js').VBServiceError;
+  themeManager?: typeof import('./lib/theme-manager.js').ThemeManager;
+};
 
 /** Effect definition passed to `registerEffect()`. */
 export interface VBEffectDefinition {
@@ -168,10 +187,10 @@ export declare const isRTL: typeof import('./lib/i18n.js').isRTL;
 export declare const announce: typeof import('./lib/announce.js').announce;
 
 /** Compute a line diff of two strings. */
-export declare const diffLines: typeof import('./utils/text-diff.js').diffLines;
+export declare function diffLines(oldText: string, newText: string): TextDiffOp[];
 
 /** Render a line diff as a DocumentFragment containing `<ins>`/`<del>` nodes. */
-export declare const renderDiffFragment: typeof import('./utils/text-diff.js').renderDiffFragment;
+export declare function renderDiffFragment(ops: TextDiffOp[]): DocumentFragment;
 
 // ---------------------------------------------------------------------------
 // Global augmentations & ambient helper interfaces
@@ -189,7 +208,9 @@ declare global {
     __VB_THEME_BASE?: string;
     __VB_SERVICE_WORKER?: boolean | string;
     __VB_ENV_LOCATION?: { hemisphere?: 'north' | 'south' };
-    VB?: typeof import('./lib/vb.js').VB;
+    __vbAuthoredRoot?: Record<string, string | null>;
+    vbAnalyticsConfig?: VBAnalyticsConfig;
+    VB?: VBGlobal;
     __commandRegistry?: VBCommandRegistry;
     webkitAudioContext?: typeof AudioContext;
     VBMath?: VBMathGlobal;
@@ -338,7 +359,7 @@ declare global {
     'tab-set': VBElement;
     'text-divider': HTMLElement;
     'text-reader': VBElement;
-    'theme-picker': VBElement;
+    'theme-picker': VBThemePickerElement;
     'time-index': VBElement;
     'time-picker': VBElement;
     'toast-msg': VBElement;
@@ -486,13 +507,19 @@ declare global {
   }
 
   // Theme
+  /** Visitor color-mode preference. */
+  type VBThemeMode = 'auto' | 'light' | 'dark';
+
+  /** Resolved effective color scheme applied to `data-mode`. */
+  type VBEffectiveMode = 'light' | 'dark';
+
   /**
    * Theme preferences stored in localStorage. The root-attribute keys
    * (accent … backdropChrome) are null when the visitor never chose a value:
    * the page's authored <html data-*> attribute is then the default.
    */
   interface VBThemePrefs {
-    mode: string;
+    mode: VBThemeMode;
     brand: string;
     accent: string | null;
     borderStyle: string | null;
@@ -511,7 +538,7 @@ declare global {
 
   /** Theme state as applied: root-attribute keys resolved (pref → authored). */
   interface VBThemeState {
-    mode: string;
+    mode: VBThemeMode;
     brand: string;
     accent: string;
     borderStyle: string;
@@ -524,7 +551,7 @@ declare global {
     pageBgGradStart: string;
     pageBgGradEnd: string;
     pageBgGradDir: string;
-    effectiveMode: string;
+    effectiveMode: VBEffectiveMode;
   }
 }
 
@@ -544,6 +571,8 @@ export type {
   VBMapImage,
   VBWizardForm,
   VBMathGlobal,
+  VBThemeMode,
+  VBEffectiveMode,
   VBThemePrefs,
   VBThemeState,
 };

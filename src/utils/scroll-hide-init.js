@@ -10,12 +10,19 @@
  * Keyboard users: focus moving into a hidden header reveals it (the CSS
  * :focus-within rule covers the same case without JS).
  */
-export {};
+import { registerInit } from './_init-registry.js';
 
+const SELECTOR = 'header[data-scroll-hide]';
 const HIDE_THRESHOLD = 80;  // px scrolled from the top before hiding is allowed
 const SHOW_THRESHOLD = 40;  // px of continuous upward scroll before showing
 
-document.querySelectorAll('header[data-scroll-hide]').forEach(header => {
+/** @type {WeakMap<Element, () => void>} */
+const cleanups = new WeakMap();
+
+/** @param {Element} header */
+function enhanceHeader(header) {
+  if (cleanups.has(header)) return;
+
   const scrollTarget = header.closest('main') ?? window;
   const getScrollTop = () =>
     scrollTarget === window ? window.scrollY : /** @type {HTMLElement} */ (scrollTarget).scrollTop;
@@ -51,6 +58,24 @@ document.querySelectorAll('header[data-scroll-hide]').forEach(header => {
     if (hidden && (upDistance >= SHOW_THRESHOLD || currentY <= HIDE_THRESHOLD)) show();
   };
 
+  const onFocusIn = () => { if (hidden) show(); };
+
   scrollTarget.addEventListener('scroll', update, { passive: true });
-  header.addEventListener('focusin', () => { if (hidden) show(); });
-});
+  header.addEventListener('focusin', onFocusIn);
+  cleanups.set(header, () => {
+    scrollTarget.removeEventListener('scroll', update);
+    header.removeEventListener('focusin', onFocusIn);
+  });
+}
+
+/** @param {Element} header */
+function cleanupHeader(header) {
+  const dispose = cleanups.get(header);
+  if (!dispose) return;
+  dispose();
+  cleanups.delete(header);
+}
+
+registerInit(SELECTOR, enhanceHeader, { onRemove: cleanupHeader });
+
+export {};

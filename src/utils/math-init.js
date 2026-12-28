@@ -31,6 +31,7 @@ import { getCdnBase } from '../lib/theme-loader.js';
 import { sanitizeMathML } from '../lib/sanitize-html.js';
 import { readLabel } from '../lib/announce.js';
 import { copyText } from './copy-init.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = '[data-math], code.language-math';
 const FEEDBACK_DURATION = 2000;
@@ -274,35 +275,13 @@ if (!(/** @type {any} */ (document))[COPY_KEY]) {
   });
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initMath());
-} else {
-  initMath();
-}
-
-// Watch for added math elements, and renumber when equations leave
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.removedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches('[data-math-numbered]') || el.querySelector('[data-math-numbered]')) queueRenumber();
-    }
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) {
-        enhanceElement(el);
-      }
-
-      el.querySelectorAll(SELECTOR).forEach(enhanceElement);
-      if (el.matches('[data-math-numbered]') || el.querySelector('[data-math-numbered]')) queueRenumber();
-    }
-  }
+registerInit(SELECTOR, (el) => {
+  enhanceElement(el);
+  if (el.matches('[data-math-numbered]')) queueRenumber();
+}, {
+  onRemove: (el) => {
+    if (el.matches('[data-math-numbered]')) queueRenumber();
+  },
 });
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
 
 export { initMath };

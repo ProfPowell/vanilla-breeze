@@ -17,12 +17,16 @@ import './utils/progress-ring-init.js';
 import './utils/recently-visited-init.js';
 import { initExternalThemeSync } from './utils/external-theme-sync.js';
 import { runFullGuards } from './lib/lazy-guards-full.js';
+import { initStickyManager } from './lib/sticky-manager.js';
 import { initFormCoordinator } from './lib/form-coordinator.js';
 import { initFormFieldEnhancements } from './lib/form-field-enhancements.js';
 import { initBotProtection } from './lib/bot-protection.js';
 import { initAutoloader } from './lib/autoloader.js';
 import './lib/sw-register.js';
+import { Analytics } from './lib/analytics.js';
+import { wireAnalyticsEvents } from './utils/analytics-init.js';
 
+export { Analytics } from './lib/analytics.js';
 // Public storage and service APIs (also on window.VB.store / VB.service)
 export { VBStore } from './lib/vb-store.js';
 export { VBService, VBServiceError } from './lib/vb-service.js';
@@ -51,9 +55,13 @@ import './effects/animate-image.js';
 import './effects/flipboard.js';
 import './effects/stamp.js';
 import './effects/rating.js';
+export { VB } from './lib/vb.js';
 
 // Initialize theme system
 await ThemeManager.init();
+
+// Initialize sticky system if enabled (must run before layout settles)
+if (document.documentElement.hasAttribute('data-sticky')) initStickyManager();
 
 // Sync external components with theme
 initExternalThemeSync();
@@ -62,6 +70,27 @@ initExternalThemeSync();
 initFormCoordinator();
 initFormFieldEnhancements();
 initBotProtection();
+
+// Analytics — disabled by default in library bundles so consumer sites never
+// get console spam, history patching, or unsolicited pings. Enable via
+// `window.vbAnalyticsConfig = { transport: 'beacon', siteId: '...' }` before
+// this module loads, or call `Analytics.init({ transport: 'beacon', ... })`
+// afterwards.
+const analyticsConfig = {
+  ...globalThis.vbAnalyticsConfig,
+  siteId:    globalThis.vbAnalyticsConfig?.siteId    ?? 'default',
+  transport: globalThis.vbAnalyticsConfig?.transport ?? 'disabled',
+  endpoint:  globalThis.vbAnalyticsConfig?.endpoint  ?? '/api/analytics',
+};
+Analytics.init(analyticsConfig);
+wireAnalyticsEvents();
+
+// Optional observability modules — only loaded when analytics is enabled.
+if (analyticsConfig.transport !== 'disabled') {
+  import('./utils/analytics-vitals-init.js');
+  import('./utils/analytics-errors-init.js');
+  import('./utils/analytics-buffer-init.js');
+}
 
 // Conditional enhancement imports, from the shared table in
 // lib/lazy-guards.js. This file becomes /cdn/vanilla-breeze-autoload.js, which

@@ -153,9 +153,15 @@ function enhanceForm(form) {
    * @returns {Promise<any[]>} The controls that were changed
    */
   async function restore() {
-    const data = /** @type {Record<string, string | string[]>|null} */ (
-      await VBStore.get(STORAGE_NS, key, { maxAge: EXPIRY_MS })
-    );
+    /** @type {Record<string, string | string[]> | null} */
+    let data = null;
+    try {
+      data = /** @type {Record<string, string | string[]> | null} */ (
+        await VBStore.get(STORAGE_NS, key, { maxAge: EXPIRY_MS })
+      );
+    } catch {
+      return [];
+    }
     if (!data || typeof data !== 'object') {
       // Missing, unreadable or older than 24h: make sure nothing lingers.
       VBStore.remove(STORAGE_NS, key).catch(() => { /* ignore */ });
@@ -250,7 +256,7 @@ function enhanceForm(form) {
       bubbles: true,
       detail: { key, fields: [...new Set(touched.map((el) => el.name))] },
     }));
-  });
+  }).catch(() => { /* ignore */ });
 
   form.addEventListener('input', scheduleSave);
   form.addEventListener('change', scheduleSave);

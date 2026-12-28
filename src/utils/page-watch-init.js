@@ -32,6 +32,7 @@
 import { VBStore } from '../lib/vb-store.js';
 import { VBService, VBServiceError } from '../lib/vb-service.js';
 import { fnv1a } from './highlights-init.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = '[data-watch-page]';
 const NS = 'watches';
@@ -339,31 +340,13 @@ function onWatchChanged(e) {
 const SENTINEL = Symbol.for('vb.page-watch-init');
 const g = /** @type {Record<symbol, boolean>} */ (/** @type {unknown} */ (globalThis));
 
-if (!g[SENTINEL]) {
+if (!g[SENTINEL] && typeof document !== 'undefined') {
   g[SENTINEL] = true;
-
-  // Auto-init on DOM ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initPageWatch());
-  } else {
-    initPageWatch();
-  }
 
   document.addEventListener('page-watch:add', onWatchChanged);
   document.addEventListener('page-watch:remove', onWatchChanged);
 
-  // Watch for dynamically added watch buttons
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      for (const node of m.addedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        const el = /** @type {Element} */ (node);
-        if (el.matches?.(SELECTOR)) enhanceButton(/** @type {HTMLElement} */ (el));
-        el.querySelectorAll?.(SELECTOR).forEach(b => enhanceButton(/** @type {HTMLElement} */ (b)));
-      }
-    }
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  registerInit(SELECTOR, (el) => enhanceButton(/** @type {HTMLElement} */ (el)));
 }
 
 export { initPageWatch, readWatch, writeWatch, removeWatch, currentHash, normalisePath, pageKey };

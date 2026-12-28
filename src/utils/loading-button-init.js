@@ -36,6 +36,8 @@ import { listedElements } from '../lib/listed-elements.js';
 
 const SELECTOR = 'button[data-loading]';
 const ENHANCED = new WeakSet();
+/** @type {WeakMap<Element, MutationObserver[]>} */
+const OBSERVERS = new WeakMap();
 const DEFAULT_TIMEOUT = 10000;
 
 /** Start the loading state on a button */
@@ -106,15 +108,23 @@ function enhance(btn) {
     }
   }, true);
 
+  /** @type {MutationObserver[]} */
+  const observers = [];
+
   // Auto-deactivate when form-coordinator clears data-submitting
   const form = btn.form;
   if (form && btn.type === 'submit') {
     const obs = new MutationObserver(() => {
+      if (!btn.isConnected) {
+        cleanup(btn);
+        return;
+      }
       if (!form.hasAttribute('data-submitting') && btn.getAttribute('aria-busy') === 'true') {
         deactivate(btn);
       }
     });
     obs.observe(form, { attributes: true, attributeFilter: ['data-submitting'] });
+    observers.push(obs);
   }
 
   // Watch for programmatic activation via data-loading-active
@@ -126,6 +136,19 @@ function enhance(btn) {
     }
   });
   selfObs.observe(btn, { attributes: true, attributeFilter: ['data-loading-active'] });
+  observers.push(selfObs);
+  OBSERVERS.set(btn, observers);
+}
+
+/** Disconnect observers and clear pending timer when a loading button is removed. */
+function cleanup(btn) {
+  const observers = OBSERVERS.get(btn);
+  if (observers) {
+    for (const obs of observers) obs.disconnect();
+    OBSERVERS.delete(btn);
+  }
+  clearTimeout(btn._vbLoadingTimer);
+  ENHANCED.delete(btn);
 }
 
 /** The button that submits: the event's submitter, else the default button. */
@@ -168,6 +191,6 @@ document.addEventListener('vb:beforesubmit', (e) => {
   if (form instanceof HTMLFormElement) maybeActivate(form, submitter);
 });
 
-registerInit(SELECTOR, enhance);
+registerInit(SELECTOR, enhance, { onRemove: cleanup });
 
 export { activate, deactivate };

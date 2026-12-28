@@ -96,6 +96,34 @@ async function parseResponseBody(response) {
   try { return await response.text(); } catch { return null; }
 }
 
+/**
+ * Merge header records case-insensitively so differently cased keys
+ * (e.g. `Content-Type` vs `content-type`) never collide or duplicate.
+ * Validates header names/values through `new Headers()` when available
+ * while preserving the latest key's casing for plain-object callers.
+ *
+ * @param {Record<string, string>} base
+ * @param {Record<string, string>} [extra]
+ * @returns {Record<string, string>}
+ */
+function mergeHeaders(base, extra = {}) {
+  /** @type {Map<string, [string, string]>} */
+  const byLower = new Map();
+  for (const [k, v] of Object.entries(base)) byLower.set(k.toLowerCase(), [k, v]);
+  for (const [k, v] of Object.entries(extra)) byLower.set(k.toLowerCase(), [k, v]);
+  // Normalize via Headers to guarantee single-value HTTP header semantics
+  // without losing caller-expected key casing.
+  const normalized = new Headers();
+  for (const [k, v] of byLower.values()) normalized.set(k, v);
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const [lower, [origKey]] of byLower) {
+    const val = normalized.get(lower);
+    if (val !== null) out[origKey] = val;
+  }
+  return out;
+}
+
 export class VBService {
   /**
    * Set global defaults. Merges over prior configuration; unspecified keys
@@ -106,7 +134,7 @@ export class VBService {
     const config = getConfig();
     g[CONFIG_KEY] = {
       baseUrl: next.baseUrl ?? config.baseUrl,
-      headers: { ...config.headers, ...(next.headers ?? {}) },
+      headers: mergeHeaders(config.headers, next.headers ?? {}),
       services: { ...config.services, ...(next.services ?? {}) },
     };
   }
@@ -198,19 +226,24 @@ export class VBService {
   async #send(method, path, options) {
     const base = VBService.resolve(this.role);
     const rel = path ? (path.startsWith('/') ? path : `/${path}`) : '';
-    const url = new URL(`${base}${rel}`, globalThis.location?.origin ?? 'http://localhost');
+    const rawOrigin = globalThis.location?.origin;
+    const origin = rawOrigin && rawOrigin !== 'null' ? rawOrigin : 'http://localhost';
+    const url = new URL(`${base}${rel}`, origin);
     const sp = appendParams(url.searchParams, options.params);
     if (sp) url.search = sp.toString();
+
+    const mergedHeaders = options.body !== undefined
+      ? mergeHeaders(getConfig().headers, { 'content-type': 'application/json' })
+      : mergeHeaders(getConfig().headers);
 
     /** @type {RequestInit} */
     const init = {
       method,
-      headers: { ...getConfig().headers },
+      headers: mergedHeaders,
     };
 
     if (options.body !== undefined) {
       init.body = JSON.stringify(options.body);
-      /** @type {Record<string, string>} */ (init.headers)['content-type'] = 'application/json';
     }
 
     const fullUrl = url.toString();

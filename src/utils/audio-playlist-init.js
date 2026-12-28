@@ -26,6 +26,7 @@
  */
 
 import { activateTrack, markActivePlayed, nextTrack } from '../lib/audio-tracks.js';
+import { registerInit } from './_init-registry.js';
 
 const CONTAINER_SELECTOR = '[data-audio-playlist]';
 
@@ -70,31 +71,6 @@ function initAllPlaylists(scope = document) {
   scope.querySelectorAll(CONTAINER_SELECTOR).forEach(el => initPlaylist(/** @type {HTMLElement} */ (el)));
 }
 
-// Auto-init
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initAllPlaylists());
-} else {
-  initAllPlaylists();
-}
-
-// Watch for dynamically added containers
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      const el = /** @type {Element} */ (node);
-      if (el.matches(CONTAINER_SELECTOR)) {
-        initPlaylist(/** @type {HTMLElement} */ (el));
-      }
-
-      el.querySelectorAll(CONTAINER_SELECTOR).forEach(child =>
-        initPlaylist(/** @type {HTMLElement} */ (child))
-      );
-    }
-  }
-});
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(CONTAINER_SELECTOR, (el) => initPlaylist(/** @type {HTMLElement} */ (el)));
 
 export { initAllPlaylists };

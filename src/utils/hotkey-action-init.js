@@ -217,26 +217,16 @@ if (typeof window !== 'undefined') {
   /** @type {any} */ (window).__hotkeyActionRegistry = { getHotkeyActions };
 }
 
-registerInit(SELECTOR, enhance);
-
-// Removals unbind; attribute edits rebind.
-if (typeof document !== 'undefined') {
-  new MutationObserver((mutations) => {
-    let removed = false;
-    /** @type {Set<HTMLElement>} */
-    const changed = new Set();
-    for (const m of mutations) {
-      if (m.type === 'childList' && m.removedNodes.length) removed = true;
-      if (m.type === 'attributes') changed.add(/** @type {HTMLElement} */ (m.target));
-    }
-    if (removed) sweep();
-    for (const el of changed) {
-      if (el.tagName === 'KBD') continue;
-      unbindElement(el, { notify: false });
-      if (el.hasAttribute('data-hotkey')) enhance(el);
-      else announceChange('remove', el);
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED });
-}
+registerInit(SELECTOR, enhance, {
+  onRemove: () => sweep(),
+  attributes: WATCHED,
+  onAttribute: (el) => {
+    if (el.tagName === 'KBD') return;
+    const htmlEl = /** @type {HTMLElement} */ (el);
+    unbindElement(htmlEl, { notify: false });
+    if (htmlEl.hasAttribute('data-hotkey')) enhance(htmlEl);
+    else announceChange('remove', htmlEl);
+  },
+});
 
 export { getHotkeyActions };

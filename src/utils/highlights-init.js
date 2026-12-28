@@ -27,6 +27,7 @@
 import { VBStore } from '../lib/vb-store.js';
 import { announce } from '../lib/announce.js';
 import { CONTEXT_LENGTH, contextAround, locateHighlight } from './highlight-anchor.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = '[data-highlights]';
 const STORAGE_NS = 'highlights';
@@ -865,35 +866,8 @@ function initHighlights(element) {
   return ctrl;
 }
 
-function initAll(root = document) {
-  root.querySelectorAll(SELECTOR).forEach(el => {
-    if (!el.hasAttribute('data-highlights-init')) {
-      initHighlights(el);
-    }
-  });
-}
-
-// Auto-init on DOM ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initAll());
-} else {
-  initAll();
-}
-
-// Watch for dynamically added elements
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const addedEl = /** @type {Element} */ (node);
-      if (addedEl.matches(SELECTOR)) initHighlights(addedEl);
-      addedEl.querySelectorAll(SELECTOR).forEach(el => {
-        if (!el.hasAttribute('data-highlights-init')) initHighlights(el);
-      });
-    }
-  }
+registerInit(SELECTOR, (el) => {
+  if (!el.hasAttribute('data-highlights-init')) initHighlights(el);
 });
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
 
 export { initHighlights, HighlightController, fnv1a, findRangeFromOffsets };

@@ -38,7 +38,9 @@ describe('the package export vanilla-breeze/form-request', () => {
 
   it('is what package.json names', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-    assert.equal(pkg.exports['./form-request'], './dist/cdn/form-request.js');
+    const entry = pkg.exports['./form-request'];
+    const target = typeof entry === 'string' ? entry : entry?.import;
+    assert.equal(target, './dist/cdn/form-request.js');
   });
 
   it('imports nothing, so another library can take the file as it is', () => {

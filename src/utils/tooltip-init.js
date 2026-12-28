@@ -59,6 +59,10 @@ function wireDismiss() {
   dismissWired = true;
   const hideOpen = (/** @type {(tip: Element, trigger: Element) => boolean} */ keep) => {
     managed.forEach((trigger, tip) => {
+      if (!tip.isConnected || !trigger.isConnected) {
+        managed.delete(tip);
+        return;
+      }
       if (tip.matches(':popover-open') && !keep(tip, trigger)) {
         /** @type {HTMLElement} */ (tip).hidePopover();
       }

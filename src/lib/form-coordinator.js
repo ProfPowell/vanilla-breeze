@@ -46,7 +46,7 @@
 
 import { COORDINATED } from './form-coordinated.js';
 import {
-  checkForm, planRequest, toRequest, valueFits, listedElements, submitMethod,
+  checkForm, planRequest, toRequest, valueFits, listedElements, controlName, submitMethod,
   classify, isHtmlType, isXhtmlType, isJsonType, isSameOrigin, decodeBody, readErrors, keyPath, retryDelay,
 } from './form-request.js';
 import { announce } from './announce.js';
@@ -89,6 +89,10 @@ const OUTCOME_MESSAGE = {
 const ENHANCED = new WeakSet();
 /** Forms whose next submit event must pass through untouched (native mode). */
 const BYPASS = new WeakSet();
+/** Forms with a deferred native submission scheduled via setTimeout. */
+const NATIVE_PENDING = new WeakSet();
+/** Forms transitioning between release() and renderOutcome() in fetch mode. */
+const SETTLING = new WeakSet();
 /** Fetch-mode forms the console has been told about: no method, so a GET. */
 const NO_METHOD_SAID = new WeakSet();
 /** Bare controls the coordinator marked aria-invalid. */
@@ -692,6 +696,7 @@ function showFormError(form, { lines = [], message = 'data-message-network', foc
  * @param {boolean} [facts.timedOut] - The time limit passed
  */
 function showOutcome(form, outcome, { status = 0, data = undefined, timedOut = false } = {}) {
+  if (!form.isConnected) return;
   form.setAttribute('data-error', outcome);
   /** @type {keyof typeof DEFAULTS} */
   let message = OUTCOME_MESSAGE[outcome];
@@ -731,6 +736,7 @@ function resetStatus(form) {
  * @param {HTMLFormElement} form
  */
 function showSuccess(form) {
+  if (!form.isConnected) return;
   form.setAttribute('data-success', '');
   let successEl = /** @type {HTMLElement|null} */ (form.querySelector('[data-form-success]'));
 
@@ -748,7 +754,7 @@ function showSuccess(form) {
     // A status region announces a change to its content, so it is shown
     // empty first and filled a frame later. Focus stays where it is.
     requestAnimationFrame(() => {
-      if (form.hasAttribute('data-success')) region.textContent = text(form, null, 'data-message-success');
+      if (form.isConnected && form.hasAttribute('data-success')) region.textContent = text(form, null, 'data-message-success');
     });
     return;
   }
@@ -866,6 +872,7 @@ function isSubmitControl(el) {
  * @param {number | null} asked - The delay the server asked for, in milliseconds
  */
 function holdBack(form, button, asked) {
+  if (!form.isConnected) return;
   const delay = Math.min(asked ?? 0, BUSY_MAX_MS);
   if (!(delay > 0)) return;
 
@@ -923,6 +930,7 @@ function holdBack(form, button, asked) {
  *   server having taken the data?
  */
 function followRedirect(form, button, target, taken = true) {
+  if (!form.isConnected) return;
   const here = isThisPage(target);
   if (taken && !here) form.setAttribute('data-success', '');
   const release = hold(form, button);
@@ -939,7 +947,7 @@ function followRedirect(form, button, target, taken = true) {
   setTimeout(() => {
     if (PENDING.get(form) !== release) return;
     release();
-    if (form.hasAttribute('data-success')) showSuccess(form);
+    if (form.isConnected && form.hasAttribute('data-success')) showSuccess(form);
   }, NAVIGATION_GRACE_MS);
 }
 
@@ -1329,7 +1337,13 @@ function replaceForm(form, content, response) {
       if (!input.files?.length) continue;
       const name = input.getAttribute('name');
       const target = /** @type {HTMLInputElement | undefined} */ (named(fresh, name)[named(mine, name).indexOf(input)]);
-      if (target) target.files = input.files;
+      if (target) {
+        try {
+          target.files = input.files;
+        } catch {
+          /* ignore read-only FileList assignments in restricted environments */
+        }
+      }
     }
   }
 
@@ -1376,8 +1390,8 @@ function replaceForm(form, content, response) {
   const first = elements.find(isRendered);
   const target = region
     ?? all('[data-form-summary]').filter(isFilledSummary).find(isRendered)
-    ?? all('[aria-invalid="true"]').find(isRendered)
-    ?? all('[autofocus]').find(isRendered)
+    ?? all('[aria-invalid="true"]').find(isFocusable)
+    ?? all('[autofocus]').find(isFocusable)
     ?? all('h1, h2, h3, h4, h5, h6, [role="heading"], [role="status"], [role="alert"]').find(el => isRendered(el) && (el.textContent ?? '').trim() !== '')
     ?? (first?.localName === 'form'
       ? /** @type {HTMLElement[]} */ ([...first.querySelectorAll('input:not([type="hidden"]), select, textarea, button, a[href]')]).find(isFocusable) ?? first
@@ -1522,6 +1536,7 @@ async function fetchSubmit(form, submitter) {
   // A request still pending after a second is said to be (F-S1). In a modal
   // dialog the words go inside it: everything outside is inert there.
   const noticeTimer = setTimeout(() => {
+    if (!form.isConnected) return;
     announce(text(form, null, 'data-message-sending'), { root: form.closest('dialog[open]') ?? undefined });
   }, SENDING_NOTICE_MS);
 
@@ -1558,38 +1573,47 @@ async function fetchSubmit(form, submitter) {
    * @type {ReturnType<typeof contentOf>}
    */
   let content = { nodes: [], containsForm: false, empty: true, base: '' };
+  // Hold an internal settling lock across the microtask + vb:response dispatch
+  // until renderOutcome() installs any holdBack() / followRedirect() lock, so
+  // concurrent submits cannot slip past release() and collide with rendering
+  // while vb:response listeners still observe !form.hasAttribute('data-submitting').
+  SETTLING.add(form);
   try {
-    if (response) ({ outcome, data, content } = readAnswer(form, plan, response, body));
-  } catch (error) {
-    // Nothing above is expected to throw. Should it, the form is not left
-    // in its sending state for good: the status says what it can.
-    console.error('[form-coordinator] The answer could not be read.', error);
-    outcome = response?.ok ? 'success' : 'failure';
+    try {
+      if (response) ({ outcome, data, content } = readAnswer(form, plan, response, body));
+    } catch (error) {
+      // Nothing above is expected to throw. Should it, the form is not left
+      // in its sending state for good: the status says what it can.
+      console.error('[form-coordinator] The answer could not be read.', error);
+      outcome = response?.ok ? 'success' : 'failure';
+    } finally {
+      release();
+    }
+
+    // What watches the sending state acts on its end a moment later (a
+    // loading button gives its label back when data-submitting goes). Let it,
+    // so that a listener finds the form and its button as they will stay.
+    await Promise.resolve();
+
+    // vb:response: once for every request that was sent, after the form is
+    // released and before anything is shown. It is the place to take over
+    // rendering: a listener that cancels it has shown the outcome itself, so
+    // nothing more is done here (no state, no message, no wait, no redirect).
+    // The body was read above, a body can be read only once, and so it is
+    // passed on: `text`, and `data` when the answer was JSON. `timedOut` tells
+    // the time limit from a connection that failed.
+    const settled = new CustomEvent('vb:response', {
+      bubbles: true,
+      cancelable: true,
+      detail: { form, submitter, request: detail.request, response, outcome, text: body, data, timedOut },
+    });
+    form.dispatchEvent(settled);
+    if (settled.defaultPrevented) return;
+
+    renderOutcome(form, button, outcome, { response, data, timedOut, content });
   } finally {
-    release();
+    SETTLING.delete(form);
   }
-
-  // What watches the sending state acts on its end a moment later (a
-  // loading button gives its label back when data-submitting goes). Let it,
-  // so that a listener finds the form and its button as they will stay.
-  await Promise.resolve();
-
-  // vb:response: once for every request that was sent, after the form is
-  // released and before anything is shown. It is the place to take over
-  // rendering: a listener that cancels it has shown the outcome itself, so
-  // nothing more is done here (no state, no message, no wait, no redirect).
-  // The body was read above, a body can be read only once, and so it is
-  // passed on: `text`, and `data` when the answer was JSON. `timedOut` tells
-  // the time limit from a connection that failed.
-  const settled = new CustomEvent('vb:response', {
-    bubbles: true,
-    cancelable: true,
-    detail: { form, submitter, request: detail.request, response, outcome, text: body, data, timedOut },
-  });
-  form.dispatchEvent(settled);
-  if (settled.defaultPrevented) return;
-
-  renderOutcome(form, button, outcome, { response, data, timedOut, content });
 }
 
 /**
@@ -1687,15 +1711,6 @@ function markServerError(form, control, group, message, line, blocking = true) {
   rememberServerError(form, undo);
 }
 
-/**
- * A control's name. Some form-associated custom elements have the
- * attribute and no property.
- * @param {any} el
- */
-function controlName(el) {
-  return (typeof el.name === 'string' && el.name) || el.getAttribute?.('name') || '';
-}
-
 /** @param {any} el */
 function isButton(el) {
   return el instanceof HTMLButtonElement
@@ -1751,6 +1766,11 @@ function mapServerErrors(form, read) {
     .map(el => ({ el, path: keyPath(controlName(el)) }));
   const controlsAt = (/** @type {string} */ path) => named.filter(entry => entry.path === path).map(entry => entry.el);
 
+  /** @type {Map<any, { kind: 'field' | 'control', target: any, controls: any[], messages: string[] }>} */
+  const grouped = new Map();
+  /** @type {Array<{ kind: 'field' | 'control', target: any, controls: any[], messages: string[] } | { kind: 'line', text: string }>} */
+  const items = [];
+
   for (const { path, message } of read.fields) {
     let controls = controlsAt(path);
     if (controls.length === 0) {
@@ -1760,27 +1780,67 @@ function mapServerErrors(form, read) {
 
     const formField = controls.map(el => owningFormField(el)).find(Boolean);
     if (formField) {
-      formField.setError(message, { blocking });
-      firstAt ??= formField.input;
-      // Clear custom validity on next input so resubmission works
-      formField.input?.addEventListener('input', () => formField.clearError(), { once: true });
-      rememberServerError(form, () => formField.clearError());
+      let entry = grouped.get(formField);
+      if (!entry) {
+        entry = { kind: 'field', target: formField, controls, messages: [] };
+        grouped.set(formField, entry);
+        items.push(entry);
+      }
+      entry.messages.push(message);
       continue;
     }
 
     const control = controls.find(el => el.willValidate && typeof el.setCustomValidity === 'function');
     if (control) {
-      // The summary lists a control by its validity. A message that is not
-      // one has its line in the form-level region instead.
-      const line = summary && blocking ? null : errorLine(`${getLabelText(form, control)}: ${message}`);
-      markServerError(form, control, controls, message, line, blocking);
-      firstAt ??= control;
-      if (line) lines.push(line);
+      let entry = grouped.get(control);
+      if (!entry) {
+        entry = { kind: 'control', target: control, controls, messages: [] };
+        grouped.set(control, entry);
+        items.push(entry);
+      }
+      entry.messages.push(message);
       continue;
     }
 
     const shown = controls.find(el => el.type !== 'hidden');
-    lines.push(errorLine(shown ? `${getLabelText(form, shown)}: ${message}` : message));
+    items.push({ kind: 'line', text: shown ? `${getLabelText(form, shown)}: ${message}` : message });
+  }
+
+  for (const item of items) {
+    if (item.kind === 'line') {
+      lines.push(errorLine(item.text));
+      continue;
+    }
+    const combined = item.messages.join(' ');
+    if (item.kind === 'field') {
+      const formField = item.target;
+      formField.setError(combined, { blocking });
+      firstAt ??= formField.input;
+      // Clear custom validity on next edit across all controls in the group,
+      // and detach listeners when clearServerErrors() runs on reset/resubmit.
+      const sources = item.controls.length ? item.controls : (formField.input ? [formField.input] : []);
+      const undo = () => {
+        for (const el of sources) {
+          el.removeEventListener('input', undo);
+          el.removeEventListener('change', undo);
+        }
+        SERVER_ERRORS.get(form)?.delete(undo);
+        formField.clearError();
+      };
+      for (const el of sources) {
+        el.addEventListener('input', undo);
+        el.addEventListener('change', undo);
+      }
+      rememberServerError(form, undo);
+      continue;
+    }
+    const control = item.target;
+    // The summary lists a control by its validity. A message that is not
+    // one has its line in the form-level region instead.
+    const line = summary && blocking ? null : errorLine(`${getLabelText(form, control)}: ${combined}`);
+    markServerError(form, control, item.controls, combined, line, blocking);
+    firstAt ??= control;
+    if (line) lines.push(line);
   }
 
   form.setAttribute('data-error', 'invalid');
@@ -1798,9 +1858,12 @@ function mapServerErrors(form, read) {
 }
 
 function submitNatively(form, submitter) {
+  if (NATIVE_PENDING.has(form)) return;
+  NATIVE_PENDING.add(form);
   // The submission algorithm is not re-entrant while submit events are
   // firing, so requestSubmit() has to wait for the current dispatch to end.
   setTimeout(() => {
+    NATIVE_PENDING.delete(form);
     if (!form.isConnected) return;
     const button = submitter?.isConnected && /** @type {any} */ (submitter).form === form ? submitter : null;
     BYPASS.add(form);
@@ -1947,7 +2010,7 @@ function enhanceForm(form) {
     // dialog closes, the request goes on, and what comes of it is shown in
     // the form. (An upload has no time limit, and a touch screen has no
     // Escape: without this a stalled one would hold the user in the dialog.)
-    const sending = form.hasAttribute('data-submitting');
+    const sending = form.hasAttribute('data-submitting') || SETTLING.has(form) || NATIVE_PENDING.has(form);
     if (sending && !closesDialog) return;
 
     // The server asked for a pause (F-O7): until it is over the form is not

@@ -22,6 +22,8 @@
  * </video>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = 'track[kind="chapters"][data-chapter-list]';
 
 /**
@@ -163,31 +165,6 @@ function formatDuration(seconds) {
   return `PT${h ? h + 'H' : ''}${m ? m + 'M' : ''}${s}S`;
 }
 
-// Auto-init
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initChapterLists());
-} else {
-  initChapterLists();
-}
-
-// Watch for dynamically added tracks
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      const el = /** @type {Element} */ (node);
-      if (el.matches?.(SELECTOR)) {
-        enhanceTrack(/** @type {HTMLTrackElement} */ (el));
-      }
-
-      el.querySelectorAll?.(SELECTOR).forEach(child =>
-        enhanceTrack(/** @type {HTMLTrackElement} */ (child))
-      );
-    }
-  }
-});
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, (el) => enhanceTrack(/** @type {HTMLTrackElement} */ (el)));
 
 export { initChapterLists };

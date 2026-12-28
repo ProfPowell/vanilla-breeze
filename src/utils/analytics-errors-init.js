@@ -37,6 +37,14 @@ function truncate(s) {
   return s.length > MAX_MESSAGE ? s.slice(0, MAX_MESSAGE) : s;
 }
 
+function safeStringify(value) {
+  try {
+    return JSON.stringify(value ?? null) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('error', (e) => {
     // Skip resource-load errors (e.target instanceof Element) — those are
@@ -56,7 +64,7 @@ if (typeof window !== 'undefined') {
       ? reason.message
       : typeof reason === 'string'
         ? reason
-        : JSON.stringify(reason ?? null);
+        : safeStringify(reason);
     Analytics.track('error.unhandled_promise', {
       message: truncate(message),
     });

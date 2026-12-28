@@ -243,11 +243,24 @@ export function isDangerousUrl(value, media = false) {
   return false;
 }
 
+/**
+ * Decode CSS Syntax Level 3 backslash escapes (`\66 ` hex codepoints and
+ * literal `\x` escapes) before inspecting style values for dangerous tokens.
+ * @param {string} css
+ * @returns {string}
+ */
+function decodeCssEscapes(css) {
+  return css.replace(/\\([0-9a-fA-F]{1,6})[\t\n\f\r ]?|\\([^\r\n\f])/g, (_m, hex, ch) => {
+    if (ch !== undefined) return ch;
+    const cp = Number.parseInt(hex, 16);
+    if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '\uFFFD';
+    return String.fromCodePoint(cp);
+  });
+}
+
 /** @param {string} css */
 function isDangerousCss(css) {
-  const v = String(css)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\\/g, '')
+  const v = decodeCssEscapes(String(css).replace(/\/\*[\s\S]*?\*\//g, ''))
     .replace(/\s+/g, '')
     .toLowerCase();
   return /expression\(|javascript:|vbscript:|-moz-binding|behavior:|@import|position:fixed/.test(v);

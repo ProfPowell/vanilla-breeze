@@ -29,6 +29,7 @@
  */
 
 import { getLocale, usableLocale } from '../lib/i18n.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'time[data-format-date]';
 const WATCHED = ['datetime', 'data-format-date', 'data-format-time', 'data-time-zone', 'data-locale', 'lang'];
@@ -296,54 +297,24 @@ function refresh(el) {
   else if (el.isConnected) enhanceDate(el);
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initFormatDate());
-} else {
-  initFormatDate();
-}
-
-// Watch for added/removed elements and input attribute changes
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    if (mutation.type === 'attributes') {
-      const target = /** @type {Element} */ (mutation.target);
-      if (mutation.attributeName === 'lang') {
-        if (target.matches(SELECTOR)) refresh(target);
-        target.querySelectorAll(SELECTOR).forEach(refresh);
-      } else if (target.matches(SELECTOR)) {
-        refresh(target);
-      } else if (mutation.attributeName === 'data-format-date' && enhanced.has(target)) {
-        // data-format-date removed: stop the relative refresh.
-        cleanupElement(target);
-      }
-      continue;
+registerInit(SELECTOR, (el) => {
+  if (el.isConnected) enhanceDate(el);
+}, {
+  onRemove: (el) => {
+    if (!el.isConnected) cleanupElement(el);
+  },
+  attributes: WATCHED,
+  onAttribute: (target, attrName) => {
+    if (attrName === 'lang') {
+      if (target.matches(SELECTOR)) refresh(target);
+      target.querySelectorAll(SELECTOR).forEach(refresh);
+    } else if (target.matches(SELECTOR)) {
+      refresh(target);
+    } else if (attrName === 'data-format-date' && enhanced.has(target)) {
+      // data-format-date removed: stop the relative refresh.
+      cleanupElement(target);
     }
-
-    // Clean up first: a moved element is removed and added in one batch.
-    for (const node of mutation.removedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.isConnected) continue;
-      if (el.matches(SELECTOR)) cleanupElement(el);
-      el.querySelectorAll(SELECTOR).forEach(cleanupElement);
-    }
-
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (!el.isConnected) continue;
-      if (el.matches(SELECTOR)) enhanceDate(el);
-      el.querySelectorAll(SELECTOR).forEach(enhanceDate);
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: WATCHED,
+  },
 });
 
 export { initFormatDate };

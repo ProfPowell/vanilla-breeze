@@ -329,20 +329,12 @@ function enhanceAsync(el) {
   loadEmojiData().then(() => enhanceEmoji(el));
 }
 
-registerInit(SELECTOR, enhanceAsync);
-
-// The shared registry only sees inserted nodes. Watch the attribute itself
-// so data-emoji added to (or removed from) an existing element takes effect.
-new MutationObserver((mutations) => {
-  for (const { target } of mutations) {
-    const el = /** @type {Element} */ (target);
+registerInit(SELECTOR, enhanceAsync, {
+  attributes: ['data-emoji'],
+  onAttribute: (el) => {
     if (el.hasAttribute('data-emoji')) enhanceAsync(el);
     else unenhance(el);
-  }
-}).observe(document.documentElement, {
-  attributes: true,
-  attributeFilter: ['data-emoji'],
-  subtree: true,
+  },
 });
 
 export { initEmoji };

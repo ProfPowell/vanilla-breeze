@@ -26,6 +26,8 @@
  * <p lang="ja" data-lorem></p>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = '[data-lorem]';
 
 // --- Corpuses ---
@@ -219,25 +221,6 @@ function initLorem(root = document) {
   root.querySelectorAll(SELECTOR).forEach(enhanceLorem);
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initLorem());
-} else {
-  initLorem();
-}
-
-// Watch for dynamically added elements
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhanceLorem(/** @type {HTMLElement} */ (el));
-      el.querySelectorAll(SELECTOR).forEach(child => enhanceLorem(/** @type {HTMLElement} */ (child)));
-    }
-  }
-});
-
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, (el) => enhanceLorem(/** @type {HTMLElement} */ (el)));
 
 export { initLorem };

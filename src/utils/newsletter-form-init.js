@@ -46,6 +46,7 @@
 
 import { VBService, VBServiceError } from '../lib/vb-service.js';
 import { claim, claimPost, warnRetired, toService } from '../lib/service-form.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'form[data-vb-newsletter-form]';
 const NAME = 'newsletter-form';
@@ -312,22 +313,6 @@ function initAll(root = document) {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initAll());
-} else {
-  initAll();
-}
-
-const observer = new MutationObserver((mutations) => {
-  for (const m of mutations) {
-    for (const node of m.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches?.(SELECTOR)) enhance(/** @type {HTMLFormElement} */ (el));
-      el.querySelectorAll?.(SELECTOR).forEach(f => enhance(/** @type {HTMLFormElement} */ (f)));
-    }
-  }
-});
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, (el) => enhance(/** @type {HTMLFormElement} */ (el)));
 
 export { initAll as initNewsletterForm };

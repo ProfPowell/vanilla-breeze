@@ -23,6 +23,8 @@
  * <progress data-type="ring" aria-label="Loading">Loading...</progress>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = 'progress[data-type="ring"]';
 
 /** Size → CSS custom property mapping for label font scaling */
@@ -115,38 +117,13 @@ function initProgressRings(root = document) {
 }
 
 // Auto-init
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initProgressRings());
-} else {
-  initProgressRings();
-}
-
-// Watch for dynamically added rings AND value attribute changes
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    // New elements
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhanceRing(/** @type {HTMLProgressElement} */ (el));
-      el.querySelectorAll(SELECTOR).forEach(child => enhanceRing(/** @type {HTMLProgressElement} */ (child)));
+registerInit(SELECTOR, (el) => enhanceRing(/** @type {HTMLProgressElement} */ (el)), {
+  attributes: ['value', 'max'],
+  onAttribute: (el) => {
+    if (el.matches(SELECTOR) && el.hasAttribute('data-enhanced')) {
+      syncProgress(/** @type {HTMLProgressElement} */ (el));
     }
-
-    // value / max changes on existing rings
-    if (mutation.type === 'attributes') {
-      const el = /** @type {HTMLProgressElement} */ (mutation.target);
-      if (el.matches(SELECTOR) && el.hasAttribute('data-enhanced')) {
-        syncProgress(el);
-      }
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['value', 'max'],
+  },
 });
 
 export { initProgressRings };

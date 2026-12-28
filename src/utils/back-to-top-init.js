@@ -16,11 +16,15 @@
  *   <a href="#top" data-back-to-top data-float="bottom-right" aria-label="Back to top">↑</a>
  */
 
+import { registerInit } from './_init-registry.js';
+
 const SELECTOR = '[data-back-to-top]';
 const SHOW_AFTER_RATIO = 1; // show after the user scrolls one viewport down
 const HIDE_NEAR_TOP_PX = 200; // hide again when within this distance of the top
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = typeof matchMedia === 'function'
+  ? matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false };
 
 let activeElements = new Set();
 let scrollListener = null;
@@ -48,6 +52,7 @@ function unenhance(el) {
   activeElements.delete(el);
   if (activeElements.size === 0 && scrollListener) {
     window.removeEventListener('scroll', scrollListener);
+    document.removeEventListener('scroll', scrollListener, { capture: true });
     scrollListener = null;
   }
 }
@@ -132,28 +137,6 @@ function initAll(root = document) {
   root.querySelectorAll(SELECTOR).forEach(enhance);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initAll(), { once: true });
-} else {
-  initAll();
-}
-
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhance(/** @type {HTMLElement} */ (el));
-      el.querySelectorAll(SELECTOR).forEach(child => enhance(/** @type {HTMLElement} */ (child)));
-    }
-    for (const node of mutation.removedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const el = /** @type {Element} */ (node);
-      if (el.matches?.(SELECTOR)) unenhance(/** @type {HTMLElement} */ (el));
-      el.querySelectorAll?.(SELECTOR).forEach(child => unenhance(/** @type {HTMLElement} */ (child)));
-    }
-  }
-});
-observer.observe(document.documentElement, { childList: true, subtree: true });
+registerInit(SELECTOR, enhance, { onRemove: unenhance });
 
 export { initAll };

@@ -23,6 +23,7 @@
  */
 
 import { numberFormatter } from '../lib/number-format.js';
+import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'data[data-format-number]';
 const WATCHED = ['value', 'data-format-number', 'data-currency', 'data-fraction-digits', 'data-locale', 'lang'];
@@ -68,43 +69,18 @@ function formatNumber(el) {
   if (formatter) el.textContent = formatter.format(num);
 }
 
-// Auto-init on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => initFormatNumber());
-} else {
-  initFormatNumber();
-}
-
-// Watch for added elements, and re-format when an input attribute changes
-const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
-    if (mutation.type === 'attributes') {
-      const target = /** @type {Element} */ (mutation.target);
-      if (mutation.attributeName === 'lang') {
-        // A lang change re-localises every formatted number beneath it.
-        if (target.matches(SELECTOR) && enhanced.has(target)) formatNumber(target);
-        target.querySelectorAll(SELECTOR).forEach((el) => { if (enhanced.has(el)) formatNumber(el); });
-      } else if (target.matches(SELECTOR)) {
-        if (enhanced.has(target)) formatNumber(target);
-        else if (target.isConnected) enhanceNumber(target);
-      }
-      continue;
+registerInit(SELECTOR, enhanceNumber, {
+  attributes: WATCHED,
+  onAttribute: (target, attrName) => {
+    if (attrName === 'lang') {
+      // A lang change re-localises every formatted number beneath it.
+      if (target.matches(SELECTOR) && enhanced.has(target)) formatNumber(target);
+      target.querySelectorAll(SELECTOR).forEach((el) => { if (enhanced.has(el)) formatNumber(el); });
+    } else if (target.matches(SELECTOR)) {
+      if (enhanced.has(target)) formatNumber(target);
+      else if (target.isConnected) enhanceNumber(target);
     }
-    for (const node of mutation.addedNodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-
-      const el = /** @type {Element} */ (node);
-      if (el.matches(SELECTOR)) enhanceNumber(el);
-      el.querySelectorAll(SELECTOR).forEach(enhanceNumber);
-    }
-  }
-});
-
-observer.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: WATCHED,
+  },
 });
 
 export { initFormatNumber };
