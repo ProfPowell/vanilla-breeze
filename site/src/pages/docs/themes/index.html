@@ -1,129 +1,1191 @@
 ---
 layout: docs
 title: Themes
-description: "Color themes and personality themes for Vanilla Breeze. Customize your design with a single attribute."
+description: "One HTML, 46+ worlds. Composable brand themes, OKLCH color accents, accessibility modifiers, dark mode, and on-demand packs for Vanilla Breeze."
 currentSection: api
 currentPath: /docs/themes/
 ---
 
 <h1>Themes</h1>
-<p class="lead">Themes let you customize the look and feel of your site with a single attribute. Choose from color themes that change the palette, or personality themes that transform the entire design.</p>
+<p class="lead">One HTML, 46+ worlds. Vanilla Breeze separates visual tokens from document structure so a single attribute transforms typography, color, shape, shadows, and motion without touching your markup.</p>
 
 <nav class="subnav" aria-label="Theme sections">
   <ul>
+    <li><a href="#how-themes-work">How Themes Work</a></li>
+    <li><a href="#playground">Live Stage</a></li>
     <li><a href="#using-themes">Using Themes</a></li>
+    <li><a href="#personality-themes">Personality</a></li>
+    <li><a href="#extreme-themes">All 46 Themes</a></li>
     <li><a href="#color-themes">Color Accents</a></li>
-    <li><a href="#personality-themes">Personality Themes</a></li>
-    <li><a href="#extreme-themes">Extreme Themes</a></li>
-    <li><a href="#accessibility-themes">Accessibility Themes</a></li>
+    <li><a href="#accessibility-themes">Accessibility</a></li>
     <li><a href="#dark-mode">Dark Mode</a></li>
     <li><a href="#custom-themes">Custom Themes</a></li>
+    <li><a href="#api">JS API</a></li>
+    <li><a href="#dtcg">DTCG</a></li>
     <li><a href="#fluid-scaling">Fluid Scaling</a></li>
     <li><a href="#extensions">Extensions</a></li>
-    <li><a href="#wireframe-mode">Wireframe Mode</a></li>
-    <li><a href="#rough-borders">Rough Borders</a></li>
-    <li><a href="/docs/tools/">Tools</a></li>
   </ul>
 </nav>
+
+<!-- Hero & Philosophy Section -->
+<section id="how-themes-work">
+  <h2>How Themes Work</h2>
+  <p>Every Vanilla Breeze component reads semantic design tokens rather than hardcoded values. Swapping a theme never requires rewriting HTML, changing component classes, or fighting specificity.</p>
+
+  <h3>Four Composable Axes</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article class="feature-box">
+      <h4>1. Brand &amp; Personality</h4>
+      <p><code>data-theme</code> selects from 46 built-in themes spanning core personalities, expressive showcases, editor palettes, and full visual packs.</p>
+    </article>
+    <article class="feature-box">
+      <h4>2. Color Accent</h4>
+      <p><code>data-accent</code> overrides OKLCH hue, lightness, and chroma seeds independently of brand shape, shadows, and typography.</p>
+    </article>
+    <article class="feature-box">
+      <h4>3. Color Mode</h4>
+      <p><code>data-mode</code> forces <code>light</code> or <code>dark</code>, or omits the attribute to follow OS <code>prefers-color-scheme</code> via <code>light-dark()</code>.</p>
+    </article>
+    <article class="feature-box">
+      <h4>4. Functional &amp; Accessibility</h4>
+      <p>Compose <code>a11y-*</code> tokens alongside any brand, plus <code>data-fluid</code>, <code>data-backdrop</code>, and <code>data-motion-reduced</code>.</p>
+    </article>
+  </layout-grid>
+
+  <h3>Cascade Layer Contract</h3>
+  <p>Every stylesheet in Vanilla Breeze appends to a single canonical layer order: <code>@layer tokens</code> provides guaranteed fallback values, framework elements sit in the middle, and every theme &mdash; bundled or standalone &mdash; self-declares <code>@layer bundle-theme</code>. Themes override visual tokens without touching layout or structure, and unlayered author CSS always wins without <code>!important</code>. See <a href="/docs/overrides/">Overrides</a> for the full layer map.</p>
+
+  <h3>OKLCH Seed-and-Derive &amp; <code>@property</code></h3>
+  <p>Instead of hand-maintaining dozens of color variants, themes can set three hue seeds (<code>--hue-primary</code>, <code>--hue-secondary</code>, <code>--hue-accent</code>) plus lightness and chroma seeds. Core <code>colors.css</code> derives hover, active, subtle, focus ring, and WCAG-safe auto-contrast text (<code>--color-text-on-primary</code>) automatically. Registered <code>@property</code> seeds animate smoothly when switching palettes and respect reduced motion.</p>
+
+  <h3>Three Loading Tiers</h3>
+  <table class="props-table">
+    <caption>Theme delivery tiers and bundle footprint</caption>
+    <thead>
+      <tr>
+        <th scope="col">Tier</th>
+        <th scope="col">Themes</th>
+        <th scope="col">Delivery</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Core</strong></td>
+        <td><code>default</code>, <code>modern</code>, <code>minimal</code>, <code>classic</code>, <code>a11y-*</code> (7 tokens)</td>
+        <td>Bundled in <code>vanilla-breeze.css</code>. Instant switching, zero extra network requests.</td>
+      </tr>
+      <tr>
+        <td><strong>On-Demand</strong></td>
+        <td>21 Showcase + 19 Community themes (40 total)</td>
+        <td>Standalone token CSS files under <code>/cdn/themes/&lt;id&gt;.css</code> (typically 1&ndash;4&nbsp;KB compressed), linked statically or fetched lazily by <code>ThemeLoader</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Packs</strong></td>
+        <td><code>kawaii</code>, <code>memphis</code>, plus companion <code>journal</code> pack</td>
+        <td>Self-contained CSS + self-hosted fonts + optional effects under <code>/cdn/packs/&lt;id&gt;.full.css</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Self-hosted fonts:</strong> Bundled typefaces such as Inter (for <code>modern</code>), Atkinson Hyperlegible (for <code>a11y-dyslexia</code>), and pack display fonts ship with Vanilla Breeze &mdash; zero third-party Google Fonts requests.</p>
+</section>
+
+<!-- Interactive Live Theme Stage -->
+<section id="playground">
+  <h2>Live Theme Stage</h2>
+  <p>Test every one of the 46 themes, 10 color accents, color modes, and accessibility modifiers live. Changes apply only to <code>#theme-stage</code> below and never overwrite your saved site preference.</p>
+
+  <form id="theme-stage-controls" class="theme-stage-controls" aria-label="Theme stage controls">
+    <section class="theme-stage-row" aria-label="Brand, accent, and mode">
+      <label>
+        Brand theme (46)
+        <select id="theme-stage-brand" name="brand">
+          <optgroup label="Style">
+            <option value="default" selected>Default</option>
+            <option value="modern">Modern</option>
+            <option value="minimal">Minimal</option>
+            <option value="classic">Classic</option>
+          </optgroup>
+          <optgroup label="Design">
+            <option value="swiss">Swiss</option>
+            <option value="brutalist">Brutalist</option>
+            <option value="art-deco">Art Deco</option>
+          </optgroup>
+          <optgroup label="Content">
+            <option value="editorial">Editorial</option>
+          </optgroup>
+          <optgroup label="Modern">
+            <option value="genai">GenAI</option>
+            <option value="glassmorphism">Glass</option>
+            <option value="startup">Startup</option>
+          </optgroup>
+          <optgroup label="Creative">
+            <option value="organic">Organic</option>
+            <option value="rough">Rough</option>
+            <option value="cyber">Cyber</option>
+            <option value="journal">Journal</option>
+          </optgroup>
+          <optgroup label="Aesthetic">
+            <option value="vaporwave">Vaporwave</option>
+            <option value="neumorphism">Neumorph</option>
+            <option value="bauhaus">Bauhaus</option>
+            <option value="claymorphism">Clay</option>
+          </optgroup>
+          <optgroup label="Signature">
+            <option value="alpha1999">Alpha1999</option>
+            <option value="super2026">Super2026</option>
+            <option value="magna">Magna</option>
+          </optgroup>
+          <optgroup label="OS Styles">
+            <option value="win9x">Win9x</option>
+            <option value="nes">NES</option>
+            <option value="8bit">8-Bit</option>
+          </optgroup>
+          <optgroup label="Packs">
+            <option value="kawaii">Kawaii</option>
+            <option value="memphis">Memphis</option>
+          </optgroup>
+          <optgroup label="More Themes">
+            <option value="nord">Nord</option>
+            <option value="solarized">Solarized</option>
+            <option value="dracula">Dracula</option>
+            <option value="catppuccin-mocha">Catppuccin</option>
+            <option value="catppuccin-latte">Ctp Latte</option>
+            <option value="catppuccin-frappe">Ctp Frappé</option>
+            <option value="catppuccin-macchiato">Ctp Macchiato</option>
+            <option value="gruvbox">Gruvbox</option>
+            <option value="tokyo-night">Tokyo Night</option>
+            <option value="rose-pine">Rosé Pine</option>
+            <option value="cottagecore">Cottagecore</option>
+            <option value="terminal">Terminal</option>
+            <option value="clinical">Clinical</option>
+            <option value="financial">Financial</option>
+            <option value="government">Government</option>
+            <option value="dawn">Dawn</option>
+            <option value="dusk">Dusk</option>
+            <option value="midnight">Midnight</option>
+            <option value="high-noon">High Noon</option>
+          </optgroup>
+        </select>
+      </label>
+
+      <label>
+        Color accent
+        <select id="theme-stage-accent" name="accent">
+          <option value="default" selected>Default</option>
+          <option value="ocean">Ocean</option>
+          <option value="forest">Forest</option>
+          <option value="sunset">Sunset</option>
+          <option value="rose">Rose</option>
+          <option value="lavender">Lavender</option>
+          <option value="coral">Coral</option>
+          <option value="slate">Slate</option>
+          <option value="emerald">Emerald</option>
+          <option value="amber">Amber</option>
+          <option value="indigo">Indigo</option>
+        </select>
+      </label>
+
+      <label>
+        Color mode
+        <select id="theme-stage-mode" name="mode">
+          <option value="auto" selected>Auto (OS)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="theme-stage-a11y" aria-label="Accessibility modifiers and reset">
+      <fieldset>
+        <legend>Accessibility</legend>
+        <label><input type="checkbox" name="a11y" value="a11y-high-contrast" /> High Contrast</label>
+        <label><input type="checkbox" name="a11y" value="a11y-large-text" /> Large Text</label>
+        <label><input type="checkbox" name="a11y" value="a11y-dyslexia" /> Dyslexia</label>
+      </fieldset>
+      <button type="button" id="theme-stage-reset" class="secondary small">Reset</button>
+    </section>
+
+    <output id="theme-stage-status" class="theme-stage-status" aria-live="polite">Default · Core bundle (0 extra requests)</output>
+  </form>
+
+  <section id="theme-stage" class="theme-stage" aria-label="Live theme preview">
+    <section class="theme-stage-grid" aria-label="Sample themed interface">
+      <layout-card>
+        <layout-stack data-layout-gap="m">
+          <header>
+            <layout-cluster data-layout-gap="s" data-layout-justify="between">
+              <h3>Release Readiness</h3>
+              <layout-badge data-color="brand">Live Stage</layout-badge>
+            </layout-cluster>
+          </header>
+          <p>Colors, typography, radii, shadows, borders, and form controls all transform together from semantic tokens &mdash; <a href="#using-themes">zero markup changes</a>.</p>
+          <layout-cluster data-layout-gap="s">
+            <button type="button">Primary Action</button>
+            <button type="button" class="secondary">Secondary</button>
+            <button type="button" class="ghost">Ghost</button>
+          </layout-cluster>
+          <status-message data-variant="success" data-compact>
+            <p data-content>Contrast tokens re-derived for this theme.</p>
+          </status-message>
+          <status-message data-variant="info" data-compact>
+            <p data-content>Non-core themes load on demand from CDN CSS.</p>
+          </status-message>
+        </layout-stack>
+      </layout-card>
+
+      <layout-stack data-layout-gap="m">
+        <layout-card>
+          <layout-stack data-layout-gap="s">
+            <h4>Controls &amp; Surfaces</h4>
+            <form class="theme-stage-form" aria-label="Sample form controls">
+              <label>
+                Project name
+                <input type="text" value="Vanilla Breeze" />
+              </label>
+              <label>
+                Deployment target
+                <select>
+                  <option>Production</option>
+                  <option>Staging</option>
+                  <option>Preview</option>
+                </select>
+              </label>
+              <label class="theme-stage-check">
+                <input type="checkbox" checked />
+                Automatic contrast derivation
+              </label>
+            </form>
+          </layout-stack>
+        </layout-card>
+
+        <section class="theme-stage-table" aria-label="Sample metrics table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Layer</th>
+                <th scope="col">Scope</th>
+                <th scope="col">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>tokens</code></td>
+                <td>OKLCH seeds</td>
+                <td><layout-badge data-variant="subtle" data-color="success" data-size="s">Ready</layout-badge></td>
+              </tr>
+              <tr>
+                <td><code>bundle-theme</code></td>
+                <td>Visual overrides</td>
+                <td><layout-badge data-variant="subtle" data-color="primary" data-size="s">Scoped</layout-badge></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </layout-stack>
+    </section>
+  </section>
+
+  <figure class="theme-stage-code-wrap">
+    <figcaption>
+      <span>Markup for this combination</span>
+      <button type="button" id="theme-stage-copy" class="secondary small">Copy HTML</button>
+    </figcaption>
+    <pre class="code-block"><code id="theme-stage-snippet">&lt;link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/vanilla-breeze.css"&gt;
+&lt;html lang="en"&gt;</code></pre>
+  </figure>
+</section>
 
 <!-- Using Themes Section -->
 <section id="using-themes">
   <h2>Using Themes</h2>
-  <p>Apply a theme by adding the <code>data-theme</code> attribute to the <code>&lt;html&gt;</code> element.</p>
+  <p>Apply a theme by adding <code>data-theme</code> to <code>&lt;html&gt;</code>. Core themes work with zero extra files; non-core themes require a single CSS <code>&lt;link&gt;</code> or runtime loading via <code>&lt;theme-picker&gt;</code> or <code>ThemeManager</code>.</p>
 
-  <code-block language="html" label="Applying themes" data-escape><!-- Apply a personality theme -->
-<html data-theme="modern">
+  <h3>Static HTML (Zero JavaScript)</h3>
+  <code-block language="html" label="Static theme link" data-escape><!-- Core theme (bundled in vanilla-breeze.css) -->
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/vanilla-breeze.css">
+<html lang="en" data-theme="modern" data-mode="dark">
 
-<!-- Combine with mode override -->
-<html data-theme="modern" data-mode="dark">
-
-<!-- Force light or dark mode -->
-<html data-mode="light">
-<html data-mode="dark"></code-block>
-
-  <h3>Loading Themes</h3>
-  <p>The main bundle ships only the core themes &mdash; default, the three personality themes, and the accessibility themes &mdash; so they switch instantly with zero network requests. Every decorative theme is a small standalone token file (typically 1&ndash;4&nbsp;KB compressed) that you add with one line:</p>
-
-  <code-block language="html" label="Adding a decorative theme" data-escape><link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/vanilla-breeze.css">
+<!-- On-demand theme (single standalone CSS file) -->
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/vanilla-breeze.css">
 <link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/themes/nord.css">
+<html lang="en" data-theme="nord">
 
-<html data-theme="nord"></code-block>
+<!-- Full pack theme (CSS + self-hosted fonts + effects) -->
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/vanilla-breeze.css">
+<link rel="stylesheet" href="https://unpkg.com/vanilla-breeze/dist/cdn/packs/kawaii.full.css">
+<html lang="en" data-theme="kawaii"></code-block>
 
-  <p>That single file is the whole theme &mdash; just custom property overrides. No JavaScript is required, and nothing else changes.</p>
-  <p>If you switch themes at runtime &mdash; via <code>&lt;theme-picker&gt;</code> or <code>ThemeManager</code> &mdash; the theme CSS is fetched automatically the first time a theme is applied, so you never need to link more than the themes you hard-commit to.</p>
+  <h3>Automatic On-Demand Loading</h3>
+  <p>When visitors switch themes at runtime through <a href="/docs/elements/web-components/theme-picker/"><code>&lt;theme-picker&gt;</code></a> or <code>ThemeManager.setBrand()</code>, <code>ThemeLoader</code> fetches the theme's stylesheet once and injects a <code>&lt;link data-vb-theme&gt;</code> before swapping <code>data-theme</code>. Add <code>scope="page"</code> when a picker should change only the current page without persisting across the site:</p>
 
-  <h3 id="site-themes">Themes set by the site</h3>
-  <p>A visitor's saved brand normally replaces the page's <code>data-theme</code>. When the site owner chose the look, add <code>data-theme-source="site"</code> to <code>&lt;html&gt;</code>: the first <code>data-theme</code> id is the brand and it beats a stored one (<code>default</code> is valid). Other ids, such as an adjustment theme or <code>a11y-*</code>, are kept, and so is an authored <code>data-mode="light"</code> or <code>"dark"</code> until the visitor picks a mode. A theme whose <code>&lt;link data-vb-theme&gt;</code> is already on the page is never fetched again.</p>
+  <code-block language="html" label="Page-scoped theme picker" data-escape><!-- Site-wide (persists visitor choice across pages) -->
+<theme-picker></theme-picker>
 
-  <code-block language="html" label="A theme the site sets" data-escape><html data-theme="swiss vp-site" data-theme-source="site" data-mode="dark">
+<!-- Page-only (v0.7.5+ — changes this page only, saves nothing) -->
+<theme-picker scope="page" themes="default modern swiss nord" swatches></theme-picker></code-block>
+
+  <h3 id="site-themes">Themes Set by the Site</h3>
+  <p>A visitor's saved brand normally replaces the page's authored <code>data-theme</code>. When the site owner chose the look, add <code>data-theme-source="site"</code> to <code>&lt;html&gt;</code>: the first <code>data-theme</code> token is the site's brand and beats a stored brand (<code>default</code> is valid). Extra tokens &mdash; such as a site adjustment theme or <code>a11y-*</code> modifiers &mdash; are preserved, and an authored <code>data-mode</code> holds until the visitor picks a mode. A theme whose <code>&lt;link data-vb-theme&gt;</code> is already on the page is never fetched twice.</p>
+
+  <code-block language="html" label="Site-owned theme" data-escape><html lang="en" data-theme="swiss vp-site" data-theme-source="site" data-mode="dark">
 <link rel="stylesheet" href="/assets/themes/swiss.css" data-vb-theme="swiss"></code-block>
 
-  <h3>Theme Categories</h3>
-  <p>Vanilla Breeze includes three types of themes:</p>
+  <h3 id="scoped-themes">Scoped Subtree Theming</h3>
+  <p>Every theme targets both <code>:root[data-theme~="..."]</code> and <code>[data-theme~="..."]</code>, and core <code>colors.css</code> re-declares derived tokens on <code>:where([data-theme])</code>. You can scope any loaded theme to an individual <code>&lt;section&gt;</code>, <code>&lt;article&gt;</code>, or <code>&lt;aside&gt;</code> and its children will re-derive surfaces, interactive states, and auto-contrast text locally:</p>
 
+  <section class="theme-preview-pair" aria-label="Scoped core theme comparison">
+    <article class="theme-preview-box" data-theme="modern">
+      <layout-stack data-layout-gap="s">
+        <hgroup>
+          <h4>Scoped <code>modern</code></h4>
+          <p>Vibrant violet primary, rounded corners, elevated shadows, Inter font.</p>
+        </hgroup>
+        <layout-cluster data-layout-gap="s">
+          <button type="button">Primary</button>
+          <button type="button" class="secondary">Secondary</button>
+        </layout-cluster>
+      </layout-stack>
+    </article>
+    <article class="theme-preview-box" data-theme="classic">
+      <layout-stack data-layout-gap="s">
+        <hgroup>
+          <h4>Scoped <code>classic</code></h4>
+          <p>Deep navy primary, warm gold accent, Charter serif typography.</p>
+        </hgroup>
+        <layout-cluster data-layout-gap="s">
+          <button type="button">Primary</button>
+          <button type="button" class="secondary">Secondary</button>
+        </layout-cluster>
+      </layout-stack>
+    </article>
+  </section>
+</section>
+
+<!-- Personality Themes Section -->
+<section id="personality-themes">
+  <h2 id="personality">Personality Themes</h2>
+  <p>The four core personality themes ship inside <code>vanilla-breeze.css</code> with zero extra requests. Each defines a complete, composable design system (colors, typography, radii, shadows, and motion) that works with all ten color accents and every accessibility modifier.</p>
+
+  <h3 id="default">Default</h3>
+  <p>The balanced Vanilla Breeze baseline &mdash; neutral blue hue seeds, system sans-serif typography, medium radii, and crisp elevation.</p>
+  <article class="theme-preview-box" data-theme="default">
+    <layout-stack data-layout-gap="m">
+      <layout-card>
+        <layout-stack data-layout-gap="s">
+          <hgroup>
+            <h4>Default Card</h4>
+            <p>Neutral blue primary, balanced corners, system typography.</p>
+          </hgroup>
+          <layout-cluster data-layout-gap="s">
+            <button type="button">Action</button>
+            <button type="button" class="secondary">Cancel</button>
+            <button type="button" class="ghost small" data-preview-theme="default">Try in Stage</button>
+          </layout-cluster>
+        </layout-stack>
+      </layout-card>
+    </layout-stack>
+  </article>
+
+  <h3 id="modern">Modern</h3>
+  <p>Vibrant, geometric, app-like aesthetic with large rounded corners, elevated shadows, snappy motion, and self-hosted Inter.</p>
+  <article class="theme-preview-box" data-theme="modern">
+    <layout-stack data-layout-gap="m">
+      <layout-card>
+        <layout-stack data-layout-gap="s">
+          <hgroup>
+            <h4>Modern Card</h4>
+            <p>Large rounded radii, elevated shadows, self-hosted Inter, vibrant violet hue.</p>
+          </hgroup>
+          <layout-cluster data-layout-gap="s">
+            <button type="button">Action</button>
+            <button type="button" class="secondary">Cancel</button>
+            <button type="button" class="ghost small" data-preview-theme="modern">Try in Stage</button>
+          </layout-cluster>
+        </layout-stack>
+      </layout-card>
+    </layout-stack>
+  </article>
+  <ul>
+    <li>Large rounded border radii (<code>0.5rem</code>&ndash;<code>1.75rem</code>) for soft, approachable surfaces</li>
+    <li>Elevated, layered shadows for clear depth and hierarchy</li>
+    <li>Self-hosted <strong>Inter</strong> typeface with tighter app-UI line heights</li>
+    <li>Snappy 150ms normal transitions with subtle elastic easing</li>
+  </ul>
+
+  <h3 id="minimal">Minimal</h3>
+  <p>Understated, content-first aesthetic with sharp corners, near-flat surfaces, subtle borders, and neutral desaturated color.</p>
+  <article class="theme-preview-box" data-theme="minimal">
+    <layout-stack data-layout-gap="m">
+      <layout-card>
+        <layout-stack data-layout-gap="s">
+          <hgroup>
+            <h4>Minimal Card</h4>
+            <p>Sharp corners, flat border-driven surfaces, generous line height.</p>
+          </hgroup>
+          <layout-cluster data-layout-gap="s">
+            <button type="button">Action</button>
+            <button type="button" class="secondary">Cancel</button>
+            <button type="button" class="ghost small" data-preview-theme="minimal">Try in Stage</button>
+          </layout-cluster>
+        </layout-stack>
+      </layout-card>
+    </layout-stack>
+  </article>
+  <ul>
+    <li>Sharp, minimal border radii (<code>0</code>&ndash;<code>0.75rem</code>)</li>
+    <li>Flat surfaces relying on crisp 1px borders rather than heavy shadows</li>
+    <li>Low-chroma neutral palette with pure untinted dark surfaces</li>
+    <li>System sans-serif with generous 1.6 line height and quick 120ms transitions</li>
+  </ul>
+
+  <h3 id="classic">Classic</h3>
+  <p>Timeless editorial refinement with Charter serif typography, deep navy and warm gold tones, subtle consistent corners, and graceful motion.</p>
+  <article class="theme-preview-box" data-theme="classic">
+    <layout-stack data-layout-gap="m">
+      <layout-card>
+        <layout-stack data-layout-gap="s">
+          <hgroup>
+            <h4>Classic Card</h4>
+            <p>Refined serif typography, deep navy &amp; gold palette, measured transitions.</p>
+          </hgroup>
+          <layout-cluster data-layout-gap="s">
+            <button type="button">Action</button>
+            <button type="button" class="secondary">Cancel</button>
+            <button type="button" class="ghost small" data-preview-theme="classic">Try in Stage</button>
+          </layout-cluster>
+        </layout-stack>
+      </layout-card>
+    </layout-stack>
+  </article>
+  <ul>
+    <li>Serif typography (Charter, Cambria, Georgia) for both headings and body copy</li>
+    <li>Deep navy primary paired with a warm gold accent</li>
+    <li>Consistent subtle radii and gentle, balanced shadows</li>
+    <li>Deliberate, graceful 250ms transitions</li>
+  </ul>
+</section>
+
+<!-- Complete Theme Directory (42 On-Demand + Pack Themes) -->
+<section id="extreme-themes">
+  <h2>Complete Theme Directory</h2>
+  <p>Beyond the four core personalities, Vanilla Breeze ships <strong>42 on-demand themes</strong> (21 Showcase, 2 Full Packs, and 19 Community themes &mdash; 46 themes total). Select <strong>Try in Stage</strong> on any card to load its real stylesheet on demand and inspect it live in the <a href="#playground">Live Theme Stage</a>.</p>
+
+  <h3>Design</h3>
   <layout-grid data-layout-min="m" data-layout-gap="m">
-    <layout-card>
-      <layout-stack data-layout-gap="s">
+    <article id="swiss" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="swiss" aria-hidden="true"></span>
         <hgroup>
-          <h4>Color Accents</h4>
-          <p>Change the color palette via <code>ThemeManager.setAccent()</code>. Shape, shadows, and typography remain default.</p>
+          <h4>Swiss</h4>
+          <code>swiss</code>
         </hgroup>
-        <ul>
-          <li>Ocean</li>
-          <li>Forest</li>
-          <li>Sunset</li>
-        </ul>
-      </layout-stack>
-    </layout-card>
-    <layout-card>
-      <layout-stack data-layout-gap="s">
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Precision grid, International Typographic Style, crisp vermilion accents, and stark clarity.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="swiss">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="brutalist" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="brutalist" aria-hidden="true"></span>
         <hgroup>
-          <h4>Personality Themes</h4>
-          <p>Transform colors, shape, shadows, typography, and motion for distinct design feels.</p>
+          <h4>Brutalist</h4>
+          <code>brutalist</code>
         </hgroup>
-        <ul>
-          <li>Modern</li>
-          <li>Minimal</li>
-          <li>Classic</li>
-        </ul>
-      </layout-stack>
-    </layout-card>
-    <layout-card>
-      <layout-stack data-layout-gap="s">
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Raw, industrial structure with zero radius, hard offset shadows, heavy borders, and monospace type.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="brutalist">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="art-deco" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="art-deco" aria-hidden="true"></span>
         <hgroup>
-          <h4>Extreme Themes</h4>
-          <p>Dramatic visual transformations for creative projects and artistic expression.</p>
+          <h4>Art Deco</h4>
+          <code>art-deco</code>
         </hgroup>
-        <ul>
-          <li>Brutalist, Swiss, Cyber, Organic</li>
-          <li>Editorial, Terminal, Kawaii, 8-bit</li>
-          <li>NES, Win9x</li>
-        </ul>
-      </layout-stack>
-    </layout-card>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>1920s luxury geometry with obsidian surfaces, champagne gold accents, and stepped ornaments.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="art-deco">Try in Stage</button>
+        <a href="/docs/examples/demos/art-deco-theme-showcase.html" class="button ghost small">Full Demo</a>
+      </footer>
+    </article>
   </layout-grid>
+
+  <h3>Content</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="editorial" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="editorial" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Editorial</h4>
+          <code>editorial</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Magazine elegance with high-contrast serif headlines, print-inspired rules, and calm reading rhythm.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="editorial">Try in Stage</button>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>Modern</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="genai" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="genai" aria-hidden="true"></span>
+        <hgroup>
+          <h4>GenAI</h4>
+          <code>genai</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>AI-native dark aesthetic with luminous violet highlights and futuristic interface polish.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="genai">Try in Stage</button>
+        <a href="/docs/examples/demos/genai-theme-showcase.html" class="button ghost small">Full Demo</a>
+      </footer>
+    </article>
+
+    <article id="glassmorphism" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="glassmorphism" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Glass</h4>
+          <code>glassmorphism</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Frosted translucent surfaces, backdrop blur, luminous specular edges, and atmospheric depth.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="glassmorphism">Try in Stage</button>
+        <a href="/docs/examples/demos/glassmorphism-theme-showcase.html" class="button ghost small">Full Demo</a>
+      </footer>
+    </article>
+
+    <article id="startup" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="startup" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Startup</h4>
+          <code>startup</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Modern SaaS energy with electric indigo, elevated cards, and punchy primary actions.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="startup">Try in Stage</button>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>Creative</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="organic" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="organic" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Organic</h4>
+          <code>organic</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Natural, handcrafted warmth with botanical greens, cream paper surfaces, and soft curves.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="organic">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="rough" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="rough" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Rough</h4>
+          <code>rough</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Hand-drawn sketchbook feel with paper textures, wobbly borders, and notebook energy.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="rough">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="cyber" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="cyber" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Cyber</h4>
+          <code>cyber</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Neon futuristic HUD aesthetic with electric emerald/cyan glow and sharp tech geometry.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="cyber">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="journal" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="journal" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Journal</h4>
+          <code>journal</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Dot-grid bullet journal aesthetic with archival paper tones, ink accents, and companion pack effects.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="journal">Try in Stage</button>
+        <a href="/docs/examples/demos/journal-theme-showcase.html" class="button ghost small">Full Demo</a>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>Aesthetic</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="vaporwave" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="vaporwave" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Vaporwave</h4>
+          <code>vaporwave</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Neon dreamy synthwave palette pairing hot magenta and cyan over deep twilight violet.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="vaporwave">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="neumorphism" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="neumorphism" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Neumorph</h4>
+          <code>neumorphism</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Soft embossed monochromatic surfaces sculpted with paired highlight and depth shadows.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="neumorphism">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="bauhaus" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="bauhaus" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Bauhaus</h4>
+          <code>bauhaus</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Geometric modernism built on the primary triad &mdash; bold red, blue, and yellow with flat form.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="bauhaus">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="claymorphism" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="claymorphism" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Clay</h4>
+          <code>claymorphism</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Puffy 3D clay surfaces with inner specular highlights, generous radii, and tactile depth.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="claymorphism">Try in Stage</button>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>Signature</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="alpha1999" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="alpha1999" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Alpha1999</h4>
+          <code>alpha1999</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Space-age retro-fi control deck with amber telemetry accents and structured geometric panels.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="alpha1999">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="super2026" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="super2026" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Super2026</h4>
+          <code>super2026</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Supergraphic bold design with poster-scale stripes, warm cream canvas, and vermilion hits.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="super2026">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="magna" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="magna" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Magna</h4>
+          <code>magna</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Odyssey&nbsp;2 retro console aesthetic with warm phosphor orange against deep console charcoal.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="magna">Try in Stage</button>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>OS Styles</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="win9x" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="win9x" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Win9x</h4>
+          <code>win9x</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Classic desktop computing interface with beveled 3D borders, teal backdrops, and battleship grey chrome.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="win9x">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="nes" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="nes" aria-hidden="true"></span>
+        <hgroup>
+          <h4>NES</h4>
+          <code>nes</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Console pixel aesthetic with stepped pixel borders and classic red-and-grey cartridge styling.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="nes">Try in Stage</button>
+      </footer>
+    </article>
+
+    <article id="8bit" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="8bit" aria-hidden="true"></span>
+        <hgroup>
+          <h4>8-Bit</h4>
+          <code>8bit</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="primary" data-size="s">Showcase</layout-badge>
+      </header>
+      <p>Retro pixel-art arcade styling with high-contrast cobalt and gold display tokens.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="8bit">Try in Stage</button>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <h3>Packs</h3>
+  <layout-grid data-layout-min="m" data-layout-gap="m">
+    <article id="kawaii" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="kawaii" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Kawaii</h4>
+          <code>kawaii</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="accent" data-size="s">Pack</layout-badge>
+      </header>
+      <p>Japanese cute aesthetic with sakura pastels, self-hosted Nunito typography, and sparkle effects.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="kawaii">Try in Stage</button>
+        <a href="/docs/packs/kawaii/" class="button ghost small">Pack Docs</a>
+      </footer>
+    </article>
+
+    <article id="memphis" class="theme-card">
+      <header class="theme-card-head">
+        <span class="theme-swatch" data-swatch="memphis" aria-hidden="true"></span>
+        <hgroup>
+          <h4>Memphis</h4>
+          <code>memphis</code>
+        </hgroup>
+        <layout-badge data-variant="subtle" data-color="accent" data-size="s">Pack</layout-badge>
+      </header>
+      <p>1980s Memphis Design with bold offset shadows, Boogaloo &amp; Outfit fonts, and playful pattern effects.</p>
+      <footer class="theme-card-actions">
+        <button type="button" class="secondary small" data-preview-theme="memphis">Try in Stage</button>
+        <a href="/docs/packs/memphis/" class="button ghost small">Pack Docs</a>
+      </footer>
+    </article>
+  </layout-grid>
+
+  <aside class="feature-box">
+    <h4>Theme Packs</h4>
+    <p><strong>Kawaii</strong> and <strong>Memphis</strong> ship as full packs under <code>/cdn/packs/</code> (theme CSS + self-hosted fonts + optional effects CSS/JS). The <strong>Journal</strong> theme also pairs with an optional <code>/cdn/packs/journal.full.css</code> effects pack for dot-grid paper, margin rules, and washi tape decorations. Explore the full architecture in <a href="/docs/packs/">Packs</a>.</p>
+  </aside>
+
+  <h3>Community Themes</h3>
+  <p>Nineteen additional standalone themes organized by palette and domain. Each is a compact on-demand CSS file under <code>/cdn/themes/</code>.</p>
+
+  <details class="theme-group-details" open>
+    <summary>Editor Palettes (10)</summary>
+    <layout-grid data-layout-min="m" data-layout-gap="m">
+      <article id="nord" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="nord" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Nord</h4>
+            <code>nord</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Arctic calm built on Polar Night, Snow Storm, and Frost blues with light and dark parity.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="nord">Try in Stage</button>
+          <a href="/docs/examples/demos/nord-theme-showcase.html" class="button ghost small">Full Demo</a>
+        </footer>
+      </article>
+
+      <article id="solarized" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="solarized" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Solarized</h4>
+            <code>solarized</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Engineered precision with Ethan Schoonover's symmetric light and dark contrast ramps.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="solarized">Try in Stage</button>
+          <a href="/docs/examples/demos/solarized-theme-showcase.html" class="button ghost small">Full Demo</a>
+        </footer>
+      </article>
+
+      <article id="dracula" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="dracula" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Dracula</h4>
+            <code>dracula</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Dark elegance pairing charcoal surfaces with signature purple, pink, and cyan accents.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="dracula">Try in Stage</button>
+          <a href="/docs/examples/demos/dracula-theme-showcase.html" class="button ghost small">Full Demo</a>
+        </footer>
+      </article>
+
+      <article id="catppuccin-mocha" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="catppuccin-mocha" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Catppuccin Mocha</h4>
+            <code>catppuccin-mocha</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Warm pastels on deep espresso surfaces &mdash; the darkest Catppuccin flavor.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="catppuccin-mocha">Try in Stage</button>
+          <a href="/docs/examples/demos/catppuccin-mocha-theme-showcase.html" class="button ghost small">Full Demo</a>
+        </footer>
+      </article>
+
+      <article id="catppuccin-latte" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="catppuccin-latte" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Catppuccin Latte</h4>
+            <code>catppuccin-latte</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Cozy daytime pastels on soft light cream surfaces.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="catppuccin-latte">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="catppuccin-frappe" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="catppuccin-frappe" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Catppuccin Frappé</h4>
+            <code>catppuccin-frappe</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Cool twilight pastels on muted slate-blue mid-dark surfaces.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="catppuccin-frappe">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="catppuccin-macchiato" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="catppuccin-macchiato" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Catppuccin Macchiato</h4>
+            <code>catppuccin-macchiato</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Rich pastels on deep indigo-blue surfaces between Frappé and Mocha.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="catppuccin-macchiato">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="gruvbox" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="gruvbox" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Gruvbox</h4>
+            <code>gruvbox</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Retro warmth with earthy greys and balanced red, ochre, olive, and aqua highlights.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="gruvbox">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="tokyo-night" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="tokyo-night" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Tokyo Night</h4>
+            <code>tokyo-night</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Night-owl vibes with deep midnight indigo surfaces and selective neon-blue accents.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="tokyo-night">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="rose-pine" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="rose-pine" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Rosé Pine</h4>
+            <code>rose-pine</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Muted rose, pine, and gold accents across restrained, low-glare surfaces.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="rose-pine">Try in Stage</button>
+        </footer>
+      </article>
+    </layout-grid>
+  </details>
+
+  <details class="theme-group-details" open>
+    <summary>Niche (2)</summary>
+    <layout-grid data-layout-min="m" data-layout-gap="m">
+      <article id="cottagecore" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="cottagecore" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Cottagecore</h4>
+            <code>cottagecore</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Pastoral warmth with sage green, dusty rose, soft linen backgrounds, and botanical accents.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="cottagecore">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="terminal" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="terminal" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Terminal</h4>
+            <code>terminal</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Retro CRT phosphor green on obsidian with monospace typography throughout.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="terminal">Try in Stage</button>
+        </footer>
+      </article>
+    </layout-grid>
+  </details>
+
+  <details class="theme-group-details" open>
+    <summary>Industry (3)</summary>
+    <layout-grid data-layout-min="m" data-layout-gap="m">
+      <article id="clinical" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="clinical" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Clinical</h4>
+            <code>clinical</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Sterile medical precision with crisp blue accents, clean surfaces, and zero distraction.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="clinical">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="financial" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="financial" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Financial</h4>
+            <code>financial</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Institutional authority pairing deep navy surfaces, gold highlights, and serif gravitas.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="financial">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="government" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="government" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Government</h4>
+            <code>government</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Official USWDS-inspired civic design built for maximum legibility and generous targets.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="government">Try in Stage</button>
+        </footer>
+      </article>
+    </layout-grid>
+  </details>
+
+  <details class="theme-group-details" open>
+    <summary>Mood &amp; Time (4)</summary>
+    <layout-grid data-layout-min="m" data-layout-gap="m">
+      <article id="dawn" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="dawn" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Dawn</h4>
+            <code>dawn</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Golden morning light with warm peach, cream, and gentle serif headings.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="dawn">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="dusk" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="dusk" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Dusk</h4>
+            <code>dusk</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Twilight violet-blue canvas warmed by amber accents and elongated shadows.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="dusk">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="midnight" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="midnight" aria-hidden="true"></span>
+          <hgroup>
+            <h4>Midnight</h4>
+            <code>midnight</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Deep night minimalism with near-black surfaces, quiet borders, and muted steel blue.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="midnight">Try in Stage</button>
+        </footer>
+      </article>
+
+      <article id="high-noon" class="theme-card">
+        <header class="theme-card-head">
+          <span class="theme-swatch" data-swatch="high-noon" aria-hidden="true"></span>
+          <hgroup>
+            <h4>High Noon</h4>
+            <code>high-noon</code>
+          </hgroup>
+          <layout-badge data-variant="subtle" data-size="s">Community</layout-badge>
+        </header>
+        <p>Maximum daylight brightness with crisp white canvas, saturated primary hits, and crisp shadows.</p>
+        <footer class="theme-card-actions">
+          <button type="button" class="secondary small" data-preview-theme="high-noon">Try in Stage</button>
+        </footer>
+      </article>
+    </layout-grid>
+  </details>
 </section>
 
 <!-- Color Accents Section -->
 <section id="color-themes">
   <h2 id="accents">Color Accents</h2>
-  <p>Color accents swap the brand hues (primary, secondary, accent) while keeping everything else: shape, shadows, typography. They are a separate axis from <code>data-theme</code>, set with <code>data-accent</code> on <code>&lt;html&gt;</code> or on any element.</p>
-  <p>Accents tint the themes that derive their colours from hue seeds: the default theme and the <a href="#personality">personality themes</a> (modern, minimal, classic). Themes with their own fixed palette, such as the extreme themes, keep their colours.</p>
+  <p>Color accents swap the brand hues (primary, secondary, accent) while keeping shape, shadows, and typography untouched. They live on a separate <code>data-accent</code> axis on <code>&lt;html&gt;</code> or on any subtree element. Omit <code>data-accent</code> (or set <code>default</code> via <code>ThemeManager.setAccent('default')</code>) to restore the theme's base palette.</p>
+  <p>Accents tint every theme that derives its colors from OKLCH hue seeds: the default theme and the <a href="#personality">personality themes</a> (<code>modern</code>, <code>minimal</code>, <code>classic</code>). Fixed-palette themes keep their authored colors.</p>
 
   <code-block language="html" label="Applying color accents" data-escape><!-- Whole page -->
-<html data-accent="ocean">
+<html lang="en" data-accent="ocean">
 
-<!-- One section, combined with a personality theme -->
-<html data-theme="modern">
+<!-- Scoped region combined with a personality theme -->
+<html lang="en" data-theme="modern">
   <section data-accent="forest">...</section>
 
-<!-- From script (what <theme-picker> does) -->
-<script type="module">ThemeManager.setAccent('sunset');</script></code-block>
+<!-- From script -->
+<script type="module">
+  window.VB.themeManager.setAccent('sunset');
+</script></code-block>
 
-  <h3 id="accent-values">All ten accents</h3>
-  <p>Each card below is a <code>&lt;section data-accent&gt;</code> on the same page, so it also shows scoped accents at work: the badges, the button and the link inside each card take that card's hues.</p>
+  <h3 id="accent-values">All Ten Accents</h3>
+  <p>Each card below is a <code>&lt;section data-accent&gt;</code> on the same page, demonstrating scoped accents live: badges, buttons, and links inside each card adopt its hues.</p>
 
-  <browser-window src="/docs/snippets/demos/theme-accents.html" url="https://vanilla-breeze.com/themes/accents" title="All ten colour accents" shadow></browser-window>
+  <browser-window src="/docs/snippets/demos/theme-accents.html" url="https://vanilla-breeze.com/themes/accents" title="All ten color accents" shadow></browser-window>
 
   <table class="props-table">
     <caption>Accent values and their OKLCH hue seeds</caption>
@@ -137,6 +1199,7 @@ currentPath: /docs/themes/
       </tr>
     </thead>
     <tbody>
+      <tr><td><code>default</code></td><td>Theme baseline (removes <code>data-accent</code>)</td><td>260</td><td>200</td><td>30</td></tr>
       <tr><td><code>ocean</code></td><td>Calm teal-blue</td><td>200</td><td>180</td><td>45</td></tr>
       <tr><td><code>forest</code></td><td>Natural green</td><td>145</td><td>90</td><td>30</td></tr>
       <tr><td><code>sunset</code></td><td>Warm orange-red</td><td>25</td><td>0</td><td>280</td></tr>
@@ -149,1080 +1212,409 @@ currentPath: /docs/themes/
       <tr><td><code>indigo</code></td><td>Deep blue-violet</td><td>250</td><td>270</td><td>35</td></tr>
     </tbody>
   </table>
-  <p>Each accent also sets lightness and chroma seeds, with lighter primary values for dark mode so links and buttons keep 4.5:1 contrast in both modes. The values are generated from <code>COLOR_ACCENTS</code> in <code>src/lib/theme-data.js</code>.</p>
+  <p>Each accent also sets lightness and chroma seeds with dark-mode overrides so links and buttons maintain 4.5:1 contrast in both modes. Definitions are generated from <code>COLOR_ACCENTS</code> in <code>src/lib/theme-data.js</code>.</p>
 
-  <h3 id="accent-scope">Scoped accents</h3>
+  <h3 id="accent-scope">Scoped Accents</h3>
   <ul>
-    <li><strong>Everything brand-coloured follows the accent.</strong> Inside a <code>data-accent</code> element the brand colours and the tokens derived from them are re-declared: <code>--color-interactive</code> (and its hover/active states), the focus ring, the hover and active text colours and the <code>--color-text-on-*-auto</code> text colours. Buttons, links, focus rings and solid badges inside a scoped accent all take its hues.</li>
-    <li><strong>One accent per element.</strong> <code>data-accent</code> is matched as a word list (<code>~=</code>), but the accents set the same tokens, so if you write two the one later in the stylesheet wins. Use a single value.</li>
-    <li><strong>Accent changes animate.</strong> The hue, lightness and chroma seeds are registered custom properties with a transition on <code>&lt;html&gt;</code>, so switching the page accent fades between palettes (instantly under reduced motion). Script that reads computed colours straight after changing the accent sees the old values until the transition ends.</li>
-    <li><strong>Fixed-palette themes.</strong> A page accent does not change themes that set their own <code>--color-primary</code>, such as the extreme themes.</li>
+    <li><strong>Everything brand-colored follows the accent.</strong> Inside a <code>data-accent</code> element, <code>--color-interactive</code>, hover/active states, focus rings, and <code>--color-text-on-*-auto</code> re-derive locally.</li>
+    <li><strong>One accent per element.</strong> Use a single accent value per element; if two are written, the one later in the stylesheet wins.</li>
+    <li><strong>Smooth transitions.</strong> Registered <code>@property</code> seeds animate smoothly when switching accents (instantly under <code>prefers-reduced-motion: reduce</code>).</li>
+    <li><strong>Fixed-palette themes.</strong> Accents leave themes that declare literal <code>--color-primary</code> values untouched.</li>
   </ul>
-</section>
-
-<!-- Personality Themes Section -->
-<section id="personality-themes">
-  <h2 id="personality">Personality Themes</h2>
-  <p>Personality themes transform the entire design system, overriding colors, border radius, shadows, typography, and motion.</p>
-
-  <h3 id="modern">Modern</h3>
-  <p>Clean, sharp aesthetic with subtle shadows and fast animations.</p>
-
-  <div class="example" data-theme="modern">
-    <layout-stack data-layout-gap="m">
-      <layout-card>
-        <layout-stack data-layout-gap="s">
-          <hgroup>
-            <h4>Modern Card</h4>
-            <p>Sharp corners, subtle shadows, fast transitions.</p>
-          </hgroup>
-          <layout-cluster data-layout-gap="s">
-            <button type="button">Action</button>
-            <button type="button" class="secondary">Cancel</button>
-          </layout-cluster>
-        </layout-stack>
-      </layout-card>
-    </layout-stack>
-  </div>
-
-  <p><strong>Characteristics:</strong></p>
-  <ul>
-    <li>Smaller border radius for sharp, clean edges</li>
-    <li>Subtle, diffuse shadows</li>
-    <li>Fast transitions (150ms)</li>
-    <li>Modern system fonts</li>
-  </ul>
-
-  <h3 id="minimal">Minimal</h3>
-  <p>Stripped-down aesthetic focusing on content and whitespace.</p>
-
-  <div class="example" data-theme="minimal">
-    <layout-stack data-layout-gap="m">
-      <layout-card>
-        <layout-stack data-layout-gap="s">
-          <hgroup>
-            <h4>Minimal Card</h4>
-            <p>No shadows, subtle borders, generous spacing.</p>
-          </hgroup>
-          <layout-cluster data-layout-gap="s">
-            <button type="button">Action</button>
-            <button type="button" class="secondary">Cancel</button>
-          </layout-cluster>
-        </layout-stack>
-      </layout-card>
-    </layout-stack>
-  </div>
-
-  <p><strong>Characteristics:</strong></p>
-  <ul>
-    <li>No shadows (replaced with subtle borders)</li>
-    <li>Very small border radius</li>
-    <li>Muted color palette</li>
-    <li>Focus on typography and whitespace</li>
-  </ul>
-
-  <h3 id="classic">Classic</h3>
-  <p>Traditional, refined aesthetic with generous curves and deeper shadows.</p>
-
-  <div class="example" data-theme="classic">
-    <layout-stack data-layout-gap="m">
-      <layout-card>
-        <layout-stack data-layout-gap="s">
-          <hgroup>
-            <h4>Classic Card</h4>
-            <p>Rounded corners, pronounced shadows, elegant feel.</p>
-          </hgroup>
-          <layout-cluster data-layout-gap="s">
-            <button type="button">Action</button>
-            <button type="button" class="secondary">Cancel</button>
-          </layout-cluster>
-        </layout-stack>
-      </layout-card>
-    </layout-stack>
-  </div>
-
-  <p><strong>Characteristics:</strong></p>
-  <ul>
-    <li>Larger border radius for softer edges</li>
-    <li>Deeper, more pronounced shadows</li>
-    <li>Slower, more deliberate transitions</li>
-    <li>Serif font option for headings</li>
-  </ul>
-</section>
-
-<!-- Extreme Themes Section -->
-<section id="extreme-themes">
-  <h2>Extreme Themes</h2>
-  <p>Extreme themes dramatically transform the entire look and feel. Use these for creative projects, branding, or artistic expression.</p>
-
-  <h3 id="brutalist">Brutalist</h3>
-  <p>Raw, bold, honest design with harsh shadows and monospace typography.</p>
-
-  <div class="example" data-theme="brutalist" style="border-radius: 0;">
-    <layout-stack data-layout-gap="m">
-      <h4 style="background: oklch(0% 0 0); color: oklch(100% 0 0); padding: 0.5rem 1rem; display: inline-block;">BRUTALIST</h4>
-      <p style="font-family: monospace;">Raw, exposed structure. No decoration.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="swiss">Swiss</h3>
-  <p>Clean, precise, grid-based design inspired by Swiss typography.</p>
-
-  <div class="example" data-theme="swiss">
-    <layout-stack data-layout-gap="m">
-      <h4 style="text-transform: uppercase; letter-spacing: 0.05em;">SWISS STYLE</h4>
-      <p>Precision. Grid. Typography.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="cyber">Cyber</h3>
-  <p>Dark, neon cyberpunk aesthetic with glowing effects.</p>
-
-  <div class="example" data-theme="cyber">
-    <layout-stack data-layout-gap="m">
-      <h4 style="color: var(--color-primary); text-transform: uppercase; letter-spacing: 0.1em;">// CYBER</h4>
-      <p>Neon lights in the digital night.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="organic">Organic</h3>
-  <p>Warm, flowing design with earthy colors and organic shapes.</p>
-
-  <div class="example" data-theme="organic">
-    <layout-stack data-layout-gap="m">
-      <h4 style="font-family: Georgia, serif;">Organic Nature</h4>
-      <p>Warm, flowing, handcrafted feel.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="editorial">Editorial</h3>
-  <p>Elegant magazine aesthetic with refined typography.</p>
-
-  <div class="example" data-theme="editorial">
-    <layout-stack data-layout-gap="m">
-      <h4 style="font-family: Georgia, serif; font-style: italic; border-bottom: 2px solid currentColor; padding-bottom: 0.5rem;">Editorial</h4>
-      <p style="font-family: Georgia, serif;">Classic magazine typography.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="terminal">Terminal</h3>
-  <p>Green-on-black CRT terminal aesthetic.</p>
-
-  <div class="example" data-theme="terminal">
-    <layout-stack data-layout-gap="m">
-      <h4>root@system:~# TERMINAL</h4>
-      <p>> Retro computing aesthetics.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">[ Execute ]</button>
-        <button type="button" class="secondary">[ Cancel ]</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="kawaii">Kawaii</h3>
-  <p>Japanese cute aesthetic with pastels and playful animations.</p>
-
-  <div class="example" data-theme="kawaii">
-    <layout-stack data-layout-gap="m">
-      <h4 style="color: var(--color-primary);">Kawaii</h4>
-      <p>Playful, cute, colorful design.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="8bit">8-bit</h3>
-  <p>Retro pixel art gaming aesthetic.</p>
-
-  <div class="example" data-theme="8bit">
-    <layout-stack data-layout-gap="m">
-      <h4 style="text-transform: uppercase;">8-BIT</h4>
-      <p>> PRESS START TO CONTINUE</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="nes">NES</h3>
-  <p>Console-inspired pixel borders with authentic NES.css aesthetic.</p>
-
-  <div class="example" data-theme="nes">
-    <layout-stack data-layout-gap="m">
-      <h4 style="text-transform: uppercase;">NES</h4>
-      <p>Pixel-perfect retro gaming interface.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="win9x">Win9x</h3>
-  <p>Classic Windows 95/98 desktop aesthetic with beveled 3D borders.</p>
-
-  <div class="example" data-theme="win9x">
-    <layout-stack data-layout-gap="m">
-      <h4>Win9x</h4>
-      <p>Classic desktop computing interface.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="gruvbox">Gruvbox</h3>
-  <p>Earthy retro warmth with warm grays and red/green/yellow/aqua accents.</p>
-
-  <div class="example" data-theme="gruvbox">
-    <layout-stack data-layout-gap="m">
-      <h4>Gruvbox</h4>
-      <p>Retro groove with earthy warmth.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="tokyo-night">Tokyo Night</h3>
-  <p>Deep indigo night-owl aesthetic with muted blue-purple and selective bright accents.</p>
-
-  <div class="example" data-theme="tokyo-night">
-    <layout-stack data-layout-gap="m">
-      <h4>Tokyo Night</h4>
-      <p>Night-owl vibes, deep indigo surfaces.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="rose-pine">Rosé Pine</h3>
-  <p>Muted rose, pine, and gold on restrained surfaces. Elegant and expensive-feeling.</p>
-
-  <div class="example" data-theme="rose-pine">
-    <layout-stack data-layout-gap="m">
-      <h4>Rosé Pine</h4>
-      <p>Muted elegance, restrained palette.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="vaporwave">Vaporwave</h3>
-  <p>Hot pink and cyan on deep purple with neon glow shadows. Retro-dreamy synthwave.</p>
-
-  <div class="example" data-theme="vaporwave">
-    <layout-stack data-layout-gap="m">
-      <h4>Vaporwave</h4>
-      <p>Neon dreamy, retro-futurism.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="neumorphism">Neumorphism</h3>
-  <p>Soft embossed surfaces with double shadows. Monochromatic, tactile UI.</p>
-
-  <div class="example" data-theme="neumorphism">
-    <layout-stack data-layout-gap="m">
-      <h4>Neumorphism</h4>
-      <p>Soft, embossed, squishy surfaces.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="catppuccin-latte">Catppuccin Latte</h3>
-  <p>Warm pastels on light cream. The daytime Catppuccin flavor.</p>
-  <div class="example" data-theme="catppuccin-latte">
-    <layout-stack data-layout-gap="m">
-      <h4>Catppuccin Latte</h4>
-      <p>Cozy pastels in the morning light.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="catppuccin-frappe">Catppuccin Frappé</h3>
-  <p>Muted pastels on cool mid-dark blue. The twilight Catppuccin flavor.</p>
-  <div class="example" data-theme="catppuccin-frappe">
-    <layout-stack data-layout-gap="m">
-      <h4>Catppuccin Frappé</h4>
-      <p>Cool twilight pastels, mid-dark surfaces.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="catppuccin-macchiato">Catppuccin Macchiato</h3>
-  <p>Rich pastels on deep blue. The darkest Catppuccin flavor.</p>
-  <div class="example" data-theme="catppuccin-macchiato">
-    <layout-stack data-layout-gap="m">
-      <h4>Catppuccin Macchiato</h4>
-      <p>Deep blue Catppuccin, rich pastel accents.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="bauhaus">Bauhaus</h3>
-  <p>Geometric precision with primary Bauhaus triad. Zero shadows, binary radius, functional beauty.</p>
-  <div class="example" data-theme="bauhaus">
-    <layout-stack data-layout-gap="m">
-      <h4>Bauhaus</h4>
-      <p>Form follows function. Red, blue, yellow.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="memphis">Memphis</h3>
-  <p>1980s Memphis Design — bold offset shadows, confetti headings, intentionally chaotic.</p>
-  <div class="example" data-theme="memphis">
-    <layout-stack data-layout-gap="m">
-      <h4>Memphis</h4>
-      <p>Bold, playful, intentionally chaotic.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="cottagecore">Cottagecore</h3>
-  <p>Pastoral warmth with sage green, dusty rose, and botanical dividers.</p>
-  <div class="example" data-theme="cottagecore">
-    <layout-stack data-layout-gap="m">
-      <h4>Cottagecore</h4>
-      <p>Warm cream, sage green, dusty rose.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="claymorphism">Claymorphism</h3>
-  <p>3D clay surfaces with inner highlights, dual shadows, and squish interactions.</p>
-  <div class="example" data-theme="claymorphism">
-    <layout-stack data-layout-gap="m">
-      <h4>Claymorphism</h4>
-      <p>Puffy, tactile, soft 3D clay surfaces.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="clinical">Clinical</h3>
-  <p>Sterile medical precision with cool blue, maximum clarity, minimal decoration.</p>
-  <div class="example" data-theme="clinical">
-    <layout-stack data-layout-gap="m">
-      <h4>Clinical</h4>
-      <p>Clean, precise, zero-distraction UI.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="financial">Financial</h3>
-  <p>Traditional finance authority with navy and gold. Serif headings for gravitas.</p>
-  <div class="example" data-theme="financial">
-    <layout-stack data-layout-gap="m">
-      <h4>Financial</h4>
-      <p>Navy authority, gold accents, serif headings.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="government">Government</h3>
-  <p>Official USWDS-inspired with navy and red. Maximum legibility, generous sizing.</p>
-  <div class="example" data-theme="government">
-    <layout-stack data-layout-gap="m">
-      <h4>Government</h4>
-      <p>Official, authoritative, maximum legibility.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="startup">Startup</h3>
-  <p>Modern SaaS energy with electric indigo and gradient CTAs. Bouncy, elevated.</p>
-  <div class="example" data-theme="startup">
-    <layout-stack data-layout-gap="m">
-      <h4>Startup</h4>
-      <p>Electric purple, gradient CTAs, ship fast.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="dawn">Dawn</h3>
-  <p>Golden morning light with warm peach, gold, and cream. Soft serif headings.</p>
-  <div class="example" data-theme="dawn">
-    <layout-stack data-layout-gap="m">
-      <h4>Dawn</h4>
-      <p>Warm golden morning, soft and inviting.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="dusk">Dusk</h3>
-  <p>Twilight purple-blue with warm amber accents. Elongated shadows, contemplative spacing.</p>
-  <div class="example" data-theme="dusk">
-    <layout-stack data-layout-gap="m">
-      <h4>Dusk</h4>
-      <p>Twilight contemplation, warm amber glow.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="midnight">Midnight</h3>
-  <p>Deep night minimalism. Near-black, muted blue, desaturated. The simplest theme.</p>
-  <div class="example" data-theme="midnight">
-    <layout-stack data-layout-gap="m">
-      <h4>Midnight</h4>
-      <p>Zero texture, minimal borders, deep night.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3 id="high-noon">High Noon</h3>
-  <p>Maximum brightness with pure white, vivid saturated colors, and strong shadows.</p>
-  <div class="example" data-theme="high-noon">
-    <layout-stack data-layout-gap="m">
-      <h4>High Noon</h4>
-      <p>Vivid, bold, maximum brightness.</p>
-      <layout-cluster data-layout-gap="s">
-        <button type="button">Primary</button>
-        <button type="button" class="secondary">Secondary</button>
-      </layout-cluster>
-    </layout-stack>
-  </div>
-
-  <h3>Theme Tools</h3>
-  <p>Want to create your own theme? Use the <a href="https://profpowell.github.io/vb-design-system/tools/theme-composer/">Theme Composer</a> to build a complete theme from scratch or start from any of the 43 built-in themes.</p>
 </section>
 
 <!-- Accessibility Themes Section -->
 <section id="accessibility-themes">
   <h2>Accessibility Themes</h2>
-  <p>Accessibility themes are functional themes that improve usability for users with specific needs. Unlike other themes, these are <strong>composable</strong>: you can combine them with any decorative theme.</p>
+  <p>Accessibility themes are bundled in core CSS and are <strong>composable</strong>: combine any of them with any brand theme using space-separated tokens in <code>data-theme</code>.</p>
 
   <layout-card>
     <layout-stack data-layout-gap="s">
-      <h4>Composable Design</h4>
-      <p>Apply multiple themes together: <code>data-theme="classic a11y-high-contrast a11y-large-text"</code></p>
+      <h4>Composable Modifiers</h4>
+      <p>Combine brand and accessibility tokens together: <code>data-theme="classic a11y-high-contrast a11y-large-text"</code></p>
     </layout-stack>
   </layout-card>
 
   <h3 id="high-contrast">High Contrast</h3>
-  <p>WCAG AAA compliant contrast (7:1+) for users who need maximum readability. Removes decorative shadows and simplifies visual elements.</p>
-
-  <div class="example" data-theme="a11y-high-contrast">
+  <p>WCAG AAA contrast (7:1+ muted, up to 19:1 body) with explicit borders, enhanced 3px focus rings, and decorative shadows removed. Works in both light and dark modes.</p>
+  <article class="theme-preview-box" data-theme="a11y-high-contrast">
     <layout-stack data-layout-gap="m">
       <hgroup>
-        <h4>High Contrast Theme</h4>
-        <p>19:1 contrast ratio for body text, 7:1 for muted text.</p>
+        <h4>High Contrast Theme (<code>a11y-high-contrast</code>)</h4>
+        <p>Maximum legibility with strong element boundaries and clear link underlines.</p>
       </hgroup>
       <layout-cluster data-layout-gap="s">
         <button type="button">Primary Button</button>
         <button type="button" class="secondary">Secondary</button>
       </layout-cluster>
-      <p><a href="#">Links are clearly visible</a> with enhanced underlines.</p>
+      <p><a href="#accessibility-themes">Links keep high-visibility underlines</a> and reinforced focus rings.</p>
     </layout-stack>
-  </div>
-
-  <p><strong>Features:</strong></p>
-  <ul>
-    <li>Text contrast: 19:1 (body), 7:1+ (muted)</li>
-    <li>Enhanced 3px focus rings</li>
-    <li>Shadows disabled for clearer boundaries</li>
-    <li>Visible borders on all elements</li>
-    <li>Works in light and dark modes</li>
-  </ul>
+  </article>
 
   <h3 id="large-text">Large Text</h3>
-  <p>25% larger fonts and 44px minimum touch targets for users with low vision or motor impairments.</p>
-
-  <div class="example" data-theme="a11y-large-text">
+  <p>Scales base typography up by 25% (20px base), enforces 44px minimum touch targets (WCAG 2.5.8), and widens spacing and line height (1.7).</p>
+  <article class="theme-preview-box" data-theme="a11y-large-text">
     <layout-stack data-layout-gap="m">
       <hgroup>
-        <h4>Large Text Theme</h4>
-        <p>Base font size is 20px instead of 16px.</p>
+        <h4>Large Text Theme (<code>a11y-large-text</code>)</h4>
+        <p>20px base text and generous 44px minimum touch targets.</p>
       </hgroup>
       <layout-cluster data-layout-gap="s">
         <button type="button">Larger Touch Target</button>
         <button type="button" class="secondary">44px Minimum</button>
       </layout-cluster>
     </layout-stack>
-  </div>
-
-  <p><strong>Features:</strong></p>
-  <ul>
-    <li>Base font: 20px (25% larger)</li>
-    <li>Touch targets: 44px minimum (WCAG 2.5.8)</li>
-    <li>Increased spacing throughout</li>
-    <li>Generous line height (1.7)</li>
-    <li>Adjusted content widths for comfortable reading</li>
-  </ul>
+  </article>
 
   <h3 id="dyslexia">Dyslexia-Friendly</h3>
-  <p>Typography optimized for readers with dyslexia, using the Atkinson Hyperlegible font and increased spacing.</p>
-
-  <div class="example" data-theme="a11y-dyslexia">
+  <p>Typography tuned for reading comfort with <strong>self-hosted Atkinson Hyperlegible</strong> (zero third-party font requests), extra letter and word spacing, 1.8 line height, shorter 55ch measures, warm cream paper surfaces, and bold emphasis in place of italics.</p>
+  <article class="theme-preview-box" data-theme="a11y-dyslexia">
     <layout-stack data-layout-gap="m">
       <hgroup>
-        <h4>Dyslexia-Friendly Theme</h4>
-        <p>Atkinson Hyperlegible font with extra letter and word spacing for easier reading.</p>
+        <h4>Dyslexia-Friendly Theme (<code>a11y-dyslexia</code>)</h4>
+        <p>Self-hosted Atkinson Hyperlegible with expanded letter (0.05em) and word (0.16em) spacing.</p>
       </hgroup>
-      <p>Similar letters like <strong>b d p q</strong> and <strong>I l 1</strong> are more distinguishable.</p>
+      <p>Distinct letterforms make pairs like <strong>b d p q</strong> and <strong>I l 1</strong> easier to distinguish.</p>
       <layout-cluster data-layout-gap="s">
         <button type="button">Primary Button</button>
         <button type="button" class="secondary">Secondary</button>
       </layout-cluster>
     </layout-stack>
-  </div>
+  </article>
 
-  <p><strong>Features:</strong></p>
-  <ul>
-    <li>Atkinson Hyperlegible font (free from Braille Institute)</li>
-    <li>Extra letter spacing (0.05em)</li>
-    <li>Extra word spacing (0.16em)</li>
-    <li>Generous line height (1.8)</li>
-    <li>Shorter line lengths (55ch max)</li>
-    <li>No italics for emphasis (uses bold instead)</li>
-  </ul>
-
-  <h3>Combining Themes</h3>
-  <p>Accessibility themes work alongside decorative themes using space-separated values:</p>
-
-  <div class="example" data-layout="grid" data-layout-min="l">
-    <div data-theme="classic a11y-high-contrast">
+  <h3>Composable Combinations</h3>
+  <p>Pair personality themes with accessibility modifiers freely:</p>
+  <section class="theme-preview-pair" aria-label="Composable theme and accessibility combinations">
+    <article class="theme-preview-box" data-theme="classic a11y-high-contrast">
       <layout-stack data-layout-gap="s">
         <hgroup>
           <h4>Classic + High Contrast</h4>
-          <p>Refined design with AAA contrast.</p>
+          <p><code>classic a11y-high-contrast</code></p>
         </hgroup>
         <button type="button">Button</button>
       </layout-stack>
-    </div>
-    <div data-theme="minimal a11y-large-text">
+    </article>
+    <article class="theme-preview-box" data-theme="minimal a11y-large-text">
       <layout-stack data-layout-gap="s">
         <hgroup>
           <h4>Minimal + Large Text</h4>
-          <p>Clean design with larger fonts.</p>
+          <p><code>minimal a11y-large-text</code></p>
         </hgroup>
         <button type="button">Button</button>
       </layout-stack>
-    </div>
-    <div data-theme="modern a11y-dyslexia">
+    </article>
+    <article class="theme-preview-box" data-theme="modern a11y-dyslexia">
       <layout-stack data-layout-gap="s">
         <hgroup>
           <h4>Modern + Dyslexia</h4>
-          <p>Clean design with readable typography.</p>
+          <p><code>modern a11y-dyslexia</code></p>
         </hgroup>
         <button type="button">Button</button>
       </layout-stack>
-    </div>
-  </div>
+    </article>
+  </section>
 
-  <h3>Automatic Activation</h3>
-  <p>Vanilla Breeze also responds to user system preferences automatically via CSS media queries:</p>
-
+  <h3>Automatic OS Activation</h3>
+  <p>Even with no <code>data-theme</code> set, Vanilla Breeze responds automatically to operating system accessibility preferences:</p>
   <table class="props-table">
     <thead>
       <tr>
-        <th>Media Query</th>
-        <th>Automatic Enhancement</th>
+        <th scope="col">Media Query</th>
+        <th scope="col">Automatic Enhancement</th>
       </tr>
     </thead>
     <tbody>
       <tr><td><code>prefers-contrast: more</code></td><td>Increased text and border contrast</td></tr>
-      <tr><td><code>prefers-reduced-transparency</code></td><td>Removes blur/transparency effects</td></tr>
-      <tr><td><code>forced-colors: active</code></td><td>Full Windows High Contrast Mode support</td></tr>
+      <tr><td><code>prefers-reduced-transparency</code></td><td>Removes translucent blur and glass effects</td></tr>
+      <tr><td><code>forced-colors: active</code></td><td>Full Windows High Contrast Mode (WHCM) support</td></tr>
     </tbody>
   </table>
-
-  <p>These enhancements apply automatically when users enable accessibility settings in their operating system, without requiring any theme attribute.</p>
 </section>
 
-<!-- Dark Mode Section -->
+<!-- Dark Mode & Nested Mode Islands -->
 <section id="dark-mode">
-  <h2>Dark Mode</h2>
-  <p>Vanilla Breeze automatically adapts to the user's system preference via <code>color-scheme: light dark</code> and the <code>light-dark()</code> CSS function.</p>
-
-  <h3>Override Mode</h3>
-  <p>Force a specific mode with the <code>data-mode</code> attribute:</p>
+  <h2>Dark Mode &amp; Nested Mode Islands</h2>
+  <p>Vanilla Breeze follows the visitor's system preference automatically via <code>color-scheme: light dark</code> and CSS <code>light-dark()</code> &mdash; no JavaScript required. With no <code>data-mode</code> attribute and a dark OS setting, core tokens automatically switch to brighter dark-mode primaries and tinted dark surfaces so links and buttons keep 4.5:1 contrast on CSS-only pages.</p>
 
   <table class="props-table">
     <thead>
       <tr>
-        <th>Attribute</th>
-        <th>Effect</th>
+        <th scope="col">Attribute</th>
+        <th scope="col">Effect</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>data-mode="light"</code></td><td>Force light mode</td></tr>
-      <tr><td><code>data-mode="dark"</code></td><td>Force dark mode</td></tr>
-      <tr><td>(no attribute)</td><td>Follow system preference</td></tr>
+      <tr><td><code>data-mode="light"</code></td><td>Force light mode (even under a dark OS setting)</td></tr>
+      <tr><td><code>data-mode="dark"</code></td><td>Force dark mode (even under a light OS setting)</td></tr>
+      <tr><td>(omitted)</td><td>Follow OS <code>prefers-color-scheme</code> automatically</td></tr>
     </tbody>
   </table>
 
-  <p>Following the system preference needs no JavaScript. With no <code>data-mode</code> on <code>&lt;html&gt;</code> and a dark system setting, the core tokens use the same brighter primary and tinted dark surfaces as <code>data-mode="dark"</code>, so links and buttons keep 4.5:1 contrast on CSS-only pages. <code>data-mode="light"</code> still forces light mode under a dark system setting.</p>
+  <h3>Side-by-Side Mode &amp; Nested Mode Islands</h3>
+  <p>Because derived color tokens re-evaluate on <code>[data-mode="light"]</code> and <code>[data-mode="dark"]</code>, you can place a dark callout inside a light page or a crisp light card inside a dark section:</p>
 
-  <h3>Theme + Mode Combinations</h3>
-  <p>Themes can be combined with mode overrides:</p>
-
-  <div class="example" data-layout="grid" data-layout-min="s">
-    <div data-theme="modern" data-mode="light">
+  <section class="theme-preview-pair" aria-label="Light and dark mode with nested islands">
+    <article class="theme-preview-box" data-theme="modern" data-mode="light">
       <layout-stack data-layout-gap="s">
-        <p><strong>Modern + Light</strong></p>
-        <button type="button">Button</button>
+        <h4>Modern + Light</h4>
+        <p>Light canvas with vibrant primary controls.</p>
+        <layout-cluster data-layout-gap="s">
+          <button type="button">Light Action</button>
+        </layout-cluster>
+        <aside class="theme-mode-island" data-mode="dark">
+          <layout-stack data-layout-gap="xs">
+            <strong>Nested Dark Island</strong>
+            <p><code>&lt;aside data-mode="dark"&gt;</code> inside a light container re-derives dark surfaces and primary contrast automatically.</p>
+            <button type="button" class="small">Dark Island CTA</button>
+          </layout-stack>
+        </aside>
       </layout-stack>
-    </div>
-    <div data-theme="modern" data-mode="dark">
-      <layout-stack data-layout-gap="s">
-        <p><strong>Modern + Dark</strong></p>
-        <button type="button">Button</button>
-      </layout-stack>
-    </div>
-  </div>
+    </article>
 
-  <h3>Dark Mode Adjustments</h3>
-  <p>In dark mode, Vanilla Breeze automatically:</p>
-  <ul>
-    <li>Brightens primary colors for better contrast</li>
-    <li>Uses deeper shadows with higher opacity</li>
-    <li>Adjusts surface colors for proper hierarchy</li>
-  </ul>
+    <article class="theme-preview-box" data-theme="modern" data-mode="dark">
+      <layout-stack data-layout-gap="s">
+        <h4>Modern + Dark</h4>
+        <p>Dark canvas with brighter contrast-safe primaries.</p>
+        <layout-cluster data-layout-gap="s">
+          <button type="button">Dark Action</button>
+        </layout-cluster>
+        <aside class="theme-mode-island" data-mode="light">
+          <layout-stack data-layout-gap="xs">
+            <strong>Nested Light Island</strong>
+            <p><code>&lt;aside data-mode="light"&gt;</code> inside a dark container restores crisp light surfaces and ink automatically.</p>
+            <button type="button" class="small">Light Island CTA</button>
+          </layout-stack>
+        </aside>
+      </layout-stack>
+    </article>
+  </section>
+
+  <code-block language="html" label="Nested mode island" data-escape><main data-mode="light">
+  <p>Standard light content.</p>
+
+  <aside data-mode="dark">
+    <h3>Dark Feature Callout</h3>
+    <button type="button">High-contrast CTA</button>
+  </aside>
+</main></code-block>
 </section>
 
-<!-- Custom Themes Section -->
+<!-- Creating Custom Themes Section -->
 <section id="custom-themes">
   <h2>Creating Custom Themes</h2>
-  <p>Create your own brand theme by overriding hue values and optionally recalculating colors.</p>
+  <p>Author a custom theme inside <code>@layer bundle-theme</code> targeting both <code>:root[data-theme~="my-brand"]</code> and <code>[data-theme~="my-brand"]</code>. Override the OKLCH seeds and core <code>colors.css</code> automatically derives hover, active, subtle, focus ring, and auto-contrast text tokens.</p>
 
-  <h3>Basic Color Theme</h3>
-  <p>The simplest approach: override the three hue variables.</p>
+  <h3>Seed-and-Derive Theme Recipe</h3>
+  <code-block language="css" label="Modern seed-and-derive custom theme" data-escape>@layer bundle-theme {
+  :root[data-theme~="my-brand"],
+  [data-theme~="my-brand"] {
+    /* 1. Brand hues & OKLCH seeds — core derives hover, active, subtle & auto-contrast */
+    --hue-primary: 215;
+    --hue-secondary: 185;
+    --hue-accent: 42;
 
-  <code-block language="css" label="Custom brand theme" data-escape>/* Custom brand theme */
-:root[data-theme="my-brand"],
-[data-theme="my-brand"] {
-  --hue-primary: 210;   /* Blue */
-  --hue-secondary: 280; /* Purple */
-  --hue-accent: 45;     /* Gold */
+    --lightness-primary: 50%;
+    --chroma-primary: 0.19;
+    --lightness-secondary: 48%;
+    --chroma-secondary: 0.11;
+    --lightness-accent: 68%;
+    --chroma-accent: 0.17;
+    --chroma-surface-tint: 0.015;
 
-  /* Recalculate brand colors with new hues */
-  --color-primary: oklch(50% 0.2 var(--hue-primary));
-  --color-primary-hover: oklch(from var(--color-primary) calc(l - 0.08) calc(c + 0.02) h);
-  --color-primary-subtle: oklch(from var(--color-primary) 0.95 0.03 h);
+    /* 2. Optional personality tokens: shape, shadows, typography, motion */
+    --radius-s: 0.375rem;
+    --radius-m: 0.625rem;
+    --radius-l: 1rem;
+    --shadow-m: 0 6px 16px -4px oklch(0% 0 0 / 0.12);
+    --font-sans: "Inter", system-ui, sans-serif;
+    --duration-normal: 160ms;
+    --ease-default: cubic-bezier(0.2, 0, 0.1, 1);
+  }
 
-  --color-secondary: oklch(50% 0.08 var(--hue-secondary));
-  --color-accent: oklch(65% 0.18 var(--hue-accent));
+  /* 3. Explicit dark mode */
+  :root[data-theme~="my-brand"][data-mode="dark"],
+  [data-theme~="my-brand"][data-mode="dark"],
+  [data-mode="dark"] [data-theme~="my-brand"]:where(:not([data-mode], [data-mode="light"] [data-theme~="my-brand"])) {
+    --lightness-primary: 64%;
+    --chroma-primary: 0.17;
+    --chroma-surface-tint: 0.025;
+  }
 
-  --color-interactive: var(--color-primary);
-  --color-interactive-hover: var(--color-primary-hover);
-}</code-block>
-
-  <h3>Dark Mode Support</h3>
-  <p>Add dark mode adjustments for your custom theme:</p>
-
-  <code-block language="css" label="Dark mode adjustments" data-escape>/* Dark mode adjustments for your theme */
-:root[data-theme="my-brand"][data-mode="dark"],
-[data-theme="my-brand"][data-mode="dark"] {
-  color-scheme: dark;
-
-  /* Brighter primary for dark mode contrast */
-  --color-primary: oklch(65% 0.15 var(--hue-primary));
-
-  /* Optional: tinted surfaces */
-  --color-background: oklch(12% 0.02 var(--hue-primary));
-  --color-surface: oklch(16% 0.02 var(--hue-primary));
-}
-
-/* Same values for a dark system setting when no script sets data-mode */
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="my-brand"]:not([data-mode="light"]) {
-    color-scheme: dark;
-    --color-primary: oklch(65% 0.15 var(--hue-primary));
-    --color-background: oklch(12% 0.02 var(--hue-primary));
-    --color-surface: oklch(16% 0.02 var(--hue-primary));
+  /* 4. CSS-only OS dark parity (when no script sets data-mode) */
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme~="my-brand"]:not([data-mode="light"]),
+    [data-theme~="my-brand"]:not([data-mode="light"]):where(:not([data-mode="light"] *)) {
+      --lightness-primary: 64%;
+      --chroma-primary: 0.17;
+      --chroma-surface-tint: 0.025;
+    }
   }
 }</code-block>
 
-  <h3>Personality Theme</h3>
-  <p>For a complete transformation, override shape, shadows, typography, and motion:</p>
-
-  <code-block language="css" label="Personality theme" data-escape>/* Personality theme overrides more than just colors */
-:root[data-theme="modern"] {
-  /* Shape */
-  --radius-s: 0.5rem;
-  --radius-m: 0.75rem;
-  --radius-l: 1rem;
-
-  /* Shadows */
-  --shadow-s: 0 2px 8px oklch(0% 0 0 / 0.08);
-
-  /* Typography */
-  --font-sans: "Inter", system-ui, sans-serif;
-
-  /* Motion */
-  --duration-normal: 150ms;
-  --ease-default: cubic-bezier(0.2, 0, 0, 1);
-}</code-block>
-
-  <h3>Token Reference</h3>
-  <p>Tokens commonly overridden in themes:</p>
-
+  <h3>Commonly Overridden Tokens</h3>
   <table class="props-table">
     <thead>
       <tr>
-        <th>Category</th>
-        <th>Tokens</th>
+        <th scope="col">Category</th>
+        <th scope="col">Tokens</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td>Color Hues</td><td><code>--hue-primary</code>, <code>--hue-secondary</code>, <code>--hue-accent</code></td></tr>
-      <tr><td>Brand Colors</td><td><code>--color-primary</code>, <code>--color-secondary</code>, <code>--color-accent</code></td></tr>
-      <tr><td>Surfaces</td><td><code>--color-background</code>, <code>--color-surface</code>, <code>--color-surface-raised</code></td></tr>
-      <tr><td>Border Radius</td><td><code>--radius-s</code>, <code>--radius-m</code>, <code>--radius-l</code></td></tr>
-      <tr><td>Shadows</td><td><code>--shadow-s</code>, <code>--shadow-m</code>, <code>--shadow-l</code></td></tr>
-      <tr><td>Typography</td><td><code>--font-sans</code>, <code>--font-serif</code></td></tr>
-      <tr><td>Motion</td><td><code>--duration-normal</code>, <code>--ease-default</code></td></tr>
+      <tr><td>OKLCH Seeds</td><td><code>--hue-primary</code>, <code>--hue-secondary</code>, <code>--hue-accent</code>, <code>--lightness-primary</code>, <code>--chroma-primary</code>, <code>--chroma-surface-tint</code></td></tr>
+      <tr><td>Surfaces</td><td><code>--color-background</code>, <code>--color-surface</code>, <code>--color-surface-raised</code>, <code>--color-border</code></td></tr>
+      <tr><td>Shape</td><td><code>--radius-xs</code> through <code>--radius-2xl</code>, <code>--border-width-thin</code>, <code>--border-width-medium</code></td></tr>
+      <tr><td>Shadows</td><td><code>--shadow-xs</code> through <code>--shadow-2xl</code></td></tr>
+      <tr><td>Typography</td><td><code>--font-sans</code>, <code>--font-serif</code>, <code>--font-mono</code>, <code>--font-heading</code>, <code>--line-height-normal</code></td></tr>
+      <tr><td>Motion</td><td><code>--duration-fast</code>, <code>--duration-normal</code>, <code>--ease-default</code>, <code>--ease-out</code></td></tr>
     </tbody>
   </table>
+</section>
+
+<!-- JavaScript API & DTCG Interoperability -->
+<section id="api">
+  <h2>JavaScript API</h2>
+  <p>Every Vanilla Breeze bundle exports <code>ThemeManager</code> (also exposed on <code>window.VB.themeManager</code>) and runs <code>ThemeManager.init()</code> automatically on load. Call setters directly to switch themes, persist preferences, or preview page-locally.</p>
+
+  <table class="props-table">
+    <caption>ThemeManager methods and events</caption>
+    <thead>
+      <tr>
+        <th scope="col">API</th>
+        <th scope="col">Behavior</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>ThemeManager.init()</code></td><td>Async &amp; idempotent. Restores saved prefs, lazy-loads saved brand CSS, applies attributes, and watches OS/storage changes.</td></tr>
+      <tr><td><code>await ThemeManager.setBrand(id, { persist })</code></td><td>Loads on-demand CSS if needed, updates the brand token in <code>data-theme</code> (preserving <code>a11y-*</code> and site tokens). Pass <code>{ persist: false }</code> for page-only changes.</td></tr>
+      <tr><td><code>ThemeManager.setAccent(id)</code></td><td>Sets <code>data-accent</code> on <code>&lt;html&gt;</code> (<code>'default'</code> removes it).</td></tr>
+      <tr><td><code>ThemeManager.setMode(mode, { persist })</code></td><td>Sets <code>'auto'</code>, <code>'light'</code>, or <code>'dark'</code>. Pass <code>{ persist: false }</code> to keep the change local to this page.</td></tr>
+      <tr><td><code>ThemeManager.toggleMode()</code></td><td>Switches between light and dark relative to the current effective mode.</td></tr>
+      <tr><td><code>ThemeManager.setFluid(preset)</code></td><td>Sets <code>data-fluid</code> (<code>''</code>, <code>'default'</code>, <code>'compact'</code>, or <code>'spacious'</code>).</td></tr>
+      <tr><td><code>ThemeManager.setBorderStyle(style)</code> / <code>setIconSet(set)</code> / <code>setBackdrop(preset)</code></td><td>Persists and applies root theme extension attributes.</td></tr>
+      <tr><td><code>ThemeManager.getState()</code> / <code>getEffectiveMode()</code></td><td>Synchronous snapshot of active preferences and resolved <code>'light' | 'dark'</code> mode.</td></tr>
+      <tr><td><code>ThemeManager.reset()</code></td><td>Clears stored preferences and restores the page's authored root defaults.</td></tr>
+      <tr><td><code>vb:theme-change</code> event</td><td>Dispatched on <code>window</code> whenever mode, brand, accent, or root theme preferences change.</td></tr>
+    </tbody>
+  </table>
+
+  <p>Accessibility modifiers (<code>a11y-high-contrast</code>, <code>a11y-large-text</code>, <code>a11y-dyslexia</code>) compose directly in <code>data-theme</code> alongside any brand, survive <code>ThemeManager.setBrand()</code> calls, and are toggled interactively by <a href="/docs/elements/web-components/settings-panel/"><code>&lt;settings-panel&gt;</code></a>.</p>
+
+  <h3>Direct ThemeLoader Usage</h3>
+  <code-block language="js" label="ThemeManager and ThemeLoader usage" data-escape>import { ThemeManager } from '/cdn/vanilla-breeze.js';
+import { ensureThemeLoaded, preloadTheme, setThemeBase } from '/src/lib/theme-loader.js';
+
+// Point ThemeLoader at a custom CDN mirror if needed
+setThemeBase('/assets/cdn');
+
+// Warm the cache on hover, then switch page-locally
+preloadTheme('nord');
+await ThemeManager.setBrand('nord', { persist: false });
+ThemeManager.setMode('dark', { persist: false });
+
+// Load a standalone theme stylesheet for a scoped subtree
+await ensureThemeLoaded('brutalist');
+document.querySelector('#preview').dataset.theme = 'brutalist';
+
+window.addEventListener('vb:theme-change', (e) => {
+  console.log(e.detail.brand, e.detail.accent, e.detail.effectiveMode);
+});</code-block>
+
+  <h3 id="dtcg">DTCG Token Interoperability</h3>
+  <p>Every built-in theme also ships in the W3C Design Tokens Community Group (2025.10) format alongside its CSS file at <code>dist/cdn/themes/&lt;id&gt;.tokens.json</code> (plus <code>-dark.tokens.json</code> variants where applicable). The package also includes a public design-system catalog under <code>dist/cdn/themes/catalog/</code> mapped to Vanilla Breeze tokens &mdash; including <strong>Material Design 3</strong>, <strong>IBM Carbon</strong>, <strong>Salesforce Lightning (SLDS)</strong>, <strong>GOV.UK</strong>, Atlassian, Tailwind, Bootstrap, and Catppuccin Mocha.</p>
+  <p>Read the <a href="/docs/process/dtcg/">DTCG Design Token Exchange guide</a>, build or customize themes visually in the <a href="https://profpowell.github.io/vb-design-system/tools/theme-composer/">Theme Composer</a>, or inspect and tune live tokens on any page with <a href="/docs/tools/vb-tune/"><code>vb-tune</code></a>.</p>
 </section>
 
 <!-- Fluid Scaling Section -->
 <section id="fluid-scaling">
   <h2>Fluid Scaling</h2>
-  <p>Add <code>data-fluid</code> to the <code>&lt;html&gt;</code> element to make type sizes and spacing scale continuously across viewports. Instead of breakpoint jumps, values interpolate smoothly from 320px to 1440px using <code>clamp()</code>.</p>
+  <p>Add <code>data-fluid</code> to <code>&lt;html&gt;</code> to interpolate type sizes and spacing continuously from 320px to 1440px using CSS <code>clamp()</code> &mdash; no breakpoint jumps. Fluid scaling composes cleanly with every theme, including dedicated compound rules for <code>a11y-large-text</code>.</p>
 
-  <code-block language="html" label="Enable fluid scaling" data-escape><!-- Default preset -->
-<html data-fluid>
+  <code-block language="html" label="Enable fluid scaling" data-escape><html lang="en" data-fluid>
+<html lang="en" data-fluid="compact">
+<html lang="en" data-fluid="spacious">
+<html lang="en" data-theme="modern" data-fluid></code-block>
 
-<!-- Presets -->
-<html data-fluid="compact">
-<html data-fluid="spacious">
-
-<!-- Combine with themes -->
-<html data-theme="modern" data-fluid></code-block>
-
-  <h3>Presets</h3>
-  <table>
-    <thead><tr><th>Preset</th><th>Type Ratio</th><th>Space Swing</th><th>Character</th></tr></thead>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th scope="col">Preset</th>
+        <th scope="col">Type Ratio</th>
+        <th scope="col">Space Swing</th>
+        <th scope="col">Character</th>
+      </tr>
+    </thead>
     <tbody>
       <tr><td><code>compact</code></td><td>1.067 &rarr; 1.2</td><td>&plusmn;11%</td><td>Tight, uniform hierarchy</td></tr>
       <tr><td><code>default</code></td><td>1.125 &rarr; 1.25</td><td>&plusmn;10%</td><td>Balanced, general-purpose</td></tr>
-      <tr><td><code>spacious</code></td><td>1.2 &rarr; 1.333</td><td>&plusmn;11%</td><td>Generous, dramatic headings</td></tr>
+      <tr><td><code>spacious</code></td><td>1.2 &rarr; 1.333</td><td>&plusmn;11%</td><td>Generous, expressive headings</td></tr>
     </tbody>
   </table>
-
-  <p>Fluid scaling composes with all themes. The <code>a11y-large-text</code> accessibility theme includes its own fluid compound rules so the larger base sizes also scale fluidly.</p>
-  <p>For custom fluid parameters, see <a href="https://profpowell.github.io/vb-design-system/tools/theme-lab/">Theme Lab</a>.</p>
+  <p>See the full <a href="/docs/fluid-scaling/">Fluid Scaling reference</a> for custom clamp curves and viewport ranges.</p>
 </section>
 
 <!-- Extensions Section -->
 <section id="extensions">
   <h2>Extensions</h2>
-  <p>Theme extensions are opt-in enhancements that add specialized capabilities beyond the core design tokens. They're included in Vanilla Breeze core but default to minimal/disabled values for progressive adoption.</p>
+  <p>Theme extensions add opt-in capabilities &mdash; motion physics, textures and glass surfaces, custom font slots, sketchy borders, and subtle Web Audio feedback &mdash; while defaulting to minimal values until a theme opts in.</p>
 
-  <h3>Available Extensions</h3>
   <layout-grid data-layout-min="m" data-layout-gap="m">
     <a href="/docs/examples/extensions/motion-tokens/" class="section-card">
       <h4>Motion Effects</h4>
-      <p>Hover transforms, named easing presets, staggered animations, and enter/exit keyframe animations.</p>
+      <p>Hover transforms, named easing presets, staggered reveals, and enter/exit transitions.</p>
     </a>
     <a href="/docs/examples/extensions/backgrounds/" class="section-card">
-      <h4>Surfaces</h4>
-      <p>Texture overlays, glassmorphism effects, and gradient presets for backgrounds and cards.</p>
+      <h4>Surfaces &amp; Backdrops</h4>
+      <p>Texture overlays, frosted glass tokens, and gradient surface presets.</p>
     </a>
     <a href="/docs/examples/extensions/custom-fonts/" class="section-card">
       <h4>Custom Fonts</h4>
-      <p>Font slots for display, heading, body, and code typography with external font support.</p>
+      <p>Display, heading, body, and code font slots with self-hosted font packs.</p>
     </a>
     <a href="/docs/examples/extensions/rough-borders/" class="section-card">
       <h4>Rough Borders</h4>
-      <p>SVG filter displacement and border-image patterns for sketchy, hand-drawn effects.</p>
+      <p>SVG displacement filters, border-image sketches, and hand-drawn accents.</p>
     </a>
     <a href="/docs/examples/extensions/sound-effects/" class="section-card">
       <h4>Sound Effects</h4>
-      <p>Web Audio API patterns for UI feedback sounds with accessibility controls.</p>
+      <p>Opt-in Web Audio API feedback patterns with user accessibility controls.</p>
+    </a>
+    <a href="/docs/attributes/data-wireframe/" class="section-card">
+      <h4>Wireframe Mode</h4>
+      <p>Toggle lo/mid/hi/annotate wireframe overlays over live production HTML.</p>
     </a>
   </layout-grid>
 
   <h3>Extension Tokens Reference</h3>
-  <p>All extension tokens can be overridden in custom themes. See <code>src/tokens/themes/_theme-template.css</code> for the full list with documentation.</p>
-
   <table class="props-table">
     <thead>
       <tr>
-        <th>Extension</th>
-        <th>Key Tokens</th>
-        <th>Default</th>
+        <th scope="col">Extension</th>
+        <th scope="col">Key Tokens</th>
+        <th scope="col">Default</th>
       </tr>
     </thead>
     <tbody>
-      <tr>
-        <td>Motion Effects</td>
-        <td><code>--motion-hover-lift</code>, <code>--motion-bounce</code>, <code>--motion-stagger-delay</code></td>
-        <td>Active</td>
-      </tr>
-      <tr>
-        <td>Surfaces</td>
-        <td><code>--glass-blur</code>, <code>--surface-texture-opacity</code></td>
-        <td>Minimal (blur: 0)</td>
-      </tr>
-      <tr>
-        <td>Custom Fonts</td>
-        <td><code>--font-display</code>, <code>--font-heading</code>, <code>--font-body</code>, <code>--font-code</code></td>
-        <td>System fonts</td>
-      </tr>
-      <tr>
-        <td>Rough Borders</td>
-        <td><code>--filter-rough</code>, <code>--shadow-sketch</code></td>
-        <td>Disabled (0)</td>
-      </tr>
+      <tr><td>Motion Effects</td><td><code>--motion-hover-lift</code>, <code>--motion-bounce</code>, <code>--motion-stagger-delay</code></td><td>Active</td></tr>
+      <tr><td>Surfaces</td><td><code>--glass-blur</code>, <code>--surface-texture-opacity</code></td><td>Minimal (blur: 0)</td></tr>
+      <tr><td>Custom Fonts</td><td><code>--font-display</code>, <code>--font-heading</code>, <code>--font-body</code>, <code>--font-code</code></td><td>System / bundled fonts</td></tr>
+      <tr><td>Rough Borders</td><td><code>--filter-rough</code>, <code>--shadow-sketch</code></td><td>Disabled (0)</td></tr>
     </tbody>
   </table>
 
-  <h3>Theme Picker Integration</h3>
-  <p>The <a href="https://profpowell.github.io/vb-design-system/tools/theme-composer/">Theme Builder</a> includes an Extensions panel where you can toggle and customize extension features. Changes are applied in real-time and can be exported as CSS.</p>
-
-  <h3>Using Extensions in Custom Themes</h3>
-  <p>Override extension tokens in your theme to enable or customize features:</p>
-
-  <code-block language="css" label="Enabling extensions in a theme" data-escape>/* Custom theme with extensions */
-:root[data-theme="my-theme"] {
-  /* Enable glassmorphism */
-  --glass-blur: 12px;
-  --glass-opacity: 0.2;
-
-  /* Custom hover behavior */
-  --motion-hover-lift: translateY(-4px);
-
-  /* External fonts (load via HTML) */
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-heading: "Inter", system-ui, sans-serif;
-}</code-block>
-  <p>Headings read <code>--font-heading</code> directly. See <a href="/docs/typefaces/">Typefaces</a> for the font tokens, loading your own font and the font packs.</p>
-</section>
-
-<!-- Wireframe Mode Section -->
-<section id="wireframe-mode">
-  <h2>Wireframe Mode</h2>
-  <p>A design iteration overlay that transforms your production markup into wireframe views at multiple fidelity levels. Toggle it on during design review, then turn it off — your HTML stays unchanged.</p>
-
-  <h3>Fidelity Levels</h3>
-  <table class="props-table">
-    <thead>
-      <tr>
-        <th>Level</th>
-        <th>Description</th>
-        <th>Font</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr><td><code>lo</code></td><td>Sketch aesthetic — rough, hand-drawn feel</td><td>Redacted Script</td></tr>
-      <tr><td><code>mid</code></td><td>Clean blocks — readable structure</td><td>Flow Block</td></tr>
-      <tr><td><code>hi</code></td><td>Near-production — mostly normal with muted chrome</td><td>System font</td></tr>
-      <tr><td><code>annotate</code></td><td>Full design with visible labels on every labeled element</td><td>System font</td></tr>
-    </tbody>
-  </table>
-
-  <h3>HTML Activation</h3>
-  <code-block language="html" label="Wireframe activation">&lt;html data-wireframe="lo"&gt;   &lt;!-- Sketch aesthetic --&gt;
-&lt;html data-wireframe="mid"&gt;  &lt;!-- Clean blocks --&gt;
-&lt;html data-wireframe="hi"&gt;   &lt;!-- Near-production --&gt;
-&lt;html data-wireframe&gt;        &lt;!-- Default (mid) --&gt;
-&lt;html data-wireframe="annotate"&gt; &lt;!-- Show labels --&gt;</code-block>
-
-  <h3>Labeling Elements</h3>
-  <p>Add contextual labels to any element with <code>data-wf-label</code>. Images auto-use their <code>alt</code> text.</p>
-  <code-block language="html" label="Wireframe labels">&lt;section data-wf-label="Hero Section"&gt;...&lt;/section&gt;
-&lt;img src="..." alt="Product Photo" data-wf-label="Main Product" /&gt;
-
-&lt;!-- Images auto-use alt text --&gt;
-&lt;img src="..." alt="Profile Picture" /&gt;</code-block>
-
-  <h3>JavaScript API</h3>
-  <code-block language="js" label="Wireframe JS API">import { wireframe } from '/src/lib/wireframe.js';
-
-wireframe.toggle('mid');          // Toggle wireframe mode
-wireframe.setFidelity('lo');      // Set specific fidelity
-wireframe.label('.hero', 'Hero'); // Label elements programmatically
-wireframe.isActive();             // Check state</code-block>
-
-  <h3>Interactive Demo</h3>
-  <fieldset data-layout="cluster" data-layout-gap="m">
-    <legend>Fidelity Level</legend>
-    <label><input type="radio" name="wf-fidelity" value="" checked /> Off</label>
-    <label><input type="radio" name="wf-fidelity" value="lo" /> Lo-fi</label>
-    <label><input type="radio" name="wf-fidelity" value="mid" /> Mid-fi</label>
-    <label><input type="radio" name="wf-fidelity" value="hi" /> Hi-fi</label>
-    <label><input type="radio" name="wf-fidelity" value="annotate" /> Annotate</label>
-  </fieldset>
-
-  <div class="example" id="wireframe-demo" style="padding: var(--size-l); background: var(--color-background); color: var(--color-text); border-radius: var(--radius-l);">
-    <header data-wf-label="Site Header" style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m); margin-block-end: var(--size-m);">
-      <nav data-wf-label="Primary Nav">
-        <layout-cluster data-layout-gap="m">
-          <a href="#">Home</a>
-          <a href="#">Products</a>
-          <a href="#">About</a>
-          <a href="#">Contact</a>
-        </layout-cluster>
-      </nav>
-    </header>
-    <article data-wf-label="Main Content" style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m); margin-block-end: var(--size-m);">
-      <h4 style="margin: 0 0 var(--size-s);">Article Title</h4>
-      <p style="margin: 0 0 var(--size-s);">Sample content demonstrating how wireframe mode abstracts text while preserving layout structure.</p>
-      <img src="/src/assets/placeholders/photo-index-1-400x200.svg" alt="Hero Image" data-wf-label="Hero Banner" style="max-inline-size: 100%; border-radius: var(--radius-m);" />
-    </article>
-    <form data-wf-label="Contact Form" onsubmit="return false;" style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m);">
-      <layout-stack data-layout-gap="s">
-        <label>Name <input type="text" placeholder="Your name" /></label>
-        <label>Email <input type="email" placeholder="your@email.com" /></label>
-        <button type="submit">Send Message</button>
-      </layout-stack>
-    </form>
-  </div>
-
-  <script>
-    document.querySelectorAll('[name="wf-fidelity"]').forEach(radio => {
-      radio.addEventListener('change', () => {
-        const demo = document.getElementById('wireframe-demo');
-        if (radio.value) {
-          demo.setAttribute('data-wireframe', radio.value);
-        } else {
-          demo.removeAttribute('data-wireframe');
-        }
-      });
-    });
-  </script>
-</section>
-
-<!-- Rough Borders Section -->
-<section id="rough-borders">
-  <h2>Rough Borders</h2>
-  <p>Hand-drawn, sketchy border effects using SVG filters and border-image patterns. Great for wireframe themes, organic aesthetics, or playful designs.</p>
-
-  <h3>Roughness Levels</h3>
-  <p>Three SVG displacement filters provide increasing levels of roughness:</p>
-
-  <div class="example" data-layout="grid" data-layout-min="s">
-    <div style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m); filter: url(#vb-rough-light);">
-      <hgroup>
-        <h4>Light</h4>
-        <p>Subtle wobble (scale: 2)</p>
-      </hgroup>
-    </div>
-    <div style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m); filter: url(#vb-rough-medium);">
-      <hgroup>
-        <h4>Medium</h4>
-        <p>Sketchy feel (scale: 4)</p>
-      </hgroup>
-    </div>
-    <div style="padding: var(--size-m); border: 1px solid var(--color-border); border-radius: var(--radius-m); filter: url(#vb-rough-heavy);">
-      <hgroup>
-        <h4>Heavy</h4>
-        <p>Torn paper effect (scale: 8)</p>
-      </hgroup>
-    </div>
-  </div>
-
-  <h3>Usage</h3>
-  <code-block language="css" label="Applying rough borders">/* SVG filter displacement */
-.card { filter: url(#vb-rough-medium); }
-
-/* Border-image for hand-drawn lines */
-.sketch-border {
-  border: 8px solid transparent;
-  border-image: var(--border-image-sketch) 10 stretch;
+  <code-block language="css" label="Using extension tokens" data-escape>@layer bundle-theme {
+  :root[data-theme~="my-brand"],
+  [data-theme~="my-brand"] {
+    --glass-blur: 12px;
+    --motion-hover-lift: translateY(-4px);
+    --font-heading: "Playfair Display", Georgia, serif;
+  }
 }
 
-/* Box-shadow sketch effect */
-.sketch-card { box-shadow: var(--shadow-sketch); }</code-block>
+.sketch-card {
+  box-shadow: var(--shadow-sketch);
+}</code-block>
 
-  <p>See the <a href="/docs/examples/extensions/rough-borders/">full Rough Borders extension demo</a> for all six techniques including mask edges, gradient borders, and pseudo-element decorations.</p>
-
-  <svg style="position: absolute; width: 0; height: 0; overflow: hidden;">
-    <defs>
-      <filter id="vb-rough-light" x="-5%" y="-5%" width="110%" height="110%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" result="noise" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-      <filter id="vb-rough-medium" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" result="noise" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="4" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-      <filter id="vb-rough-heavy" x="-15%" y="-15%" width="130%" height="130%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="4" result="noise" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="8" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-    </defs>
-  </svg>
+  <p>Explore live showcases for <a href="/docs/examples/demos/living-themes.html">Living Themes</a> and <a href="/docs/examples/demos/backdrop-themes.html">Canvas Backdrop Themes</a>, or see <a href="/docs/typefaces/">Typefaces</a> for loading custom font packs.</p>
 </section>
 
 <!-- Next Steps -->
@@ -1233,13 +1625,189 @@ wireframe.isActive();             // Check state</code-block>
       <h3>Tokens</h3>
       <p>Complete design token reference.</p>
     </a>
-    <a href="/docs/attributes/" class="section-card">
-      <h3>Attributes</h3>
-      <p>Layout attributes for semantic HTML.</p>
+    <a href="/docs/overrides/" class="section-card">
+      <h3>Overrides</h3>
+      <p>Cascade layers and customization order.</p>
     </a>
-    <a href="/docs/elements/" class="section-card">
-      <h3>Elements</h3>
-      <p>Browse all styled elements.</p>
+    <a href="/docs/packs/" class="section-card">
+      <h3>Packs</h3>
+      <p>Modular themes, effects, and components.</p>
     </a>
   </layout-grid>
 </section>
+
+<script type="module">
+  const CORE_THEMES = new Set(['default', 'modern', 'minimal', 'classic']);
+  const PACK_THEMES = new Set(['kawaii', 'memphis']);
+  const CDN_BASE = 'https://unpkg.com/vanilla-breeze/dist/cdn';
+
+  const stage = document.getElementById('theme-stage');
+  const brandSelect = document.getElementById('theme-stage-brand');
+  const accentSelect = document.getElementById('theme-stage-accent');
+  const modeSelect = document.getElementById('theme-stage-mode');
+  const resetBtn = document.getElementById('theme-stage-reset');
+  const copyBtn = document.getElementById('theme-stage-copy');
+  const snippetEl = document.getElementById('theme-stage-snippet');
+  const statusEl = document.getElementById('theme-stage-status');
+  const a11yInputs = Array.from(document.querySelectorAll('#theme-stage-controls input[name="a11y"]'));
+  const playground = document.getElementById('playground');
+
+  const pendingLoads = new Map();
+
+  function getLocalAssetHref(themeId) {
+    if (CORE_THEMES.has(themeId)) return '';
+    if (PACK_THEMES.has(themeId)) return `/cdn/packs/${themeId}.full.css`;
+    return `/cdn/themes/${themeId}.css`;
+  }
+
+  function loadStageTheme(themeId) {
+    const href = getLocalAssetHref(themeId);
+    if (!href) return Promise.resolve('');
+    if (pendingLoads.has(href)) return pendingLoads.get(href);
+
+    const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).find(
+      (link) => link.getAttribute('href') === href
+    );
+    if (existing) {
+      if (existing.getAttribute('data-vb-theme-state') === 'ready' || existing.sheet) {
+        return Promise.resolve(href);
+      }
+      const wait = new Promise((resolve, reject) => {
+        existing.addEventListener('load', () => {
+          existing.setAttribute('data-vb-theme-state', 'ready');
+          resolve(href);
+        }, { once: true });
+        existing.addEventListener('error', () => reject(new Error(`Failed to load ${href}`)), { once: true });
+      });
+      pendingLoads.set(href, wait);
+      return wait;
+    }
+
+    const promise = new Promise((resolve, reject) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.setAttribute('data-vb-theme', themeId);
+      link.setAttribute('data-vb-theme-state', 'loading');
+      link.addEventListener('load', () => {
+        link.setAttribute('data-vb-theme-state', 'ready');
+        resolve(href);
+      }, { once: true });
+      link.addEventListener('error', () => {
+        link.remove();
+        pendingLoads.delete(href);
+        reject(new Error(`Failed to load ${href}`));
+      }, { once: true });
+      document.head.appendChild(link);
+    });
+    pendingLoads.set(href, promise);
+    return promise;
+  }
+
+  function buildSnippet(brand, accent, mode, a11yTokens) {
+    const lines = [
+      `<link rel="stylesheet" href="${CDN_BASE}/vanilla-breeze.css">`,
+    ];
+    if (!CORE_THEMES.has(brand)) {
+      const subPath = PACK_THEMES.has(brand) ? `packs/${brand}.full.css` : `themes/${brand}.css`;
+      lines.push(`<link rel="stylesheet" href="${CDN_BASE}/${subPath}">`);
+    }
+    const attrs = ['lang="en"'];
+    const themeTokens = [brand !== 'default' ? brand : '', ...a11yTokens].filter(Boolean);
+    if (themeTokens.length) attrs.push(`data-theme="${themeTokens.join(' ')}"`);
+    if (accent && accent !== 'default') attrs.push(`data-accent="${accent}"`);
+    if (mode === 'light' || mode === 'dark') attrs.push(`data-mode="${mode}"`);
+    lines.push(`<html ${attrs.join(' ')}>`);
+    return lines.join('\n');
+  }
+
+  let applySeq = 0;
+
+  async function applyStage() {
+    const seq = ++applySeq;
+    const brand = brandSelect.value || 'default';
+    const accent = accentSelect.value || 'default';
+    const mode = modeSelect.value || 'auto';
+    const a11yTokens = a11yInputs.filter((input) => input.checked).map((input) => input.value);
+    const label = brandSelect.selectedOptions[0]?.textContent || brand;
+
+    const href = getLocalAssetHref(brand);
+    if (href) {
+      statusEl.textContent = `Loading ${label} (${href})...`;
+    }
+
+    try {
+      await loadStageTheme(brand);
+    } catch {
+      if (seq !== applySeq) return;
+      statusEl.textContent = `Could not load ${href}`;
+      return;
+    }
+    if (seq !== applySeq) return;
+
+    const themeTokens = [brand !== 'default' ? brand : '', ...a11yTokens].filter(Boolean);
+    if (themeTokens.length) {
+      stage.setAttribute('data-theme', themeTokens.join(' '));
+    } else {
+      stage.removeAttribute('data-theme');
+    }
+
+    if (accent && accent !== 'default') {
+      stage.setAttribute('data-accent', accent);
+    } else {
+      stage.removeAttribute('data-accent');
+    }
+
+    if (mode === 'light' || mode === 'dark') {
+      stage.setAttribute('data-mode', mode);
+    } else {
+      stage.removeAttribute('data-mode');
+    }
+
+    snippetEl.textContent = buildSnippet(brand, accent, mode, a11yTokens);
+    statusEl.textContent = href
+      ? `${label} · Loaded ${href}`
+      : `${label} · Core bundle (0 extra requests)`;
+  }
+
+  brandSelect.addEventListener('change', applyStage);
+  accentSelect.addEventListener('change', applyStage);
+  modeSelect.addEventListener('change', applyStage);
+  for (const input of a11yInputs) {
+    input.addEventListener('change', applyStage);
+  }
+
+  resetBtn.addEventListener('click', () => {
+    brandSelect.value = 'default';
+    accentSelect.value = 'default';
+    modeSelect.value = 'auto';
+    for (const input of a11yInputs) input.checked = false;
+    void applyStage();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(snippetEl.textContent || '');
+      copyBtn.textContent = 'Copied!';
+      window.setTimeout(() => { copyBtn.textContent = 'Copy HTML'; }, 1500);
+    } catch {
+      copyBtn.textContent = 'Copy failed';
+      window.setTimeout(() => { copyBtn.textContent = 'Copy HTML'; }, 1500);
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    const trigger = event.target instanceof Element
+      ? event.target.closest('button[data-preview-theme]')
+      : null;
+    if (!trigger) return;
+    const themeId = trigger.getAttribute('data-preview-theme');
+    if (!themeId) return;
+    brandSelect.value = themeId;
+    void applyStage();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    playground?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  });
+
+  void applyStage();
+</script>
