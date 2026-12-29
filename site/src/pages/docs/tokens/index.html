@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: Design Tokens
-description: "CSS custom properties for colors, spacing, typography, borders, shadows, and motion. Consistent values for your entire design system."
+description: "CSS custom properties for colors, spacing, sizing, typography, borders, shadows, motion, forms, layout layers, canvas backdrop, safe areas, and characters."
 currentSection: api
 currentPath: /docs/tokens/
 ---
@@ -13,17 +13,22 @@ currentPath: /docs/tokens/
   <ul>
     <li><a href="#colors">Colors</a></li>
     <li><a href="#spacing">Spacing</a></li>
+    <li><a href="#sizing">Sizing</a></li>
     <li><a href="#typography">Typography</a></li>
     <li><a href="#borders">Borders</a></li>
     <li><a href="#shadows">Shadows</a></li>
     <li><a href="#motion">Motion</a></li>
+    <li><a href="#forms">Forms</a></li>
+    <li><a href="#layers">Z-Index &amp; Breakpoints</a></li>
+    <li><a href="#canvas">Canvas &amp; Safe Area</a></li>
+    <li><a href="#characters">Characters &amp; Extensions</a></li>
   </ul>
 </nav>
 
 <!-- Colors Section -->
 <section id="colors">
   <h2>Colors</h2>
-  <p>OKLCH-based seed-and-derive architecture with automatic light/dark mode switching via <code>light-dark()</code> function.</p>
+  <p>OKLCH-based seed-and-derive architecture with automatic light/dark mode switching via <code>light-dark()</code> and scoped re-derivation on <code>[data-mode]</code> and <code>[data-theme]</code>.</p>
 
   <h3>Architecture</h3>
   <p>VB's color system has four layers. Components should use the highest applicable layer:</p>
@@ -55,7 +60,7 @@ currentPath: /docs/tokens/
     </tbody>
   </table>
 
-  <h3>Gray Scale</h3>
+  <h3>Gray Scale &amp; Pure Values</h3>
   <div class="example">
     <layout-cluster data-layout-gap="xs">
       <span data-token="color-gray-50"></span>
@@ -68,6 +73,7 @@ currentPath: /docs/tokens/
       <span data-token="color-gray-700"></span>
       <span data-token="color-gray-800"></span>
       <span data-token="color-gray-900"></span>
+      <span data-token="color-gray-950"></span>
     </layout-cluster>
   </div>
 
@@ -89,34 +95,36 @@ currentPath: /docs/tokens/
       <tr><td><code>--color-gray-600</code></td><td>oklch(45% 0 0)</td><td></td></tr>
       <tr><td><code>--color-gray-700</code></td><td>oklch(35% 0 0)</td><td></td></tr>
       <tr><td><code>--color-gray-800</code></td><td>oklch(25% 0 0)</td><td></td></tr>
-      <tr><td><code>--color-gray-900</code></td><td>oklch(15% 0 0)</td><td>Darkest gray</td></tr>
+      <tr><td><code>--color-gray-900</code></td><td>oklch(15% 0 0)</td><td></td></tr>
+      <tr><td><code>--color-gray-950</code></td><td>oklch(10% 0 0)</td><td>Darkest gray</td></tr>
+      <tr><td><code>--color-white</code></td><td>oklch(100% 0 0)</td><td>Pure white</td></tr>
+      <tr><td><code>--color-black</code></td><td>oklch(0% 0 0)</td><td>Pure black</td></tr>
     </tbody>
   </table>
 
-  <h3>Semantic Colors</h3>
-  <p>Use semantic tokens for automatic light/dark adaptation.</p>
+  <h3>Brand Seeds</h3>
+  <p>Themes override these OKLCH seed tokens; core derives all brand states and dark-mode tinted surfaces automatically. All ten seeds are registered via <code>@property</code> so theme transitions interpolate smoothly. In dark mode, the primary seeds shift to <code>65%</code> lightness and <code>0.18</code> chroma for contrast, and <code>--chroma-surface-tint</code> becomes <code>0.02</code> to tint dark surfaces with <code>--hue-primary</code>.</p>
 
   <table class="props-table">
     <thead>
       <tr>
         <th>Token</th>
+        <th>Light Default</th>
+        <th>Dark Default</th>
         <th>Description</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--color-background</code></td><td>Page background</td></tr>
-      <tr><td><code>--color-surface</code></td><td>Card/component surface</td></tr>
-      <tr><td><code>--color-surface-raised</code></td><td>Elevated surface</td></tr>
-      <tr><td><code>--color-surface-sunken</code></td><td>Recessed surface</td></tr>
-      <tr><td><code>--color-surface-alt</code></td><td>Alternate surface (hover backgrounds, skeletons)</td></tr>
-      <tr><td><code>--color-text</code></td><td>Primary text</td></tr>
-      <tr><td><code>--color-text-muted</code></td><td>Secondary text</td></tr>
-      <tr><td><code>--color-text-subtle</code></td><td>Tertiary text</td></tr>
-      <tr><td><code>--color-border</code></td><td>Default borders</td></tr>
-      <tr><td><code>--color-border-strong</code></td><td>Emphasized borders</td></tr>
-      <tr><td><code>--color-border-muted</code></td><td>Subtle/muted borders</td></tr>
-      <tr><td><code>--color-interactive</code></td><td>Buttons, links</td></tr>
-      <tr><td><code>--color-interactive-hover</code></td><td>Interactive hover state</td></tr>
+      <tr><td><code>--hue-primary</code></td><td>260</td><td>260</td><td>Primary brand OKLCH hue (neutral blue)</td></tr>
+      <tr><td><code>--hue-secondary</code></td><td>200</td><td>200</td><td>Secondary brand OKLCH hue</td></tr>
+      <tr><td><code>--hue-accent</code></td><td>30</td><td>30</td><td>Accent brand OKLCH hue</td></tr>
+      <tr><td><code>--lightness-primary</code></td><td>50%</td><td>65%</td><td>Primary lightness (brighter in dark mode)</td></tr>
+      <tr><td><code>--chroma-primary</code></td><td>0.2</td><td>0.18</td><td>Primary chroma (slightly softer in dark mode)</td></tr>
+      <tr><td><code>--lightness-secondary</code></td><td>50%</td><td>50%</td><td>Secondary lightness</td></tr>
+      <tr><td><code>--chroma-secondary</code></td><td>0.08</td><td>0.08</td><td>Secondary chroma</td></tr>
+      <tr><td><code>--lightness-accent</code></td><td>65%</td><td>65%</td><td>Accent lightness</td></tr>
+      <tr><td><code>--chroma-accent</code></td><td>0.18</td><td>0.18</td><td>Accent chroma</td></tr>
+      <tr><td><code>--chroma-surface-tint</code></td><td>0</td><td>0.02</td><td>Dark-mode surface tint chroma from <code>--hue-primary</code></td></tr>
     </tbody>
   </table>
 
@@ -139,9 +147,14 @@ currentPath: /docs/tokens/
     <tbody>
       <tr><td><code>--color-primary</code></td><td>Primary brand color</td></tr>
       <tr><td><code>--color-primary-hover</code></td><td>Primary hover state</td></tr>
-      <tr><td><code>--color-primary-subtle</code></td><td>Primary tint for backgrounds</td></tr>
+      <tr><td><code>--color-primary-active</code></td><td>Primary pressed/active state</td></tr>
+      <tr><td><code>--color-primary-subtle</code></td><td>Primary tint for backgrounds (light/dark adaptive)</td></tr>
       <tr><td><code>--color-secondary</code></td><td>Secondary brand color</td></tr>
+      <tr><td><code>--color-secondary-hover</code></td><td>Secondary hover state</td></tr>
+      <tr><td><code>--color-secondary-subtle</code></td><td>Secondary tint for backgrounds (light/dark adaptive)</td></tr>
       <tr><td><code>--color-accent</code></td><td>Accent/highlight color</td></tr>
+      <tr><td><code>--color-accent-hover</code></td><td>Accent hover state</td></tr>
+      <tr><td><code>--color-accent-subtle</code></td><td>Accent tint for backgrounds (light/dark adaptive)</td></tr>
     </tbody>
   </table>
 
@@ -164,12 +177,113 @@ currentPath: /docs/tokens/
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--color-success</code></td><td>145</td><td>Green for positive</td></tr>
+      <tr><td><code>--color-success</code></td><td>145</td><td>Green for positive states</td></tr>
+      <tr><td><code>--color-success-subtle</code></td><td>145</td><td>Subtle success background tint</td></tr>
+      <tr><td><code>--color-success-text</code></td><td>145</td><td>Accessible text on success subtle surfaces</td></tr>
       <tr><td><code>--color-warning</code></td><td>70</td><td>Yellow/orange for caution</td></tr>
-      <tr><td><code>--color-error</code></td><td>25</td><td>Red for errors</td></tr>
-      <tr><td><code>--color-info</code></td><td>240</td><td>Blue for informational</td></tr>
+      <tr><td><code>--color-warning-subtle</code></td><td>70</td><td>Subtle warning background tint</td></tr>
+      <tr><td><code>--color-warning-text</code></td><td>70</td><td>Accessible text on warning subtle surfaces</td></tr>
+      <tr><td><code>--color-error</code></td><td>25</td><td>Red for errors and destructive actions</td></tr>
+      <tr><td><code>--color-error-subtle</code></td><td>25</td><td>Subtle error background tint</td></tr>
+      <tr><td><code>--color-error-text</code></td><td>25</td><td>Accessible text on error subtle surfaces</td></tr>
+      <tr><td><code>--color-info</code></td><td>240</td><td>Blue for informational notices</td></tr>
+      <tr><td><code>--color-info-subtle</code></td><td>240</td><td>Subtle informational background tint</td></tr>
+      <tr><td><code>--color-info-text</code></td><td>240</td><td>Accessible text on info subtle surfaces</td></tr>
     </tbody>
   </table>
+
+  <h3>Semantic Colors</h3>
+  <p>Use semantic tokens for automatic light/dark adaptation across surfaces, typography, borders, interactive states, focus rings, overlays, and scrollbars.</p>
+
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--color-background</code></td><td>Page background</td></tr>
+      <tr><td><code>--color-surface</code></td><td>Card/component surface</td></tr>
+      <tr><td><code>--color-surface-raised</code></td><td>Elevated surface</td></tr>
+      <tr><td><code>--color-surface-sunken</code></td><td>Recessed surface</td></tr>
+      <tr><td><code>--color-surface-alt</code></td><td>Alternate surface (hover backgrounds, skeletons)</td></tr>
+      <tr><td><code>--color-text</code></td><td>Primary text</td></tr>
+      <tr><td><code>--color-text-muted</code></td><td>Secondary text</td></tr>
+      <tr><td><code>--color-text-subtle</code></td><td>Tertiary text</td></tr>
+      <tr><td><code>--color-text-inverted</code></td><td>Inverted text color for opposite-polarity surfaces</td></tr>
+      <tr><td><code>--color-text-on-primary</code></td><td>Auto-contrasting black or white text on <code>--color-primary</code> (≥ 4.58:1 via XYZ-D65 luminance)</td></tr>
+      <tr><td><code>--color-text-on-interactive</code></td><td>Auto-contrasting black or white text on <code>--color-interactive</code></td></tr>
+      <tr><td><code>--color-border</code></td><td>Default borders</td></tr>
+      <tr><td><code>--color-border-strong</code></td><td>Emphasized borders</td></tr>
+      <tr><td><code>--color-border-subtle</code></td><td>Subtle hairline borders</td></tr>
+      <tr><td><code>--color-border-muted</code></td><td>Muted divider borders</td></tr>
+      <tr><td><code>--color-border-focus</code></td><td>Focus-state border color (defaults to <code>--color-primary</code>)</td></tr>
+      <tr><td><code>--color-interactive</code></td><td>Buttons, links, and interactive controls</td></tr>
+      <tr><td><code>--color-interactive-hover</code></td><td>Interactive hover state</td></tr>
+      <tr><td><code>--color-interactive-active</code></td><td>Interactive pressed/active state</td></tr>
+      <tr><td><code>--color-hover-bg</code></td><td>Hover background for list items, menus, nav links, and table rows</td></tr>
+      <tr><td><code>--color-hover-text</code></td><td>Hover text color for interactive list/menu items</td></tr>
+      <tr><td><code>--color-active-bg</code></td><td>Active/current background for interactive list/menu items</td></tr>
+      <tr><td><code>--color-active-text</code></td><td>Active/current text color for interactive list/menu items</td></tr>
+      <tr><td><code>--color-row-stripe</code></td><td>Alternating row wash for striped tables and description lists</td></tr>
+      <tr><td><code>--color-focus-ring</code></td><td>Focus ring base color (defaults to <code>--color-primary</code>)</td></tr>
+      <tr><td><code>--focus-ring-width</code></td><td>Focus outline width (<code>2px</code>)</td></tr>
+      <tr><td><code>--focus-ring-offset</code></td><td>Focus outline offset (<code>2px</code>)</td></tr>
+      <tr><td><code>--focus-ring-color</code></td><td>Focus outline color (aliases <code>--color-focus-ring</code>)</td></tr>
+      <tr><td><code>--color-overlay-subtle</code></td><td>Subtle scrim overlay (5% alpha)</td></tr>
+      <tr><td><code>--color-overlay-medium</code></td><td>Medium scrim overlay (15% light / 10% dark)</td></tr>
+      <tr><td><code>--color-overlay-strong</code></td><td>Strong modal backdrop scrim (50% light / 70% dark)</td></tr>
+      <tr><td><code>--scrollbar-thumb</code></td><td>Scrollbar thumb color</td></tr>
+      <tr><td><code>--scrollbar-track</code></td><td>Scrollbar track color (<code>transparent</code>)</td></tr>
+    </tbody>
+  </table>
+
+  <details>
+    <summary>Auto-Contrast Tokens (<code>contrast-color()</code> under <code>@supports</code>)</summary>
+    <p>Defined inside <code>@supports (color: contrast-color(red))</code> so supporting browsers automatically compute black or white text on any colored surface, while older browsers fall back cleanly via <code>var(..., white)</code>.</p>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Computed From</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--color-text-on-primary-auto</code></td><td><code>contrast-color(var(--color-primary))</code></td></tr>
+        <tr><td><code>--color-text-on-secondary-auto</code></td><td><code>contrast-color(var(--color-secondary))</code></td></tr>
+        <tr><td><code>--color-text-on-accent-auto</code></td><td><code>contrast-color(var(--color-accent))</code></td></tr>
+        <tr><td><code>--color-text-on-interactive-auto</code></td><td><code>contrast-color(var(--color-interactive))</code></td></tr>
+        <tr><td><code>--color-text-on-success-auto</code></td><td><code>contrast-color(var(--color-success))</code></td></tr>
+        <tr><td><code>--color-text-on-warning-auto</code></td><td><code>contrast-color(var(--color-warning))</code></td></tr>
+        <tr><td><code>--color-text-on-error-auto</code></td><td><code>contrast-color(var(--color-error))</code></td></tr>
+        <tr><td><code>--color-text-on-info-auto</code></td><td><code>contrast-color(var(--color-info))</code></td></tr>
+      </tbody>
+    </table>
+  </details>
+
+  <details>
+    <summary>Color-Mix Derived Tokens (<code>color-mix.css</code> — 14 tokens)</summary>
+    <p>Opacity and tint variations computed in OKLab via <code>color-mix()</code>. Re-derived on scoped <code>[data-theme]</code> containers so they adapt automatically when themes change.</p>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Formula</th><th>Use Case</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--tint-primary-5</code></td><td><code>color-mix(in oklab, var(--color-primary) 5%, transparent)</code></td><td>Very faint primary highlight</td></tr>
+        <tr><td><code>--tint-primary-10</code></td><td><code>color-mix(in oklab, var(--color-primary) 10%, transparent)</code></td><td>Soft primary wash</td></tr>
+        <tr><td><code>--tint-primary-20</code></td><td><code>color-mix(in oklab, var(--color-primary) 20%, transparent)</code></td><td>Medium primary tint</td></tr>
+        <tr><td><code>--tint-primary-30</code></td><td><code>color-mix(in oklab, var(--color-primary) 30%, transparent)</code></td><td>Strong primary tint</td></tr>
+        <tr><td><code>--surface-hover</code></td><td><code>color-mix(in oklab, var(--color-interactive) 8%, var(--color-surface))</code></td><td>Interactive surface hover</td></tr>
+        <tr><td><code>--surface-focus</code></td><td><code>color-mix(in oklab, var(--color-interactive) 12%, var(--color-surface))</code></td><td>Interactive surface focus</td></tr>
+        <tr><td><code>--surface-active</code></td><td><code>color-mix(in oklab, var(--color-interactive) 16%, var(--color-surface))</code></td><td>Interactive surface active</td></tr>
+        <tr><td><code>--surface-selected</code></td><td><code>color-mix(in oklab, var(--color-primary) 10%, var(--color-surface))</code></td><td>Selected row/item surface</td></tr>
+        <tr><td><code>--status-success-bg</code></td><td><code>color-mix(in oklab, var(--color-success) 10%, var(--color-surface))</code></td><td>Success message background</td></tr>
+        <tr><td><code>--status-warning-bg</code></td><td><code>color-mix(in oklab, var(--color-warning) 10%, var(--color-surface))</code></td><td>Warning message background</td></tr>
+        <tr><td><code>--status-error-bg</code></td><td><code>color-mix(in oklab, var(--color-error) 10%, var(--color-surface))</code></td><td>Error message background</td></tr>
+        <tr><td><code>--status-info-bg</code></td><td><code>color-mix(in oklab, var(--color-info) 10%, var(--color-surface))</code></td><td>Info message background</td></tr>
+        <tr><td><code>--border-tint</code></td><td><code>color-mix(in oklab, var(--color-border) 50%, transparent)</code></td><td>Subtle half-alpha separator</td></tr>
+        <tr><td><code>--text-on-tint</code></td><td><code>color-mix(in oklab, var(--color-text) 90%, var(--color-primary))</code></td><td>Primary-tinted text on tinted backgrounds</td></tr>
+      </tbody>
+    </table>
+  </details>
 
   <h3>Usage Example</h3>
   <code-block language="css" label="Color tokens" data-escape>/* Semantic colors adapt to light/dark mode */
@@ -193,7 +307,7 @@ currentPath: /docs/tokens/
 <!-- Spacing Section -->
 <section id="spacing">
   <h2>Spacing</h2>
-  <p>T-shirt size scale for consistent spacing throughout your design.</p>
+  <p>T-shirt size scale driven by a single base unit (<code>--size-unit</code>, default <code>0.25rem</code>). Enabling <code>[data-fluid]</code> presets scales <code>--size-unit</code> continuously with the viewport and cascades automatically across all nine steps — see <a href="/docs/fluid-scaling/">Fluid Scaling</a>.</p>
 
   <div class="example">
     <layout-stack data-layout-gap="s">
@@ -254,22 +368,47 @@ currentPath: /docs/tokens/
         <th>Token</th>
         <th>Value</th>
         <th>Pixels</th>
+        <th>Notes</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--size-3xs</code></td><td>0.125rem</td><td>2px</td></tr>
-      <tr><td><code>--size-2xs</code></td><td>0.25rem</td><td>4px</td></tr>
-      <tr><td><code>--size-xs</code></td><td>0.5rem</td><td>8px</td></tr>
-      <tr><td><code>--size-s</code></td><td>0.75rem</td><td>12px</td></tr>
-      <tr><td><code>--size-m</code></td><td>1rem</td><td>16px</td></tr>
-      <tr><td><code>--size-l</code></td><td>1.5rem</td><td>24px</td></tr>
-      <tr><td><code>--size-xl</code></td><td>2rem</td><td>32px</td></tr>
-      <tr><td><code>--size-2xl</code></td><td>3rem</td><td>48px</td></tr>
-      <tr><td><code>--size-3xl</code></td><td>4rem</td><td>64px</td></tr>
+      <tr><td><code>--size-unit</code></td><td>0.25rem</td><td>4px</td><td>Base unit driving all <code>--size-*</code> steps &amp; <code>[data-fluid]</code></td></tr>
+      <tr><td><code>--size-3xs</code></td><td>0.125rem</td><td>2px</td><td><code>calc(var(--size-unit) * 0.5)</code></td></tr>
+      <tr><td><code>--size-2xs</code></td><td>0.25rem</td><td>4px</td><td><code>calc(var(--size-unit) * 1)</code></td></tr>
+      <tr><td><code>--size-xs</code></td><td>0.5rem</td><td>8px</td><td><code>calc(var(--size-unit) * 2)</code></td></tr>
+      <tr><td><code>--size-s</code></td><td>0.75rem</td><td>12px</td><td><code>calc(var(--size-unit) * 3)</code></td></tr>
+      <tr><td><code>--size-m</code></td><td>1rem</td><td>16px</td><td><code>calc(var(--size-unit) * 4)</code></td></tr>
+      <tr><td><code>--size-l</code></td><td>1.5rem</td><td>24px</td><td><code>calc(var(--size-unit) * 6)</code></td></tr>
+      <tr><td><code>--size-xl</code></td><td>2rem</td><td>32px</td><td><code>calc(var(--size-unit) * 8)</code></td></tr>
+      <tr><td><code>--size-2xl</code></td><td>3rem</td><td>48px</td><td><code>calc(var(--size-unit) * 12)</code></td></tr>
+      <tr><td><code>--size-3xl</code></td><td>4rem</td><td>64px</td><td><code>calc(var(--size-unit) * 16)</code></td></tr>
+      <tr><td><code>--size-2</code></td><td>var(--size-xs)</td><td>8px</td><td>Open Props numeric alias</td></tr>
+      <tr><td><code>--size-3</code></td><td>var(--size-m)</td><td>16px</td><td>Open Props numeric alias</td></tr>
     </tbody>
   </table>
 
-<h3>Usage Example</h3>
+  <h3>Section Rhythm &amp; Layout Helpers</h3>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--section-padding-normal</code></td><td>clamp(3rem, 3vw + 2rem, 6rem)</td><td>Default fluid vertical section rhythm</td></tr>
+      <tr><td><code>--section-padding-small</code></td><td>clamp(2rem, 2vw + 1.25rem, 4rem)</td><td>Compact vertical section rhythm</td></tr>
+      <tr><td><code>--section-padding-xsmall</code></td><td>clamp(1.5rem, 1.5vw + 1rem, 3rem)</td><td>Tight vertical section rhythm</td></tr>
+      <tr><td><code>--site-header-height</code></td><td>4rem</td><td>Site header height reference (hero bleed &amp; sticky offsets)</td></tr>
+      <tr><td><code>--angle-normal</code></td><td>-3deg</td><td>Default skewed section transition angle</td></tr>
+      <tr><td><code>--angle-strong</code></td><td>-5deg</td><td>Steep skewed section transition angle</td></tr>
+      <tr><td><code>--angle-sin</code></td><td>0.052</td><td><code>sin(3°)</code> padding compensation for <code>--angle-normal</code></td></tr>
+      <tr><td><code>--angle-strong-sin</code></td><td>0.087</td><td><code>sin(5°)</code> padding compensation for <code>--angle-strong</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>Usage Example</h3>
   <code-block language="css" label="Spacing tokens" data-escape>/* T-shirt size scale */
 .section {
   padding: var(--size-l);       /* 1.5rem / 24px */
@@ -284,43 +423,90 @@ currentPath: /docs/tokens/
 }</code-block>
 </section>
 
+<!-- Sizing Section -->
+<section id="sizing">
+  <h2>Sizing</h2>
+  <p>Canonical content container widths and the WCAG 2.5.8 minimum interactive touch target. Under <a href="/docs/fluid-scaling/"><code>[data-fluid]</code></a> presets, <code>--content-normal</code> (along with <code>--measure-normal</code>, <code>--size-unit</code>, and <code>--font-size-*</code>) scales smoothly with the viewport.</p>
+
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Pixels</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--content-narrow</code></td><td>40rem</td><td>640px</td><td>Narrow container for reading flows and forms</td></tr>
+      <tr><td><code>--content-normal</code></td><td>60rem</td><td>960px</td><td>Default content container (scales under <code>[data-fluid]</code>)</td></tr>
+      <tr><td><code>--content-wide</code></td><td>80rem</td><td>1280px</td><td>Wide container for dashboards and multi-column grids</td></tr>
+      <tr><td><code>--size-touch-min</code></td><td>2.75rem</td><td>44px</td><td>WCAG 2.5.8 minimum interactive touch target size</td></tr>
+    </tbody>
+  </table>
+</section>
+
 <!-- Typography Section -->
 <section id="typography">
   <h2>Typography</h2>
-  <p>System font stacks and a harmonious type scale. The <a href="/docs/typography/">Typography guide</a> explains how elements use these tokens, <a href="/docs/typefaces/">Typefaces</a> explains how to change the fonts, and lists the character tokens for separators, markers and keys.</p>
+  <p>System font stacks and a harmonious type scale. The <a href="/docs/typography/">Typography guide</a> explains how elements use these tokens, <a href="/docs/typefaces/">Typefaces</a> explains how to change the fonts, and <a href="#characters">Characters</a> below lists the character tokens for separators, markers, math symbols, and keys.</p>
 
   <h3>Font Families</h3>
   <table class="props-table">
     <thead>
       <tr>
         <th>Token</th>
-        <th>Stack</th>
+        <th>Value</th>
+        <th>Notes</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--font-sans</code></td><td>system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif</td></tr>
-      <tr><td><code>--font-serif</code></td><td>Charter, "Bitstream Charter", "Sitka Text", Cambria, serif</td></tr>
-      <tr><td><code>--font-mono</code></td><td>ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace</td></tr>
+      <tr><td><code>--font-sans</code></td><td>system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif</td><td>Default UI and body stack</td></tr>
+      <tr><td><code>--font-serif</code></td><td>Charter, "Bitstream Charter", "Sitka Text", Cambria, serif</td><td>Editorial and serif stack</td></tr>
+      <tr><td><code>--font-mono</code></td><td>ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace</td><td>Code and monospace stack</td></tr>
+      <tr><td><code>--font-size-adjust</code></td><td>none</td><td>Optional x-height normalization for monospace/pixel themes</td></tr>
     </tbody>
   </table>
+
+  <details>
+    <summary>Non-Latin Font Stacks (6 script slots)</summary>
+    <p>Override via <code>@font-face</code> or system font stacks for multilingual pages.</p>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Stack</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--font-cjk</code></td><td>"Noto Sans CJK SC", "PingFang SC", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif</td></tr>
+        <tr><td><code>--font-cjk-alternate</code></td><td>"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "DFKai-SB", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK SC", serif</td></tr>
+        <tr><td><code>--font-arabic</code></td><td>"Noto Sans Arabic", "Segoe UI", system-ui, sans-serif</td></tr>
+        <tr><td><code>--font-hebrew</code></td><td>"Noto Sans Hebrew", "Segoe UI", system-ui, sans-serif</td></tr>
+        <tr><td><code>--font-thai</code></td><td>"Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif</td></tr>
+        <tr><td><code>--font-devanagari</code></td><td>"Noto Sans Devanagari", "Devanagari Sangam MN", system-ui, sans-serif</td></tr>
+      </tbody>
+    </table>
+  </details>
 
   <h3>Font Sizes</h3>
   <div class="example">
     <layout-stack data-layout-gap="xs">
       <token-row>
+        <code data-meta>2xs</code>
+        <span data-sample data-token="font-size-2xs">0.625rem (10px)</span>
+      </token-row>
+      <token-row>
         <code data-meta>xs</code>
         <span data-sample data-token="font-size-xs">0.75rem (12px)</span>
       </token-row>
       <token-row>
-        <code data-meta>sm</code>
+        <code data-meta>s</code>
         <span data-sample data-token="font-size-s">0.875rem (14px)</span>
       </token-row>
       <token-row>
-        <code data-meta>md</code>
+        <code data-meta>m</code>
         <span data-sample data-token="font-size-m">1rem (16px)</span>
       </token-row>
       <token-row>
-        <code data-meta>lg</code>
+        <code data-meta>l</code>
         <span data-sample data-token="font-size-l">1.125rem (18px)</span>
       </token-row>
       <token-row>
@@ -346,6 +532,46 @@ currentPath: /docs/tokens/
     </layout-stack>
   </div>
 
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Pixels</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--font-size-2xs</code></td><td>0.625rem</td><td>10px</td><td>Dense UI: calendars, wireframe labels</td></tr>
+      <tr><td><code>--font-size-xs</code></td><td>0.75rem</td><td>12px</td><td>Captions, metadata, badges</td></tr>
+      <tr><td><code>--font-size-s</code></td><td>0.875rem</td><td>14px</td><td>Secondary UI text</td></tr>
+      <tr><td><code>--font-size-m</code></td><td>1rem</td><td>16px</td><td>Base body text</td></tr>
+      <tr><td><code>--font-size-l</code></td><td>1.125rem</td><td>18px</td><td>Lead copy, sub-labels</td></tr>
+      <tr><td><code>--font-size-xl</code></td><td>1.25rem</td><td>20px</td><td>Small headings</td></tr>
+      <tr><td><code>--font-size-2xl</code></td><td>1.5rem</td><td>24px</td><td>Section headings</td></tr>
+      <tr><td><code>--font-size-3xl</code></td><td>1.875rem</td><td>30px</td><td>Subheadings</td></tr>
+      <tr><td><code>--font-size-4xl</code></td><td>2.25rem</td><td>36px</td><td>Page titles</td></tr>
+      <tr><td><code>--font-size-5xl</code></td><td>3rem</td><td>48px</td><td>Hero display titles</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Font Weights</h3>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--font-weight-normal</code></td><td>400</td><td>Body copy</td></tr>
+      <tr><td><code>--font-weight-medium</code></td><td>500</td><td>Subtle UI emphasis</td></tr>
+      <tr><td><code>--font-weight-semibold</code></td><td>600</td><td>Labels, emphasis, buttons</td></tr>
+      <tr><td><code>--font-weight-bold</code></td><td>700</td><td>Headings, strong callouts</td></tr>
+    </tbody>
+  </table>
+
   <h3>Line Heights</h3>
   <table class="props-table">
     <thead>
@@ -365,18 +591,39 @@ currentPath: /docs/tokens/
     </tbody>
   </table>
 
-  <h3>Measure (Line Length)</h3>
+  <h3>Letter Spacing</h3>
   <table class="props-table">
     <thead>
       <tr>
         <th>Token</th>
         <th>Value</th>
+        <th>Use Case</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--measure-narrow</code></td><td>45ch</td></tr>
-      <tr><td><code>--measure-normal</code></td><td>65ch</td></tr>
-      <tr><td><code>--measure-wide</code></td><td>80ch</td></tr>
+      <tr><td><code>--letter-spacing-tight</code></td><td>-0.025em</td><td>Large headings</td></tr>
+      <tr><td><code>--letter-spacing-normal</code></td><td>0</td><td>Default body copy</td></tr>
+      <tr><td><code>--letter-spacing-wide</code></td><td>0.025em</td><td>Small caps, badges</td></tr>
+      <tr><td><code>--letter-spacing-wider</code></td><td>0.05em</td><td>Uppercase eyebrows, labels</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Measure, Prose &amp; Rhythm</h3>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--measure-narrow</code></td><td>45ch</td><td>Compact columns, sidebars</td></tr>
+      <tr><td><code>--measure-normal</code></td><td>65ch</td><td>Optimal reading measure (scales under <code>[data-fluid]</code>)</td></tr>
+      <tr><td><code>--measure-wide</code></td><td>80ch</td><td>Technical documentation, wide prose</td></tr>
+      <tr><td><code>--lh</code></td><td>1.5rem</td><td>Body line-height rhythm unit</td></tr>
+      <tr><td><code>--prose-measure</code></td><td>65ch</td><td>Reading measure for <code>article.blog</code>, <code>[data-prose]</code>, <code>layout-text</code></td></tr>
+      <tr><td><code>--prose-line-height</code></td><td>1.6</td><td>Reading line height for prose containers</td></tr>
     </tbody>
   </table>
 
@@ -437,7 +684,7 @@ p  { font-size: var(--font-size-m); }
       <tr>
         <th>Token</th>
         <th>Value</th>
-        <th>Pixels</th>
+        <th>Pixels / Notes</th>
       </tr>
     </thead>
     <tbody>
@@ -448,6 +695,9 @@ p  { font-size: var(--font-size-m); }
       <tr><td><code>--radius-xl</code></td><td>1rem</td><td>16px</td></tr>
       <tr><td><code>--radius-2xl</code></td><td>1.5rem</td><td>24px</td></tr>
       <tr><td><code>--radius-full</code></td><td>9999px</td><td>Pill/circle</td></tr>
+      <tr><td><code>--radius-round</code></td><td>var(--radius-full)</td><td>Open Props alias</td></tr>
+      <tr><td><code>--radius-pill</code></td><td>var(--radius-full)</td><td>Open Props alias</td></tr>
+      <tr><td><code>--radius-inner</code></td><td>max(0px, calc(var(--_radius, var(--radius-m)) - var(--_inset, 0px)))</td><td>Concentric inner radius helper — see <a href="/docs/interaction/feel/">Interaction Feel</a></td></tr>
     </tbody>
   </table>
 
@@ -466,15 +716,16 @@ p  { font-size: var(--font-size-m); }
 <!-- Shadows Section -->
 <section id="shadows">
   <h2>Shadows</h2>
-  <p>Elevation system with subtle to dramatic shadow depths.</p>
+  <p>Elevation system with subtle contact shadows at low depths, layered photographic ramps at high depths, and automatic dark-mode adaptation.</p>
 
   <div class="example">
     <layout-cluster data-layout-gap="l">
       <span data-token="shadow-xs">xs</span>
-      <span data-token="shadow-s">sm</span>
-      <span data-token="shadow-m">md</span>
-      <span data-token="shadow-l">lg</span>
+      <span data-token="shadow-s">s</span>
+      <span data-token="shadow-m">m</span>
+      <span data-token="shadow-l">l</span>
       <span data-token="shadow-xl">xl</span>
+      <span data-token="shadow-flush">flush</span>
     </layout-cluster>
   </div>
 
@@ -492,7 +743,9 @@ p  { font-size: var(--font-size-m); }
       <tr><td><code>--shadow-l</code></td><td>Popovers, tooltips</td></tr>
       <tr><td><code>--shadow-xl</code></td><td>Modals</td></tr>
       <tr><td><code>--shadow-2xl</code></td><td>Dramatic elevation</td></tr>
+      <tr><td><code>--shadow-2</code></td><td>Open Props numeric alias for <code>--shadow-s</code></td></tr>
       <tr><td><code>--shadow-inner</code></td><td>Inset effect</td></tr>
+      <tr><td><code>--shadow-flush</code></td><td>Hairline border + soft drop shadow; switches to a light edge in dark mode (see <a href="/docs/interaction/feel/">Interaction Feel</a>)</td></tr>
       <tr><td><code>--shadow-none</code></td><td>Remove shadow</td></tr>
     </tbody>
   </table>
@@ -509,7 +762,7 @@ p  { font-size: var(--font-size-m); }
 <!-- Motion Section -->
 <section id="motion">
   <h2>Motion</h2>
-  <p>Animation timing and easing functions. Automatically respects <code>prefers-reduced-motion</code>.</p>
+  <p>Animation timing, easing curves, and pointer-aware motion tokens. Automatically respects both <code>prefers-reduced-motion: reduce</code> and <code>:root[data-motion-reduced]</code>.</p>
 
   <h3>Durations</h3>
   <table class="props-table">
@@ -534,20 +787,39 @@ p  { font-size: var(--font-size-m); }
     <thead>
       <tr>
         <th>Token</th>
+        <th>Value</th>
         <th>Character</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>--ease-3</code></td><td>Standard (default)</td></tr>
-      <tr><td><code>--ease-in</code></td><td>Accelerating</td></tr>
-      <tr><td><code>--ease-out</code></td><td>Decelerating</td></tr>
-      <tr><td><code>--ease-elastic-1</code></td><td>Slight bounce</td></tr>
-      <tr><td><code>--ease-elastic-2</code></td><td>More bounce</td></tr>
+      <tr><td><code>--ease-3</code></td><td>cubic-bezier(0.4, 0, 0.2, 1)</td><td>Standard (Material)</td></tr>
+      <tr><td><code>--ease-default</code></td><td>var(--ease-3)</td><td>Default semantic alias</td></tr>
+      <tr><td><code>--ease-in-2</code></td><td>cubic-bezier(0.4, 0, 1, 1)</td><td>Accelerating base curve</td></tr>
+      <tr><td><code>--ease-in</code></td><td>var(--ease-in-2)</td><td>Accelerating semantic alias</td></tr>
+      <tr><td><code>--ease-out-3</code></td><td>cubic-bezier(0, 0, 0.3, 1)</td><td>Decelerating base curve</td></tr>
+      <tr><td><code>--ease-out</code></td><td>var(--ease-out-3)</td><td>Decelerating semantic alias</td></tr>
+      <tr><td><code>--ease-elastic-1</code></td><td>cubic-bezier(0.5, 0.75, 0.75, 1.25)</td><td>Slight bounce</td></tr>
+      <tr><td><code>--ease-elastic-2</code></td><td>cubic-bezier(0.5, 1, 0.75, 1.25)</td><td>More bounce</td></tr>
     </tbody>
   </table>
 
-  <h3>Reduced Motion</h3>
-  <p>All duration tokens automatically become <code>0ms</code> when users have <code>prefers-reduced-motion: reduce</code> enabled.</p>
+  <h3>Reduced Motion &amp; Pointer Adaptation</h3>
+  <p>All duration tokens automatically become <code>0ms</code> when either <code>prefers-reduced-motion: reduce</code> is enabled by the OS or <code>:root[data-motion-reduced]</code> is toggled via the site's settings panel. On touch-only devices (<code>@media (hover: none)</code>), hover-only motion tokens from <code>pointer.css</code> are disabled automatically:</p>
+
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Default</th>
+        <th><code>(hover: none)</code> / Reduced Motion</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--motion-hover-lift</code></td><td>translateY(-2px)</td><td>none</td><td>Card and button hover elevation</td></tr>
+      <tr><td><code>--motion-hover-scale</code></td><td>scale(1.02)</td><td>none</td><td>Subtle hover scale affordance</td></tr>
+    </tbody>
+  </table>
 
   <h3>Usage Example</h3>
   <code-block language="css" label="Motion tokens" data-escape>/* Duration scale */
@@ -560,6 +832,303 @@ p  { font-size: var(--font-size-m); }
 }
 
 /* Respects prefers-reduced-motion automatically */</code-block>
+</section>
+
+<!-- Forms Section -->
+<section id="forms">
+  <h2>Forms</h2>
+  <p>Token-driven normalization for native form controls (<code>src/tokens/forms.css</code>). Themes override these tokens rather than targeting control selectors, and scoped <code>[data-theme]</code> regions automatically re-derive them. Control borders meet WCAG 1.4.11 3:1 non-text contrast out of the box.</p>
+
+  <details>
+    <summary>All 40 Form Control Tokens</summary>
+
+    <h3>Input Geometry</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--input-height</code></td><td><code>var(--size-touch-min)</code></td><td>Minimum height for text inputs and selects</td></tr>
+        <tr><td><code>--input-padding-inline</code></td><td><code>var(--size-s)</code></td><td>Horizontal padding inside text controls</td></tr>
+        <tr><td><code>--input-bg</code></td><td><code>var(--color-surface)</code></td><td>Input background fill</td></tr>
+        <tr><td><code>--input-border</code></td><td><code>var(--control-border)</code></td><td>3:1 contrast input border</td></tr>
+        <tr><td><code>--input-border-focus</code></td><td><code>var(--color-interactive)</code></td><td>Focused input border color</td></tr>
+        <tr><td><code>--input-radius</code></td><td><code>var(--radius-m)</code></td><td>Input corner radius</td></tr>
+        <tr><td><code>--input-text</code></td><td><code>inherit</code></td><td>Input text color</td></tr>
+        <tr><td><code>--input-placeholder</code></td><td><code>var(--color-text-muted)</code></td><td>Placeholder text color</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Checkboxes, Radios &amp; Select Chevron</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--control-size</code></td><td>1.125rem</td><td>Checkbox and radio indicator dimensions</td></tr>
+        <tr><td><code>--control-border</code></td><td><code>color-mix(in oklab, var(--color-border-strong), var(--color-text) 30%)</code></td><td>3:1 non-text contrast boundary for form controls</td></tr>
+        <tr><td><code>--control-checked-bg</code></td><td><code>var(--color-primary)</code></td><td>Checked checkbox/radio fill</td></tr>
+        <tr><td><code>--control-checked-border</code></td><td><code>var(--color-primary)</code></td><td>Checked checkbox/radio border</td></tr>
+        <tr><td><code>--control-radius-check</code></td><td><code>var(--radius-s)</code></td><td>Checkbox corner radius</td></tr>
+        <tr><td><code>--control-radius-radio</code></td><td><code>var(--radius-full)</code></td><td>Radio button corner radius</td></tr>
+        <tr><td><code>--select-chevron</code></td><td><code>conic-gradient(from -45deg at 50% 100%, currentColor 90deg, transparent 0)</code></td><td>Theme- and forced-colors-aware select arrow</td></tr>
+        <tr><td><code>--select-chevron-size</code></td><td>0.625rem 0.3125rem</td><td>Select chevron width and height</td></tr>
+        <tr><td><code>--select-chevron-inset</code></td><td><code>var(--size-s)</code></td><td>Inline-end inset for the select chevron</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Toggle Switch (<code>data-switch</code>)</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--switch-track-bg</code></td><td><code>var(--control-border)</code></td><td>Off-state switch track fill</td></tr>
+        <tr><td><code>--switch-track-checked-bg</code></td><td><code>var(--color-interactive)</code></td><td>On-state switch track fill</td></tr>
+        <tr><td><code>--switch-knob-bg</code></td><td><code>var(--color-white, white)</code></td><td>Switch thumb knob fill</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Range Slider</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--range-track-h</code></td><td>0.375rem</td><td>Range slider track thickness</td></tr>
+        <tr><td><code>--range-track-bg</code></td><td><code>var(--control-border)</code></td><td>Unfilled slider track color</td></tr>
+        <tr><td><code>--range-track-fill</code></td><td><code>var(--color-primary)</code></td><td>Filled slider track accent</td></tr>
+        <tr><td><code>--range-thumb-size</code></td><td>1.25rem</td><td>Slider thumb diameter</td></tr>
+        <tr><td><code>--range-thumb-bg</code></td><td><code>var(--color-surface)</code></td><td>Slider thumb fill</td></tr>
+        <tr><td><code>--range-thumb-border</code></td><td><code>var(--color-primary)</code></td><td>Slider thumb border</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Progress &amp; Meter</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--progress-h</code></td><td><code>var(--size-s)</code></td><td>Progress bar block size</td></tr>
+        <tr><td><code>--progress-track-bg</code></td><td><code>var(--color-surface-raised)</code></td><td>Progress track background</td></tr>
+        <tr><td><code>--progress-track-border</code></td><td><code>var(--control-border)</code></td><td>3:1 progress track boundary</td></tr>
+        <tr><td><code>--progress-fill</code></td><td><code>var(--color-interactive)</code></td><td>Default progress fill</td></tr>
+        <tr><td><code>--progress-fill-warning</code></td><td><code>light-dark(oklch(from var(--color-warning) 0.6 c h), var(--color-warning))</code></td><td>Warning-state progress fill (darkened in light mode for contrast)</td></tr>
+        <tr><td><code>--meter-h</code></td><td><code>var(--size-s)</code></td><td>Meter bar block size</td></tr>
+        <tr><td><code>--meter-track-bg</code></td><td><code>var(--progress-track-bg)</code></td><td>Meter track background</td></tr>
+        <tr><td><code>--meter-track-border</code></td><td><code>var(--control-border)</code></td><td>3:1 meter track boundary</td></tr>
+        <tr><td><code>--meter-fill-optimum</code></td><td><code>var(--color-success)</code></td><td>Optimum meter fill</td></tr>
+        <tr><td><code>--meter-fill-suboptimum</code></td><td><code>light-dark(oklch(from var(--color-warning) 0.6 c h), var(--color-warning))</code></td><td>Suboptimum meter fill</td></tr>
+        <tr><td><code>--meter-fill-even-less-good</code></td><td><code>var(--color-error)</code></td><td>Low/critical meter fill</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Readonly &amp; Caret</h3>
+    <table class="props-table">
+      <thead>
+        <tr><th>Token</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>--input-readonly-bg</code></td><td><code>var(--color-surface-raised)</code></td><td>Sunken fill for read-only fields</td></tr>
+        <tr><td><code>--input-readonly-border-style</code></td><td>dashed</td><td>Border style indicating a non-editable value</td></tr>
+        <tr><td><code>--caret-color</code></td><td>auto</td><td>Text cursor color in editable controls</td></tr>
+      </tbody>
+    </table>
+  </details>
+</section>
+
+<!-- Z-Index & Breakpoints Section -->
+<section id="layers">
+  <h2>Z-Index &amp; Breakpoints</h2>
+  <p>Stacking layers for framework chrome and canonical viewport breakpoints.</p>
+
+  <h3>Z-Index</h3>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--z-sticky</code></td><td>100</td><td>Sticky sidebars, page-toc, footer, and nav regions</td></tr>
+      <tr><td><code>--z-sticky-header</code></td><td>200</td><td>Sticky site header above other sticky layers</td></tr>
+      <tr><td><code>--z-float</code></td><td>200</td><td>Floating action buttons and back-to-top controls</td></tr>
+      <tr><td><code>--z-overlay</code></td><td>9000</td><td>Page-tour spotlight and full-page overlays</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Breakpoints</h3>
+  <p>CSS custom properties cannot be used directly inside <code>@media</code> queries, so these tokens document the canonical reference values used across all stylesheets (for example, <code>@media (width &lt; 48rem)</code> or <code>@media (width &gt;= 64rem)</code>).</p>
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Pixels</th>
+        <th>Target</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--bp-s</code></td><td>37.5rem</td><td>600px</td><td>Compact mobile</td></tr>
+      <tr><td><code>--bp-m</code></td><td>48rem</td><td>768px</td><td>Tablet / mobile split</td></tr>
+      <tr><td><code>--bp-l</code></td><td>64rem</td><td>1024px</td><td>Desktop layouts</td></tr>
+      <tr><td><code>--bp-xl</code></td><td>87.5rem</td><td>1400px</td><td>Ultra-wide enhancements</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- Canvas Backdrop & Safe Area Section -->
+<section id="canvas">
+  <h2>Canvas Backdrop &amp; Safe Area</h2>
+
+  <h3>Canvas Backdrop (<code>[data-backdrop]</code>)</h3>
+  <p>Tokens scoped to <code>[data-backdrop]</code> that elevate semantic page regions as floating canvases above the page background. Presets (<code>flush</code>, <code>elevated</code>) and chrome modes (<code>stretch</code>) adjust these values automatically — see <a href="/docs/attributes/data-canvas/">Canvas Backdrop</a>.</p>
+
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Default</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--canvas-width</code></td><td><code>min(72rem, 100%)</code></td><td>Maximum width of floating canvas regions</td></tr>
+      <tr><td><code>--canvas-radius</code></td><td><code>var(--radius-l)</code></td><td>Region corner radius (<code>0</code> in <code>flush</code>, <code>--radius-xl</code> in <code>elevated</code>)</td></tr>
+      <tr><td><code>--canvas-shadow</code></td><td><code>var(--shadow-l)</code></td><td>Primary region elevation (<code>none</code> in <code>flush</code>, <code>--shadow-xl</code> in <code>elevated</code>)</td></tr>
+      <tr><td><code>--canvas-shadow-subtle</code></td><td><code>var(--shadow-s)</code></td><td>Subtle region elevation</td></tr>
+      <tr><td><code>--canvas-shadow-medium</code></td><td><code>var(--shadow-m)</code></td><td>Medium region elevation</td></tr>
+      <tr><td><code>--canvas-gap</code></td><td><code>var(--size-l, 1.5rem)</code></td><td>Spacing between floating canvas regions</td></tr>
+      <tr><td><code>--canvas-padding-inline</code></td><td><code>var(--size-l, 1.5rem)</code></td><td>Horizontal padding inside canvas regions</td></tr>
+      <tr><td><code>--canvas-padding-block</code></td><td><code>var(--size-l, 1.5rem)</code></td><td>Vertical padding inside canvas regions</td></tr>
+      <tr><td><code>--canvas-bg</code></td><td><code>var(--color-surface, #fff)</code></td><td>Surface fill of each floating canvas</td></tr>
+      <tr><td><code>--page-bg-color</code></td><td><code>color-mix(in oklch, var(--color-surface, #fff) 92%, oklch(45% 0.03 250))</code></td><td>Contrasting desk/page background behind canvases (matches <code>--color-surface</code> under <code>stretch</code>)</td></tr>
+      <tr><td><code>--page-bg-gradient</code></td><td>none</td><td>Optional page background gradient (reset to <code>none</code> under <code>stretch</code>)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Safe Area Insets</h3>
+  <p>Exposes device safe-area insets for notches and rounded displays. Requires <code>&lt;meta name="viewport" content="viewport-fit=cover"&gt;</code> to resolve non-zero values; otherwise every token falls back to <code>0px</code>. See <a href="/docs/mobile/">Mobile &amp; Safe Areas</a>.</p>
+
+  <table class="props-table">
+    <thead>
+      <tr>
+        <th>Token</th>
+        <th>Value</th>
+        <th>Edge</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>--safe-top</code></td><td><code>env(safe-area-inset-top, 0px)</code></td><td>Top status bar / notch</td></tr>
+      <tr><td><code>--safe-right</code></td><td><code>env(safe-area-inset-right, 0px)</code></td><td>Right edge (landscape)</td></tr>
+      <tr><td><code>--safe-bottom</code></td><td><code>env(safe-area-inset-bottom, 0px)</code></td><td>Bottom home indicator</td></tr>
+      <tr><td><code>--safe-left</code></td><td><code>env(safe-area-inset-left, 0px)</code></td><td>Left edge (landscape)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- Characters & Theme Extensions Section -->
+<section id="characters">
+  <h2>Characters &amp; Theme Extensions</h2>
+
+  <h3>Character Tokens</h3>
+  <p>Typographic symbols exposed as CSS string tokens for CSS <code>content</code> declarations (breadcrumbs, list markers, math notation, and keyboard shortcuts). See the <a href="/docs/typography/">Typography guide</a> for usage patterns.</p>
+
+  <details>
+    <summary>All 23 Character Tokens (<code>characters.css</code>)</summary>
+    <table class="props-table">
+      <thead>
+        <tr><th>Category</th><th>Token</th><th>Glyph</th><th>Unicode</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Separator</td><td><code>--sep-breadcrumb</code></td><td>&rsaquo;</td><td><code>\203A</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-breadcrumb-rtl</code></td><td>&lsaquo;</td><td><code>\2039</code> (RTL mirror)</td></tr>
+        <tr><td>Separator</td><td><code>--sep-list</code></td><td>&middot;</td><td><code>\00B7</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-pipe</code></td><td>|</td><td><code>\007C</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-slash</code></td><td>/</td><td><code>\002F</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-mdash</code></td><td>&mdash;</td><td><code>\2014</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-ndash</code></td><td>&ndash;</td><td><code>\2013</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-section</code></td><td>&sect;</td><td><code>\00A7</code></td></tr>
+        <tr><td>Separator</td><td><code>--sep-para</code></td><td>&para;</td><td><code>\00B6</code></td></tr>
+        <tr><td>Marker</td><td><code>--marker-default</code></td><td>&bull;</td><td><code>\2022</code></td></tr>
+        <tr><td>Marker</td><td><code>--marker-check</code></td><td>&#x2714;</td><td><code>\2714</code></td></tr>
+        <tr><td>Marker</td><td><code>--marker-arrow</code></td><td>&#x25B8;</td><td><code>\25B8</code></td></tr>
+        <tr><td>Marker</td><td><code>--marker-arrow-rtl</code></td><td>&#x25C2;</td><td><code>\25C2</code> (RTL mirror)</td></tr>
+        <tr><td>Marker</td><td><code>--marker-dash</code></td><td>&#x2043;</td><td><code>\2043</code></td></tr>
+        <tr><td>Marker</td><td><code>--marker-star</code></td><td>&#x2605;</td><td><code>\2605</code></td></tr>
+        <tr><td>Math</td><td><code>--char-times</code></td><td>&times;</td><td><code>\00D7</code></td></tr>
+        <tr><td>Math</td><td><code>--char-minus</code></td><td>&minus;</td><td><code>\2212</code></td></tr>
+        <tr><td>Math</td><td><code>--char-degree</code></td><td>&deg;</td><td><code>\00B0</code></td></tr>
+        <tr><td>Key</td><td><code>--key-cmd</code></td><td>&#x2318;</td><td><code>\2318</code></td></tr>
+        <tr><td>Key</td><td><code>--key-option</code></td><td>&#x2325;</td><td><code>\2325</code></td></tr>
+        <tr><td>Key</td><td><code>--key-shift</code></td><td>&#x21E7;</td><td><code>\21E7</code></td></tr>
+        <tr><td>Key</td><td><code>--key-ctrl</code></td><td>&#x2303;</td><td><code>\2303</code></td></tr>
+        <tr><td>Key</td><td><code>--key-return</code></td><td>&#x21A9;</td><td><code>\21A9</code></td></tr>
+      </tbody>
+    </table>
+  </details>
+
+  <h3 id="extensions">Theme Extension Tokens</h3>
+  <p>Ten opt-in modules under <code>src/tokens/extensions/</code> extend the core system for personality themes with inert or minimal defaults. See <a href="/docs/themes/">Themes</a> and <a href="/docs/styling/surfaces/">Surfaces</a> for live previews and usage.</p>
+
+  <details>
+    <summary>Theme Extension Modules (<code>src/tokens/extensions/</code>)</summary>
+    <table class="props-table">
+      <thead>
+        <tr><th>Module</th><th>Key Tokens</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>fonts.css</code></td>
+          <td><code>--font-display</code>, <code>--font-heading</code>, <code>--font-body</code>, <code>--font-code</code>, <code>--vb-font-editorial</code>, <code>--vb-font-dramatic</code></td>
+          <td>Named typeface slots that themes and font packs populate</td>
+        </tr>
+        <tr>
+          <td><code>surfaces.css</code></td>
+          <td><code>--texture-noise</code>, <code>--texture-grain</code>, <code>--texture-dots</code>, <code>--texture-grid</code>, <code>--texture-lines</code>, <code>--surface-texture-opacity</code>, <code>--surface-paper</code>, <code>--surface-kraft</code>, <code>--glass-blur</code>, <code>--glass-bg</code>, <code>--glass-border</code>, <code>--color-surface-overlay</code>, <code>--color-backdrop</code>, <code>--backdrop-blur</code>, <code>--page-bg-image</code></td>
+          <td>SVG surface textures, journal substrates, opacity scale (<code>--opacity-*</code>), glassmorphism, overlays, and rich page backgrounds</td>
+        </tr>
+        <tr>
+          <td><code>border-styles.css</code></td>
+          <td><code>--vb-border-image</code>, <code>--vb-border-filter</code>, <code>--vb-border-width</code>, <code>--vb-border-style</code>, <code>--vb-border-radius-override</code>, <code>--vb-border-glow</code></td>
+          <td>Attribute-driven <code>[data-border-style]</code> presets (sharp, soft, sketch, rough, marker, kawaii, pixel, neon, double, bubbly, organic)</td>
+        </tr>
+        <tr>
+          <td><code>rough-borders.css</code></td>
+          <td><code>--filter-rough</code>, <code>--filter-rough-none</code>, <code>--filter-rough-light</code>, <code>--filter-rough-medium</code>, <code>--shadow-sketch</code>, <code>--shadow-sketch-offset</code>, <code>--border-image-sketch</code>, <code>--border-image-rough</code>, <code>--border-image-marker</code></td>
+          <td>SVG displacement filters, offset sketch shadows, and hand-drawn border images</td>
+        </tr>
+        <tr>
+          <td><code>animated-borders.css</code> &amp; <code>animated-borders-effects.css</code></td>
+          <td><code>--border-anim-spin-duration</code>, <code>--border-anim-spin-width</code>, <code>--border-anim-pulse-duration</code>, <code>--border-anim-pulse-color</code>, <code>--border-anim-pulse-size</code>, <code>--border-anim-march-duration</code>, <code>--border-anim-hue-duration</code>, <code>--border-anim-breathe-duration</code>, <code>--border-anim-trace-duration</code>, <code>--vb-border-angle</code></td>
+          <td>CSS-only animated border tokens and <code>[data-border-effect]</code> rules (spin, pulse, march, hue-cycle, breathe, trace), zeroed under reduced motion</td>
+        </tr>
+        <tr>
+          <td><code>cursors.css</code></td>
+          <td><code>--cursor-custom-default</code>, <code>--cursor-custom-pointer</code>, <code>--cursor-text</code>, <code>--spotlight-color</code>, <code>--spotlight-size</code>, <code>--spotlight-x</code>, <code>--spotlight-y</code></td>
+          <td>Themeable cursor overrides and pointer-following <code>[data-spotlight]</code> tokens</td>
+        </tr>
+        <tr>
+          <td><code>scrollbars.css</code></td>
+          <td><code>--scrollbar-width</code>, <code>--scrollbar-color</code>, <code>--scrollbar-thumb</code>, <code>--scrollbar-track</code></td>
+          <td>Baseline and <code>[data-scrollbar]</code> styling (<code>primary</code>, <code>minimal</code>)</td>
+        </tr>
+        <tr>
+          <td><code>shadow-effects.css</code></td>
+          <td><code>--shadow-glow-color</code>, <code>--shadow-glow-size</code></td>
+          <td>Composable <code>[data-shadow]</code> effects (<code>tint</code>, <code>material</code>, <code>shape</code>, <code>glow</code>, <code>flicker</code>)</td>
+        </tr>
+        <tr>
+          <td><code>motion-fx.css</code></td>
+          <td><code>--motion-hover-lift</code>, <code>--motion-hover-scale</code>, <code>--motion-stagger-delay</code>, <code>--motion-bounce</code>, <code>--motion-snappy</code>, <code>--motion-smooth</code>, <code>--motion-elastic</code>, <code>--motion-enter-duration</code>, <code>--motion-exit-duration</code></td>
+          <td>Hover transforms, stagger delays, named easing curves, enter/exit durations, and <code>vb-*</code> keyframes</td>
+        </tr>
+      </tbody>
+    </table>
+  </details>
 </section>
 
 <!-- Next Steps -->
