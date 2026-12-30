@@ -1,6 +1,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { escapeHtml, escapeAttr, safeHref as _safeHref } from '../../lib/escape-html.js';
+import { getLocale, getCollator, getNumberFormat, pluralCategory } from '../../lib/i18n.js';
 
 /**
  * author-index: Author-grouped view of site content.
@@ -138,10 +139,13 @@ class AuthorIndex extends VBElement {
       groups.get(author).push(p);
     }
 
+    const locale = getLocale(this);
+    const collator = getCollator(locale, { numeric: true, sensitivity: 'base' });
+    const numFmt = getNumberFormat(locale);
     const sortMode = this.getAttribute('sort') === 'count' ? 'count' : 'alpha';
     const entries = [...groups.entries()].sort(([a, ap], [b, bp]) => {
       if (sortMode === 'count' && bp.length !== ap.length) return bp.length - ap.length;
-      return a.localeCompare(b);
+      return collator.compare(a, b);
     });
 
     const level = headingLevel(this.getAttribute('heading-level'));
@@ -152,13 +156,17 @@ class AuthorIndex extends VBElement {
       const el = document.getElementById(`author-${slug}`);
       return !!el && !this.contains(el);
     };
-    const html = [`<h${level} class="author-index-heading">Authors <small>(${entries.length})</small></h${level}>`];
+    const html = [`<h${level} class="author-index-heading">Authors <small>(${numFmt.format(entries.length)})</small></h${level}>`];
     for (const [author, items] of entries) {
       const sample = items[0];
       const slug = uniqueSlug(author, used, isTaken);
-      const countText = `${items.length} ${items.length === 1 ? 'page' : 'pages'}`;
+      const cat = pluralCategory(locale, items.length);
+      const pageTemplate = this.getAttribute(`data-label-pages-${cat}`)
+        ?? (cat === 'one' ? this.getAttribute('data-label-page') : this.getAttribute('data-label-pages'))
+        ?? (cat === 'one' ? '{count} page' : '{count} pages');
+      const countText = pageTemplate.replaceAll('{count}', numFmt.format(items.length));
       html.push(`<details data-author-group id="author-${escapeAttr(slug)}">`);
-      html.push(`<summary><span class="author-name">${escapeHtml(author)}</span><span class="author-count"><span aria-hidden="true">(${items.length})</span><span class="visually-hidden">, ${countText}</span></span></summary>`);
+      html.push(`<summary><span class="author-name">${escapeHtml(author)}</span><span class="author-count"><span aria-hidden="true">(${numFmt.format(items.length)})</span><span class="visually-hidden">, ${escapeHtml(countText)}</span></span></summary>`);
       const profile = safeHref(sample.authorUrl);
       if (profile) {
         html.push(`<p class="author-link"><a href="${escapeAttr(profile)}" rel="author">View ${escapeHtml(author)}'s profile</a></p>`);

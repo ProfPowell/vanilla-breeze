@@ -1,6 +1,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { activateTrack, markActivePlayed, nextTrack, trackItems } from '../../lib/audio-tracks.js';
+import { getLocale, formatClockDuration } from '../../lib/i18n.js';
 
 /**
  * audio-player: Platform audio player web component
@@ -898,10 +899,7 @@ class AudioPlayerElement extends VBElement {
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   #formatTime(seconds) {
-    if (!Number.isFinite(seconds)) return '0:00'
-    const m = Math.floor(seconds / 60)
-    const s = Math.floor(seconds % 60).toString().padStart(2, '0')
-    return `${m}:${s}`
+    return formatClockDuration(seconds, getLocale(this))
   }
 
   #emit(name, detail) {

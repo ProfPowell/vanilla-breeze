@@ -107,8 +107,11 @@ export const CORE_GUARDS = /** @type {const} */ ([
   { selector: '[data-spoiler]', load: () => import('../utils/spoiler-init.js') },
   { selector: '[data-math], code.language-math', load: () => import('../utils/math-init.js') },
   { selector: 'time[data-format-date]', load: () => import('../utils/format-date-init.js') },
+  { selector: 'time[data-format-duration]', load: () => import('../utils/format-duration-init.js') },
   { selector: 'data[data-format-number]', load: () => import('../utils/format-number-init.js') },
   { selector: 'data[data-format-bytes]', load: () => import('../utils/format-bytes-init.js') },
+  { selector: 'data[data-format-list]', load: () => import('../utils/format-list-init.js') },
+  { selector: 'data[data-format-display]', load: () => import('../utils/format-display-init.js') },
   { selector: '[data-audio-playlist]', load: () => import('../utils/audio-playlist-init.js') },
 
   // ── Collection upscales (pagination / sorting / toggling) ──────────────

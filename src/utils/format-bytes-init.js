@@ -22,6 +22,7 @@
  */
 
 import { formatLocale } from '../lib/number-format.js';
+import { getNumberFormat } from '../lib/i18n.js';
 import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'data[data-format-bytes]';
@@ -79,7 +80,7 @@ export function formatByteSize(bytes, { precision = 0, decimal = false, locale }
   const value = bytes / Math.pow(divisor, exp);
 
   try {
-    return new Intl.NumberFormat(locale, {
+    return getNumberFormat(locale, {
       style: 'unit',
       unit: UNITS[exp],
       // "512 bytes" reads better than the short "512 byte"; larger units

@@ -29,9 +29,12 @@ const dataAttributes = {
   formatting: {
     label: 'Formatting',
     items: [
-      { name: 'data-format-number', type: 'formatting', href: '/docs/attributes/data-format-number/', description: 'Locale-aware number formatting via Intl.NumberFormat' },
+      { name: 'data-format-number', type: 'formatting', href: '/docs/attributes/data-format-number/', description: 'Locale-aware number, currency, percent, compact and unit formatting via Intl.NumberFormat' },
       { name: 'data-format-date', type: 'formatting', href: '/docs/attributes/data-format-date/', description: 'Locale-aware date and relative time formatting' },
+      { name: 'data-format-duration', type: 'formatting', href: '/docs/attributes/data-format-duration/', description: 'Locale-aware ISO 8601 duration formatting via Intl.DurationFormat' },
       { name: 'data-format-bytes', type: 'formatting', href: '/docs/attributes/data-format-bytes/', description: 'Human-readable file size formatting' },
+      { name: 'data-format-list', type: 'formatting', href: '/docs/attributes/data-format-list/', description: 'Locale-aware conjunction, disjunction and unit lists via Intl.ListFormat' },
+      { name: 'data-format-display', type: 'formatting', href: '/docs/attributes/data-format-display/', description: 'Localized language, region, currency and script names via Intl.DisplayNames' },
     ],
   },
   math: {

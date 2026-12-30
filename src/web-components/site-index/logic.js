@@ -2,6 +2,7 @@ import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { fragmentClick } from '../_shared/fragment-link.js';
 import { safeHref as _safeHref } from '../../lib/escape-html.js';
+import { getCollator } from '../../lib/i18n.js';
 
 /**
  * site-index: Interactive site keyword index
@@ -211,11 +212,12 @@ class SiteIndex extends VBElement {
 
     if (present.size === 0) return;
 
-    const collator = new Intl.Collator(this.#lang, { sensitivity: 'base' });
+    const collator = getCollator(this.#lang, { sensitivity: 'base' });
+    const tieBreaker = getCollator(this.#lang, { sensitivity: 'variant' });
     const letters = showAll
       ? [...new Set([...BASE_LETTERS, ...present.keys()])]
       : [...present.keys()];
-    letters.sort((a, b) => collator.compare(a, b) || a.localeCompare(b));
+    letters.sort((a, b) => collator.compare(a, b) || tieBreaker.compare(a, b));
 
     const jumpNav = document.createElement('nav');
     jumpNav.className = 'index-jump';
@@ -473,8 +475,9 @@ class SiteIndex extends VBElement {
     nav.setAttribute('data-index', '');
     nav.setAttribute('aria-label', existing?.getAttribute('aria-label') || 'Site index');
 
-    const collator = new Intl.Collator(lang, { sensitivity: 'base' });
-    const letters = [...grouped.keys()].sort((a, b) => collator.compare(a, b) || a.localeCompare(b));
+    const collator = getCollator(lang, { sensitivity: 'base' });
+    const tieBreaker = getCollator(lang, { sensitivity: 'variant' });
+    const letters = [...grouped.keys()].sort((a, b) => collator.compare(a, b) || tieBreaker.compare(a, b));
 
     for (const letter of letters) {
       const section = document.createElement('section');

@@ -45,7 +45,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
-import { usableLocale, getFirstDayOfWeek } from '../../lib/i18n.js';
+import { usableLocale, getFirstDayOfWeek, formatDateRange } from '../../lib/i18n.js';
 
 // ── Date utilities ──────────────────────────────────────────────────
 
@@ -1155,7 +1155,6 @@ class CalendarWc extends VBElement {
    */
   #injectSpanBars(tbody, year, month) {
     const rows = [...tbody.querySelectorAll('tr')];
-    const fmtDate = new Intl.DateTimeFormat(this.#locale, { month: 'short', day: 'numeric' });
 
     for (const row of rows) {
       const cells = [...row.querySelectorAll('td')];
@@ -1222,8 +1221,8 @@ class CalendarWc extends VBElement {
         if (item.continuesLeft) bar.setAttribute('data-continues-start', '');
         if (item.continuesRight) bar.setAttribute('data-continues-end', '');
         bar.textContent = item.evt.label || '';
-        bar.setAttribute('title',
-          `${item.evt.label} — ${fmtDate.format(item.range.start)} to ${fmtDate.format(item.range.end)}`);
+        const rangeLabel = formatDateRange(item.range.start, item.range.end, this.#locale, { month: 'short', day: 'numeric' });
+        bar.setAttribute('title', `${item.evt.label} — ${rangeLabel}`);
         host.appendChild(bar);
       }
     }

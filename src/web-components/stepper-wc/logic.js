@@ -48,6 +48,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
+import { getLocale, getNumberFormat, formatClockDuration } from '../../lib/i18n.js';
 
 const MINUS_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 const PLUS_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
@@ -76,33 +77,31 @@ function parseValues(raw) {
   return raw.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-/** Format a duration in seconds as M:SS or H:MM:SS. */
-function formatDuration(totalSeconds) {
-  const s = Math.max(0, Math.round(totalSeconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const pad = (n) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
-}
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'];
+const BYTE_FALLBACK = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
 
-/** Format bytes (decimal SI: KB, MB, ...). */
+/** Format bytes (decimal SI: kB, MB, ...) using Intl.NumberFormat unit style. */
 function formatBytes(bytes, locale) {
   const n = Number(bytes) || 0;
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
   let i = 0;
   let v = Math.abs(n);
-  while (v >= 1000 && i < units.length - 1) { v /= 1000; i += 1; }
-  const fmt = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: i === 0 ? 0 : 1,
-    maximumFractionDigits: i === 0 ? 0 : 2,
-  });
-  return `${n < 0 ? '-' : ''}${fmt.format(v)} ${units[i]}`;
-}
-
-/** Detect locale from the document. */
-function detectLocale() {
-  return document.documentElement.lang || undefined;
+  while (v >= 1000 && i < BYTE_UNITS.length - 1) { v /= 1000; i += 1; }
+  const signed = n < 0 ? -v : v;
+  try {
+    return getNumberFormat(locale, {
+      style: 'unit',
+      unit: BYTE_UNITS[i],
+      unitDisplay: i === 0 ? 'long' : 'short',
+      minimumFractionDigits: i === 0 ? 0 : 1,
+      maximumFractionDigits: i === 0 ? 0 : 2,
+    }).format(signed);
+  } catch {
+    const fmt = getNumberFormat(locale, {
+      minimumFractionDigits: i === 0 ? 0 : 1,
+      maximumFractionDigits: i === 0 ? 0 : 2,
+    });
+    return `${fmt.format(signed)} ${BYTE_FALLBACK[i]}`;
+  }
 }
 
 /** Decimal places implied by a step value, for fix-precision step math. */
@@ -249,7 +248,7 @@ class StepperWc extends VBElement {
     this.#suffix = this.getAttribute('data-suffix') || '';
     this.#showLabel = this.hasAttribute('data-show-label');
     this.#accelerate = this.hasAttribute('data-accelerate');
-    this.#locale = detectLocale();
+    this.#locale = getLocale(this);
     this.#intl = this.#buildFormatter();
   }
 
@@ -571,7 +570,7 @@ class StepperWc extends VBElement {
     }
     if (this.#mode === 'formatted') {
       const n = Number(value) || 0;
-      if (this.#format === 'duration') return formatDuration(n);
+      if (this.#format === 'duration') return formatClockDuration(Math.round(n), this.#locale);
       if (this.#format === 'bytes') return formatBytes(n, this.#locale);
       if (this.#intl) {
         // Intl.NumberFormat with style:percent expects the underlying ratio (0–1).

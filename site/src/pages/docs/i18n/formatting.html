@@ -21,19 +21,30 @@ toc: true
 
     <code-block language="html" label="Format attributes" data-escape><time datetime="2026-03-09" data-format-date="long">March 9, 2026</time>
 
+<time datetime="PT2H5M30S" data-format-duration="long">2 hours, 5 minutes, 30 seconds</time>
+
 <data value="1234567.89" data-format-number>1,234,567.89</data>
 
 <data value="1249.5" data-format-number="currency" data-currency="EUR">€1,249.50</data>
 
-<data value="5242880" data-format-bytes>5 MB</data></code-block>
+<data value="120" data-format-number="unit" data-unit="kilometer-per-hour">120 km/h</data>
+
+<data value="5242880" data-format-bytes>5 MB</data>
+
+<data value="HTML, CSS, JavaScript" data-format-list>HTML, CSS, and JavaScript</data>
+
+<data value="ja" data-format-display="language" data-locale="self">日本語</data></code-block>
     <table>
       <thead>
         <tr><th>Attribute</th><th>On</th><th>Formats</th></tr>
       </thead>
       <tbody>
         <tr><td><a href="/docs/attributes/data-format-date/"><code>data-format-date</code></a></td><td><code>&lt;time&gt;</code></td><td>Dates, times and relative times such as <q>3 days ago</q></td></tr>
-        <tr><td><a href="/docs/attributes/data-format-number/"><code>data-format-number</code></a></td><td><code>&lt;data&gt;</code></td><td>Numbers, currency, percentages and compact forms</td></tr>
-        <tr><td><a href="/docs/attributes/data-format-bytes/"><code>data-format-bytes</code></a></td><td><code>&lt;data&gt;</code></td><td>File sizes</td></tr>
+        <tr><td><a href="/docs/attributes/data-format-duration/"><code>data-format-duration</code></a></td><td><code>&lt;time&gt;</code></td><td>ISO 8601 durations (<code>PT2H5M30S</code>) via <code>Intl.DurationFormat</code></td></tr>
+        <tr><td><a href="/docs/attributes/data-format-number/"><code>data-format-number</code></a></td><td><code>&lt;data&gt;</code></td><td>Numbers, currency, percentages, compact forms and measurement units</td></tr>
+        <tr><td><a href="/docs/attributes/data-format-bytes/"><code>data-format-bytes</code></a></td><td><code>&lt;data&gt;</code></td><td>File sizes with localized unit labels</td></tr>
+        <tr><td><a href="/docs/attributes/data-format-list/"><code>data-format-list</code></a></td><td><code>&lt;data&gt;</code></td><td>Conjunction, disjunction and unit lists via <code>Intl.ListFormat</code></td></tr>
+        <tr><td><a href="/docs/attributes/data-format-display/"><code>data-format-display</code></a></td><td><code>&lt;data&gt;</code></td><td>Language, region, currency, script and calendar names via <code>Intl.DisplayNames</code></td></tr>
       </tbody>
     </table>
   </section>
@@ -94,14 +105,21 @@ toc: true
 
   <section id="script">
     <h2>Locale in script</h2>
-    <p>The same functions are exported for your own code, so a custom component formats the way the rest of the page does.</p>
-    <code-block language="js" label="Locale functions" data-escape>import { getLocale, usableLocale } from 'vanilla-breeze';
+    <p>The same locale and cached <code>Intl</code> helpers are exported for your own code, so a custom component formats the way the rest of the page does.</p>
+    <code-block language="js" label="Locale and Intl helpers" data-escape>import {
+  getLocale, usableLocale, isRTL,
+  formatList, formatDisplayName, formatDuration, formatDateRange,
+} from 'vanilla-breeze';
 
-getLocale();            // the page: <html lang>, then navigator.language, then 'en'
-getLocale(el);          // nearest lang above el, then the same chain
-usableLocale('en_US');  // 'en-US': a tag Intl would reject falls back instead of throwing
+getLocale();                                  // <html lang>, then navigator.language, then 'en'
+getLocale(el);                                // nearest lang above el, then the same chain
+usableLocale('en_US');                        // 'en-US': malformed tags fall back safely
+isRTL('uz-Arab');                             // true (script-aware via Intl.Locale)
 
-new Intl.DateTimeFormat(getLocale(el), { dateStyle: 'long' }).format(date);</code-block>
+formatList(['PDF', 'PNG', 'SVG'], 'fr', { type: 'disjunction' });      // 'PDF, PNG ou SVG'
+formatDisplayName('ja', 'language', 'fr');                             // 'japonais'
+formatDuration('PT2H5M30S', 'en', { style: 'long' });                  // '2 hours, 5 minutes, 30 seconds'
+formatDateRange(new Date(2026, 3, 3), new Date(2026, 3, 5), 'en-US');  // 'Apr 3 – 5, 2026'</code-block>
   </section>
 
   <section id="related">

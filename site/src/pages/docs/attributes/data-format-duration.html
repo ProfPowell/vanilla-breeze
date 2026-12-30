@@ -1,0 +1,95 @@
+---
+layout: attribute
+title: "data-format-duration"
+description: "Locale-aware ISO 8601 duration formatting via Intl.DurationFormat. Add data-format-duration to any &lt;time&gt; element with a duration datetime."
+attributeName: data-format-duration
+category: formatting
+attributeType: data
+currentPath: /docs/attributes/data-format-duration/
+
+crumbHref: /docs/attributes/data/
+crumbLabel: Data Attributes
+---
+
+  <section>
+    <h2>Overview</h2>
+    <p>The <code>data-format-duration</code> attribute enhances native <code>&lt;time&gt;</code> elements whose <code>datetime</code> carries an ISO 8601 duration (such as <code>PT2H5M30S</code> or <code>P3DT4H</code>) by replacing their text content with a locale-aware formatted duration using <code>Intl.DurationFormat</code> (with a localized unit-list fallback where unsupported).</p>
+
+    <code-block language="html" show-lines label="Basic usage" data-escape><time datetime="PT2H5M30S" data-format-duration>2 hr, 5 min, 30 sec</time>
+<time datetime="PT2H5M30S" data-format-duration="long">2 hours, 5 minutes, 30 seconds</time>
+<time datetime="PT2H5M30S" data-format-duration="narrow">2h 5m 30s</time>
+<time datetime="PT2H5M30S" data-format-duration="digital">2:05:30</time></code-block>
+  </section>
+
+  <section>
+    <h2>How It Works</h2>
+    <ol>
+      <li>Reads the ISO 8601 duration string from the element's <code>datetime</code> attribute (years, months, weeks, days, hours, minutes, seconds, including fractional time units such as <code>PT1.5H</code> or <code>PT2.5S</code>).</li>
+      <li>Formats the duration using <code>Intl.DurationFormat</code> in the element's locale (falling back to <code>Intl.NumberFormat</code> units joined via <code>Intl.ListFormat</code> when <code>Intl.DurationFormat</code> is unavailable).</li>
+      <li>Moves the original authored text to <code>title</code> unless you authored a <code>title</code> yourself.</li>
+      <li>Formats again whenever <code>datetime</code>, <code>data-format-duration</code>, <code>data-locale</code> or any ancestor <code>lang</code> changes.</li>
+    </ol>
+    <p>An invalid, missing or non-duration <code>datetime</code> leaves the authored text unchanged.</p>
+  </section>
+
+  <section>
+    <h2>Attributes</h2>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th>Attribute</th>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>data-format-duration</code></td>
+          <td>string</td>
+          <td>Format style: <code>""</code> / <code>"short"</code> (default), <code>"long"</code>, <code>"narrow"</code>, <code>"digital"</code>.</td>
+        </tr>
+        <tr>
+          <td><code>datetime</code></td>
+          <td>string</td>
+          <td>Standard HTML <code>datetime</code> attribute holding an ISO 8601 duration (e.g., <code>"PT45M"</code>, <code>"PT2H5M30S"</code>, <code>"P2W"</code>, <code>"P3DT4H"</code>).</td>
+        </tr>
+        <tr>
+          <td><code>data-locale</code></td>
+          <td>string</td>
+          <td>Optional locale override (e.g., <code>"fr-FR"</code>, <code>"ja-JP"</code>). Defaults to the nearest <code>[lang]</code>, then <code>&lt;html lang&gt;</code>, then the browser locale.</td>
+        </tr>
+        <tr>
+          <td><code>title</code></td>
+          <td>string</td>
+          <td>Set automatically to the authored fallback text unless you author a <code>title</code>.</td>
+        </tr>
+        <tr>
+          <td><code>data-format-duration-init</code></td>
+          <td>boolean</td>
+          <td>State hook, set once the element is enhanced. Read it for styling or tests; do not set it.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Styles &amp; Locales</h2>
+    <code-block language="html" show-lines label="Durations across locales" data-escape><time datetime="PT1H45M" data-format-duration="long" data-locale="en">1 hour, 45 minutes</time>
+<time datetime="PT1H45M" data-format-duration="long" data-locale="fr">1 heure et 45 minutes</time>
+<time datetime="PT1H45M" data-format-duration="long" data-locale="ja">1 時間 45 分</time>
+<time datetime="PT5M30S" data-format-duration="digital">5:30</time></code-block>
+  </section>
+
+  <section>
+    <h2>Progressive Enhancement</h2>
+    <p>Write a human-readable duration inside the <code>&lt;time&gt;</code> element. Without JavaScript, readers still see the authored text and the semantic <code>datetime</code> attribute remains intact.</p>
+  </section>
+
+  <section>
+    <h2>Related</h2>
+    <ul>
+      <li><a href="/docs/attributes/data-format-date/"><code>data-format-date</code></a> &mdash; calendar dates, timestamps and relative times on <code>&lt;time&gt;</code>.</li>
+      <li><a href="/docs/elements/native/time/"><code>&lt;time&gt;</code></a> &mdash; native HTML element for dates, times and durations.</li>
+      <li><a href="/docs/i18n/formatting/">Locale and Formatting</a> &mdash; overview of all <code>Intl</code> formatting attributes and script helpers.</li>
+    </ul>
+  </section>

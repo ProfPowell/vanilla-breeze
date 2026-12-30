@@ -2,6 +2,22 @@
 export default {
   "items": [
     {
+      "id": "0.7.6",
+      "type": "update",
+      "title": "v0.7.6",
+      "body": "Analytics API fail-closed auth, payload bounds, and error redaction. `functions/_middleware.js` protects `/api/analytics/stats` and non-public `/api/analytics/*` with constant-time `VB_ADMIN_TOKEN` or `VB_STATS_USER`/`VB_STATS_PASS` checks (`503` unconfigured, `401` unauthoriz…",
+      "url": "https://vanilla-breeze.com/changelog/#v0-7-6",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "0.7.5",
+      "type": "update",
+      "title": "v0.7.5",
+      "body": "`/go/email` no longer sends for a browser (breaking). It accepted a recipient from any caller, so a deployment with a mail key was an open relay. It now requires a server secret (`GO_EMAIL_SECRET`, at least 16 characters) and answers 401 until one is set. Contact forms use the…",
+      "url": "https://vanilla-breeze.com/changelog/#v0-7-5",
+      "date": "2026-12-19"
+    },
+    {
       "id": "0.7.4",
       "type": "update",
       "title": "v0.7.4",

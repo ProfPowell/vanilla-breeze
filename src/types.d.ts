@@ -3,7 +3,8 @@
  *
  * - Exports the public runtime API matching `src/main.js` (`ThemeManager`,
  *   `Analytics`, `VB`, `VBStore`, `VBService`, `VBServiceError`, `VbI18n`,
- *   `getLocale`, `usableLocale`, `isRTL`, `announce`, `diffLines`,
+ *   `getLocale`, `usableLocale`, `isRTL`, `formatList`, `formatDisplayName`,
+ *   `formatDuration`, `formatDateRange`, `announce`, `diffLines`,
  *   `renderDiffFragment`, `registerComponent`, `registerEffect`,
  *   `activateBundle`), plus TypeScript interfaces/types (`VBElement`,
  *   `VBRecordFieldSchema`, `VBRecordMixin`, `VBCollectionDiff`,
@@ -182,6 +183,18 @@ export declare const usableLocale: typeof import('./lib/i18n.js').usableLocale;
 
 /** Check whether a locale or element uses right-to-left direction. */
 export declare const isRTL: typeof import('./lib/i18n.js').isRTL;
+
+/** Format an iterable of strings as a locale-aware list via Intl.ListFormat. */
+export declare const formatList: typeof import('./lib/i18n.js').formatList;
+
+/** Format a language, region, currency, script, calendar, or dateTimeField code via Intl.DisplayNames. */
+export declare const formatDisplayName: typeof import('./lib/i18n.js').formatDisplayName;
+
+/** Format an ISO 8601 duration string, duration object, or seconds via Intl.DurationFormat. */
+export declare const formatDuration: typeof import('./lib/i18n.js').formatDuration;
+
+/** Format a date/time range via Intl.DateTimeFormat#formatRange(). */
+export declare const formatDateRange: typeof import('./lib/i18n.js').formatDateRange;
 
 /** Announce a message through the shared screen-reader live region. */
 export declare const announce: typeof import('./lib/announce.js').announce;

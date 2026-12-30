@@ -60,17 +60,26 @@ const i18n = new VbI18n({
   locale: 'fr',
   fallbackLocale: 'en',
   messages: {
-    en: { 'nav.home': 'Home', welcome: 'Hello, {name}' },
-    fr: { 'nav.home': 'Accueil', welcome: 'Bonjour, {name}' },
+    en: {
+      'nav.home': 'Home',
+      welcome: 'Hello, {{name}}',
+      items: { one: '{{count}} item', other: '{{count}} items' },
+    },
+    fr: {
+      'nav.home': 'Accueil',
+      welcome: 'Bonjour, {{name}}',
+      items: { one: '{{count}} élément', other: '{{count}} éléments' },
+    },
   },
 });
 
-i18n.apply();                  // translate every [data-i18n] in the document
-i18n.t('welcome', { name });   // one string, for use in script
+i18n.apply();                          // translate every [data-i18n] in the document
+i18n.t('welcome', { name });           // one string, for use in script
+i18n.t('items', { count: 3 });         // '3 éléments' (via Intl.PluralRules)
 
 await i18n.load('de', '/messages/de.json');  // fetch more messages
 i18n.setLocale('de');          // apply, and fire vb:locale-change on document</code-block>
-    <p>The English text in the markup is the fallback. It shows before the script runs and for any key with no translation. When you change language this way, update <code>lang</code> and <code>dir</code> on <code>&lt;html&gt;</code> as well, so typography, formatting and direction follow.</p>
+    <p>Key lookup checks the exact locale first (e.g. <code>pt-BR</code>), then its base language (<code>pt</code>), then <code>fallbackLocale</code>, so regional bundles only need to define keys that differ. The English text in the markup is the fallback before the script runs and for any missing key. When you change language this way, update <code>lang</code> and <code>dir</code> on <code>&lt;html&gt;</code> as well, so typography, formatting and direction follow.</p>
   </section>
 
   <section id="translate-no">

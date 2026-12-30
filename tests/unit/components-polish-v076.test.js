@@ -402,7 +402,7 @@ describe('data-table polish', () => {
     const src = readSrc('src/web-components/data-table/logic.js');
     assert.match(
       src,
-      /a\.localeCompare\(b,\s*undefined,\s*\{\s*numeric:\s*true,\s*sensitivity:\s*'base'\s*\}\)/,
+      /#isAlreadySorted[\s\S]*?getCollator\(getLocale\(this\),\s*\{\s*numeric:\s*true,\s*sensitivity:\s*'base'\s*\}\)/,
     );
     assert.match(
       src,

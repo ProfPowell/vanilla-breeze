@@ -1,0 +1,97 @@
+---
+layout: attribute
+title: "data-format-list"
+description: "Locale-aware list formatting via Intl.ListFormat. Add data-format-list to any &lt;data&gt; element for localized conjunctions, disjunctions and unit lists."
+attributeName: data-format-list
+category: formatting
+attributeType: data
+currentPath: /docs/attributes/data-format-list/
+
+crumbHref: /docs/attributes/data/
+crumbLabel: Data Attributes
+---
+
+  <section>
+    <h2>Overview</h2>
+    <p>The <code>data-format-list</code> attribute enhances native <code>&lt;data&gt;</code> elements by turning a list of items in <code>value</code> into locale-appropriate prose using <code>Intl.ListFormat</code> &mdash; handling Oxford commas, localized conjunctions (<q>and</q>, <q>et</q>, <q>und</q>, <q>、</q>), disjunctions (<q>or</q>, <q>ou</q>, <q>oder</q>) and unit lists automatically.</p>
+
+    <code-block language="html" show-lines label="Basic usage" data-escape><data value="HTML, CSS, JavaScript" data-format-list>HTML, CSS, and JavaScript</data>
+<data value="PDF, PNG, SVG" data-format-list="disjunction">PDF, PNG, or SVG</data>
+<data value="HTML, CSS, JavaScript" data-format-list data-locale="fr">HTML, CSS et JavaScript</data>
+<data value="HTML, CSS, JavaScript" data-format-list data-locale="ja">HTML、CSS、JavaScript</data></code-block>
+  </section>
+
+  <section>
+    <h2>How It Works</h2>
+    <ol>
+      <li>Reads items from the element's <code>value</code> attribute. A JSON array (e.g. <code>'["Portland, OR", "Austin, TX"]'</code>) is parsed directly so items containing commas stay intact; otherwise <code>value</code> is split on <code>data-separator</code> (default <code>","</code>).</li>
+      <li>Formats the items with <code>Intl.ListFormat</code> using the chosen type and style for the element's locale.</li>
+      <li>Formats again whenever <code>value</code>, <code>data-format-list</code>, <code>data-list-style</code>, <code>data-separator</code>, <code>data-locale</code> or any ancestor <code>lang</code> changes.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Attributes</h2>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th>Attribute</th>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>data-format-list</code></td>
+          <td>string</td>
+          <td>List type: <code>""</code> / <code>"conjunction"</code> (default, <q>and</q>), <code>"disjunction"</code> (<q>or</q>), or <code>"unit"</code> (measurement units).</td>
+        </tr>
+        <tr>
+          <td><code>value</code></td>
+          <td>string</td>
+          <td>Delimited items (default comma-separated) or a JSON string array. Empty values leave the authored text as written.</td>
+        </tr>
+        <tr>
+          <td><code>data-list-style</code></td>
+          <td>string</td>
+          <td>Length style: <code>"long"</code> (default), <code>"short"</code>, or <code>"narrow"</code>.</td>
+        </tr>
+        <tr>
+          <td><code>data-separator</code></td>
+          <td>string</td>
+          <td>Custom delimiter when <code>value</code> is not a JSON array (default <code>","</code>, e.g. <code>"|"</code> or <code>";"</code>).</td>
+        </tr>
+        <tr>
+          <td><code>data-locale</code></td>
+          <td>string</td>
+          <td>Optional locale override (e.g., <code>"de-DE"</code>). Defaults to the nearest <code>[lang]</code>, then <code>&lt;html lang&gt;</code>, then the browser locale.</td>
+        </tr>
+        <tr>
+          <td><code>data-format-list-init</code></td>
+          <td>boolean</td>
+          <td>State hook, set once the element is enhanced. Read it for styling or tests; do not set it.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Items Containing Commas</h2>
+    <p>Pass a JSON array in <code>value</code> or set <code>data-separator</code> when individual items include commas:</p>
+    <code-block language="html" show-lines label="JSON array or custom separator" data-escape><data value='["Portland, OR", "Austin, TX", "Boston, MA"]' data-format-list>
+  Portland, OR, Austin, TX, and Boston, MA
+</data>
+
+<data value="Red, green | Blue, gold" data-separator="|" data-format-list="disjunction">
+  Red, green or Blue, gold
+</data></code-block>
+  </section>
+
+  <section>
+    <h2>Related</h2>
+    <ul>
+      <li><a href="/docs/attributes/data-format-display/"><code>data-format-display</code></a> &mdash; localized language, region and currency names via <code>Intl.DisplayNames</code>.</li>
+      <li><a href="/docs/attributes/data-format-number/"><code>data-format-number</code></a> &mdash; numbers, currency, percent, compact and units.</li>
+      <li><a href="/docs/i18n/formatting/">Locale and Formatting</a> &mdash; overview of all <code>Intl</code> formatting attributes and script helpers.</li>
+    </ul>
+  </section>

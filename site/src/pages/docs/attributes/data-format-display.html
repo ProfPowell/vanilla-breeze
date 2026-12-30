@@ -1,0 +1,109 @@
+---
+layout: attribute
+title: "data-format-display"
+description: "Locale-aware display names for language, region, currency, script and calendar codes via Intl.DisplayNames."
+attributeName: data-format-display
+category: formatting
+attributeType: data
+currentPath: /docs/attributes/data-format-display/
+
+crumbHref: /docs/attributes/data/
+crumbLabel: Data Attributes
+---
+
+  <section>
+    <h2>Overview</h2>
+    <p>The <code>data-format-display</code> attribute enhances native <code>&lt;data&gt;</code> elements by translating a standard code in <code>value</code> &mdash; such as a BCP 47 language tag (<code>ja</code>), ISO 3166 region code (<code>JP</code>), ISO 4217 currency code (<code>EUR</code>) or ISO 15924 script code (<code>Latn</code>) &mdash; into its localized human-readable name via <code>Intl.DisplayNames</code>, with zero bundled lookup tables.</p>
+
+    <code-block language="html" show-lines label="Basic usage" data-escape><!-- Translated into the page's active locale -->
+<data value="ja" data-format-display="language">Japanese</data>
+<data value="JP" data-format-display="region">Japan</data>
+<data value="EUR" data-format-display="currency">Euro</data>
+<data value="Latn" data-format-display="script">Latin</data>
+
+<!-- Language autonyms: each language rendered in its own language -->
+<data value="ja" data-format-display="language" data-locale="self">日本語</data>
+<data value="de" data-format-display="language" data-locale="self">Deutsch</data>
+<data value="ar" data-format-display="language" data-locale="self">العربية</data></code-block>
+  </section>
+
+  <section>
+    <h2>How It Works</h2>
+    <ol>
+      <li>Reads the code from the element's <code>value</code> attribute and the category from <code>data-format-display</code> (default <code>"language"</code>).</li>
+      <li>Resolves the localized name using <code>Intl.DisplayNames</code> with <code>fallback: "none"</code>, so unknown or invalid codes leave your authored fallback text untouched.</li>
+      <li>When <code>data-format-display="language"</code> and <code>data-locale="self"</code>, formats the code in its own locale to produce the native language name (autonym) &mdash; ideal for language switchers.</li>
+      <li>Formats again whenever <code>value</code>, <code>data-format-display</code>, <code>data-display-style</code>, <code>data-language-display</code>, <code>data-locale</code> or any ancestor <code>lang</code> changes.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Attributes</h2>
+    <table class="props-table">
+      <thead>
+        <tr>
+          <th>Attribute</th>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>data-format-display</code></td>
+          <td>string</td>
+          <td>Code type: <code>""</code> / <code>"language"</code> (default), <code>"region"</code>, <code>"currency"</code>, <code>"script"</code>, <code>"calendar"</code>, or <code>"dateTimeField"</code>.</td>
+        </tr>
+        <tr>
+          <td><code>value</code></td>
+          <td>string</td>
+          <td>Standard code for the selected type (e.g., <code>"pt-BR"</code>, <code>"US"</code>, <code>"JPY"</code>, <code>"Cyrl"</code>, <code>"japanese"</code>, <code>"month"</code>).</td>
+        </tr>
+        <tr>
+          <td><code>data-display-style</code></td>
+          <td>string</td>
+          <td>Length style: <code>"long"</code> (default), <code>"short"</code> (e.g., <q>US</q> for <code>US</code>), or <code>"narrow"</code>.</td>
+        </tr>
+        <tr>
+          <td><code>data-language-display</code></td>
+          <td>string</td>
+          <td>For <code>"language"</code> only: <code>"dialect"</code> (default, e.g. <q>American English</q>) or <code>"standard"</code> (e.g. <q>English (United States)</q>).</td>
+        </tr>
+        <tr>
+          <td><code>data-locale</code></td>
+          <td>string</td>
+          <td>Locale override (e.g., <code>"fr-FR"</code>), or <code>"self"</code> on a language code to render its autonym. Defaults to the nearest <code>[lang]</code>, then <code>&lt;html lang&gt;</code>, then the browser locale.</td>
+        </tr>
+        <tr>
+          <td><code>data-format-display-init</code></td>
+          <td>boolean</td>
+          <td>State hook, set once the element is enhanced. Read it for styling or tests; do not set it.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Common Use Cases</h2>
+    <h3>Language Switcher With Autonyms</h3>
+    <code-block language="html" show-lines label="Self-labelled language navigation" data-escape><nav aria-label="Language">
+  <ul>
+    <li><a href="/en/" hreflang="en" lang="en"><data value="en" data-format-display="language" data-locale="self">English</data></a></li>
+    <li><a href="/fr/" hreflang="fr" lang="fr"><data value="fr" data-format-display="language" data-locale="self">français</data></a></li>
+    <li><a href="/ja/" hreflang="ja" lang="ja"><data value="ja" data-format-display="language" data-locale="self">日本語</data></a></li>
+    <li><a href="/ar/" hreflang="ar" lang="ar" dir="rtl"><data value="ar" data-format-display="language" data-locale="self">العربية</data></a></li>
+  </ul>
+</nav></code-block>
+
+    <h3>Dialect vs. Standard Language Names</h3>
+    <code-block language="html" show-lines label="Dialect vs standard" data-escape><data value="en-US" data-format-display="language" data-language-display="dialect">American English</data>
+<data value="en-US" data-format-display="language" data-language-display="standard">English (United States)</data></code-block>
+  </section>
+
+  <section>
+    <h2>Related</h2>
+    <ul>
+      <li><a href="/docs/attributes/data-format-list/"><code>data-format-list</code></a> &mdash; localized list formatting via <code>Intl.ListFormat</code>.</li>
+      <li><a href="/docs/attributes/lang/"><code>lang</code></a> &mdash; BCP 47 language tags and document language resolution.</li>
+      <li><a href="/docs/i18n/formatting/">Locale and Formatting</a> &mdash; overview of all <code>Intl</code> formatting attributes and script helpers.</li>
+    </ul>
+  </section>

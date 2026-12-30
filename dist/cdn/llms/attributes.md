@@ -58,6 +58,9 @@ Attributes that work on any element (or on the native elements named in each pag
 
 - [data-format-bytes](https://vanilla-breeze.com/docs/attributes/data-format-bytes/): Human-readable file size formatting. Add data-format-bytes to any &lt;data&gt; element for automatic byte formatting.
 - [data-format-date](https://vanilla-breeze.com/docs/attributes/data-format-date/): Locale-aware date and relative time formatting via data attributes.
+- [data-format-display](https://vanilla-breeze.com/docs/attributes/data-format-display/): Locale-aware display names for language, region, currency, script and calendar codes via Intl.DisplayNames.
+- [data-format-duration](https://vanilla-breeze.com/docs/attributes/data-format-duration/): Locale-aware ISO 8601 duration formatting via Intl.DurationFormat. Add data-format-duration to any &lt;time&gt; element with a duration datetime.
+- [data-format-list](https://vanilla-breeze.com/docs/attributes/data-format-list/): Locale-aware list formatting via Intl.ListFormat. Add data-format-list to any &lt;data&gt; element for localized conjunctions, disjunctions and unit lists.
 - [data-format-number](https://vanilla-breeze.com/docs/attributes/data-format-number/): Locale-aware number formatting using Intl.NumberFormat. Add data-format-number to any &lt;data&gt; element for automatic formatting.
 - [data-math](https://vanilla-breeze.com/docs/attributes/data-math/): Enhance code elements with precompiled MathML rendering. Add data-math to any code element for automatic MathML injection with numbering, copy, and Markdown integration.
 - [data-ticker](https://vanilla-breeze.com/docs/attributes/data-ticker/): Removed. Animated count-up is now data-effect='ticker' — see the data-effect page.

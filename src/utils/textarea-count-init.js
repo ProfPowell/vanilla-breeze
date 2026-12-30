@@ -15,8 +15,9 @@
  * Refreshes on input and after the owning form resets. Script that sets
  * `.value` should dispatch an input event afterwards
  * (`ta.dispatchEvent(new Event('input', { bubbles: true }))`).
- * Word mode splits on whitespace, so unspaced scripts (Chinese, Japanese,
- * Thai) count a whole run as one word; the word limit is advisory only
+ * Word mode uses Intl.Segmenter (word granularity, isWordLike) so unspaced
+ * scripts (Chinese, Japanese, Thai) count words accurately, falling back to
+ * whitespace splitting where unavailable; the word limit is advisory only
  * (no validity state) — use maxlength for a hard limit.
  *
  * @example Character count (uses native maxlength)
@@ -27,6 +28,7 @@
  */
 
 import { registerInit, onFormReset } from './_init-registry.js';
+import { getLocale, pluralCategory, getNumberFormat, countWords } from '../lib/i18n.js';
 
 const SELECTOR = 'textarea[data-count]';
 const ANNOUNCE_DELAY = 700;
@@ -44,15 +46,7 @@ const DEFAULT_LIMIT_LABELS = {
 
 /** @param {Element} el */
 function langOf(el) {
-  return el.closest('[lang]')?.getAttribute('lang') || navigator.language;
-}
-
-/**
- * @param {string} lang
- * @param {number} n
- */
-function pluralCategory(lang, n) {
-  try { return new Intl.PluralRules(lang).select(n); } catch { return 'other'; }
+  return getLocale(el);
 }
 
 /**
@@ -60,7 +54,7 @@ function pluralCategory(lang, n) {
  * @param {number} n
  */
 function formatNumber(lang, n) {
-  try { return new Intl.NumberFormat(lang).format(n); } catch { return String(n); }
+  try { return getNumberFormat(lang).format(n); } catch { return String(n); }
 }
 
 /**
@@ -180,7 +174,7 @@ function enhanceTextarea(textarea) {
   function update() {
     const value = textarea.value;
     const current = isWordMode
-      ? (value.trim() ? value.trim().split(/\s+/).length : 0)
+      ? countWords(value, langOf(textarea))
       : value.length;
 
     if (max > 0) {

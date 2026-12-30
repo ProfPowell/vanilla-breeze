@@ -23,6 +23,7 @@
  */
 
 import { registerInit } from './_init-registry.js';
+import { getLocale, formatClockDuration } from '../lib/i18n.js';
 
 const SELECTOR = 'track[kind="chapters"][data-chapter-list]';
 
@@ -86,7 +87,7 @@ function buildChapterList(video, textTrack, trackEl) {
     titleSpan.textContent = /** @type {VTTCue} */ (cue).text;
 
     const timeEl = document.createElement('time');
-    timeEl.textContent = formatTime(cue.startTime);
+    timeEl.textContent = formatClockDuration(cue.startTime, getLocale(video));
     timeEl.setAttribute('datetime', formatDuration(cue.startTime));
 
     button.appendChild(titleSpan);
@@ -135,22 +136,6 @@ function buildChapterList(video, textTrack, trackEl) {
       activeLi.querySelector('button')?.setAttribute('aria-current', 'true');
     }
   });
-}
-
-/**
- * Format seconds as h:mm:ss or m:ss
- * @param {number} seconds
- * @returns {string}
- */
-function formatTime(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 /**

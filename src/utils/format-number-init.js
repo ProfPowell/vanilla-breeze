@@ -4,15 +4,19 @@
  * Enhances <data> elements with data-format-number to replace their text
  * with a locale-aware formatted string using Intl.NumberFormat.
  *
- * @attr {string} data-format-number - Format style: "" (decimal), "currency", "percent", "compact"
+ * @attr {string} data-format-number - Format style: "" (decimal), "currency", "percent", "compact", "unit"
  * @attr {string} data-currency - Currency code for currency style (e.g., "USD", "EUR"; default "USD")
+ * @attr {string} data-currency-display - Currency display: "symbol" (default), "narrowSymbol", "code", "name"
+ * @attr {string} data-unit - Sanctioned Intl unit identifier for unit style (e.g., "kilometer", "celsius", "kilometer-per-hour")
+ * @attr {string} data-unit-display - Unit display: "short" (default), "long", "narrow"
+ * @attr {string} data-sign-display - Sign display: "auto" (default), "always", "exceptZero", "negative", "never"
  * @attr {string} data-fraction-digits - Fixed decimal places, 0–20 (default: Intl's default for the style)
  * @attr {string} data-locale - Locale override (e.g., "de-DE"); else the nearest [lang], else <html lang>
  *
- * Re-formats when value, data-format-number, data-currency,
- * data-fraction-digits, data-locale or
- * any lang attribute changes. Enhanced elements are tracked in a WeakSet,
- * so a clone (which copies the data-format-number-init state attribute)
+ * Re-formats when value, data-format-number, data-currency, data-currency-display,
+ * data-unit, data-unit-display, data-sign-display, data-fraction-digits,
+ * data-locale or any lang attribute changes. Enhanced elements are tracked in a
+ * WeakSet, so a clone (which copies the data-format-number-init state attribute)
  * is still formatted when it is inserted.
  *
  * @example
@@ -20,13 +24,18 @@
  * <data value="48200" data-format-number="currency" data-currency="USD">$48,200.00</data>
  * <data value="0.85" data-format-number="percent">85%</data>
  * <data value="1500000" data-format-number="compact">1.5M</data>
+ * <data value="120" data-format-number="unit" data-unit="kilometer-per-hour">120 km/h</data>
  */
 
 import { numberFormatter } from '../lib/number-format.js';
 import { registerInit } from './_init-registry.js';
 
 const SELECTOR = 'data[data-format-number]';
-const WATCHED = ['value', 'data-format-number', 'data-currency', 'data-fraction-digits', 'data-locale', 'lang'];
+const WATCHED = [
+  'value', 'data-format-number', 'data-currency', 'data-currency-display',
+  'data-unit', 'data-unit-display', 'data-sign-display',
+  'data-fraction-digits', 'data-locale', 'lang',
+];
 
 /** @type {WeakSet<Element>} */
 const enhanced = new WeakSet();

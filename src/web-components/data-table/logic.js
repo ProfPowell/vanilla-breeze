@@ -77,7 +77,7 @@ import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { diffByKey } from '../../lib/diff-by-key.js';
 import { fillTemplate } from '../../lib/data-paged-controls.js';
-import { getLocale } from '../../lib/i18n.js';
+import { getLocale, getCollator } from '../../lib/i18n.js';
 
 /** English defaults; each is overridable with data-label-<key> on the host. */
 const LABELS = {
@@ -559,11 +559,14 @@ class DataTable extends VBElement {
     const rows = this.#filteredRows;
     if (rows.length < 2) return true;
     const multiplier = dir === 'asc' ? 1 : -1;
+    const collator = sortType === 'string' || !sortType
+      ? getCollator(getLocale(this), { numeric: true, sensitivity: 'base' })
+      : null;
     for (let i = 1; i < rows.length; i++) {
       const a = this.#getSortValue(rows[i - 1].children[columnIndex], sortType);
       const b = this.#getSortValue(rows[i].children[columnIndex], sortType);
-      const cmp = typeof a === 'string'
-        ? a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }) * multiplier
+      const cmp = collator
+        ? collator.compare(String(a), String(b)) * multiplier
         : (a - b) * multiplier;
       if (cmp > 0) return false;
     }
@@ -627,6 +630,9 @@ class DataTable extends VBElement {
 
   #sortRows(columnIndex, direction, sortType) {
     const multiplier = direction === 'asc' ? 1 : -1;
+    const collator = sortType === 'number' || sortType === 'date'
+      ? null
+      : getCollator(getLocale(this), { numeric: true, sensitivity: 'base' });
 
     this.#filteredRows.sort((rowA, rowB) => {
       const cellA = rowA.children[columnIndex];
@@ -648,10 +654,7 @@ class DataTable extends VBElement {
           break;
         case 'string':
         default:
-          comparison = valueA.localeCompare(valueB, undefined, {
-            numeric: true,
-            sensitivity: 'base'
-          });
+          comparison = collator ? collator.compare(String(valueA), String(valueB)) : 0;
           break;
       }
 
@@ -671,7 +674,7 @@ class DataTable extends VBElement {
         return new Date(rawValue).getTime() || 0;
       case 'string':
       default:
-        return rawValue.toLowerCase();
+        return rawValue;
     }
   }
 

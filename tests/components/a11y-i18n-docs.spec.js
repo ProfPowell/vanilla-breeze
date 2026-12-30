@@ -48,9 +48,13 @@ test.describe('public helpers', () => {
     await page.goto(`${DEMO}/a11y-names.html`);
     const types = await page.evaluate(async () => {
       const m = await import('/cdn/vanilla-breeze.js');
-      return ['VbI18n', 'getLocale', 'usableLocale', 'isRTL', 'announce'].map((k) => typeof m[k]);
+      return [
+        'VbI18n', 'getLocale', 'usableLocale', 'isRTL',
+        'formatList', 'formatDisplayName', 'formatDuration', 'formatDateRange',
+        'announce',
+      ].map((k) => typeof m[k]);
     });
-    expect(types).toEqual(['function', 'function', 'function', 'function', 'function']);
+    expect(types).toEqual(Array(9).fill('function'));
   });
 });
 

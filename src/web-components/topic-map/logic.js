@@ -1,6 +1,7 @@
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
 import { escapeHtml, escapeAttr, safeHref as _safeHref } from '../../lib/escape-html.js';
+import { getCollator, getNumberFormat, pluralCategory } from '../../lib/i18n.js';
 
 /**
  * topic-map: SKOS-aware hierarchical view of site concepts.
@@ -280,10 +281,11 @@ class TopicMap extends VBElement {
     parts.push(`<p class="topic-link"><a href="/topics/${escapeAttr(encodeURIComponent(id))}/">${escapeHtml(linkText)}</a></p>`);
     if (direct.length) parts.push(this.#pageList(direct));
     if (kids && kids.size) {
+      const collator = getCollator(this.#locale(), { numeric: true, sensitivity: 'base' });
       const sortedKids = [...kids].sort((a, b) => {
         const la = String(graph.byId.get(a)?.['skos:prefLabel'] || a);
         const lb = String(graph.byId.get(b)?.['skos:prefLabel'] || b);
-        return la.localeCompare(lb, this.#locale(), { sensitivity: 'base' });
+        return collator.compare(la, lb);
       });
       for (const childId of sortedKids) {
         parts.push(this.#renderConcept(childId, graph, expandAll, depth + 1, path));
@@ -313,8 +315,11 @@ class TopicMap extends VBElement {
   /** Localised "{count} page(s)" via Intl.PluralRules + data-label templates. */
   #count(n) {
     const locale = this.#locale();
-    const key = new Intl.PluralRules(locale).select(n) === 'one' ? 'page' : 'pages';
-    return this.#label(key).replaceAll('{count}', new Intl.NumberFormat(locale).format(n));
+    const cat = pluralCategory(locale, n);
+    const template = this.getAttribute(`data-label-pages-${cat}`)
+      ?? this.getAttribute(`data-label-page-${cat}`)
+      ?? this.#label(cat === 'one' ? 'page' : 'pages');
+    return template.replaceAll('{count}', getNumberFormat(locale).format(n));
   }
 
   #renderError() {

@@ -33,7 +33,7 @@
  */
 
 import { VBStore } from './vb-store.js';
-import { getLocale } from './i18n.js';
+import { getLocale, formatList } from './i18n.js';
 import {
   evaluateCondition, fieldsNamed, controlName, controlValues,
   syncSectionControls, DISABLED_MARK,
@@ -889,7 +889,8 @@ class WizardController {
    * @param {string} name
    */
   #displayValue(name) {
-    return fieldsNamed(this.#form, name).flatMap((el) => this.#displayTexts(el)).join(', ');
+    const items = fieldsNamed(this.#form, name).flatMap((el) => this.#displayTexts(el));
+    return formatList(items, getLocale(this.#form), { type: 'conjunction', style: 'narrow' });
   }
 
   /**

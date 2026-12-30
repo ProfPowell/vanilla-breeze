@@ -25,7 +25,7 @@
  */
 
 import { registerInit, onFormReset } from './_init-registry.js';
-import { getLocale } from '../lib/i18n.js';
+import { getLocale, formatList } from '../lib/i18n.js';
 
 const SELECTOR = 'input[type="file"][data-upload]';
 
@@ -114,7 +114,7 @@ function acceptHint(input, accept) {
     }
     return /^[a-z0-9]+$/.test(sub) ? sub.toUpperCase() : t;
   });
-  return [...new Set(labels)].join(', ');
+  return formatList([...new Set(labels)], getLocale(input), { type: 'conjunction', style: 'narrow' });
 }
 
 /**
@@ -237,7 +237,7 @@ function enhanceUpload(input) {
 
     if (rejected.length) {
       messages.push(labelFor(input, 'rejected', 'Not accepted: {files}')
-        .replace('{files}', rejected.map(f => f.name).join(', ')));
+        .replace('{files}', formatList(rejected.map(f => f.name), getLocale(input), { type: 'conjunction', style: 'long' })));
     }
     if (!input.multiple && accepted.length > 1) {
       accepted.length = 1;

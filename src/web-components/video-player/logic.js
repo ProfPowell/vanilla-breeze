@@ -57,7 +57,7 @@
 
 import { registerComponent } from '../../lib/bundle-registry.js';
 import { VBElement } from '../../lib/vb-element.js';
-import { getLocale } from '../../lib/i18n.js';
+import { getLocale, getNumberFormat, formatClockDuration } from '../../lib/i18n.js';
 import { announce } from '../../lib/announce.js';
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -143,8 +143,6 @@ class VideoPlayerElement extends VBElement {
   #locale = 'en'
   /** @type {Intl.NumberFormat | null} */
   #nf = null
-  /** @type {any} */
-  #df = null
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -399,11 +397,8 @@ class VideoPlayerElement extends VBElement {
   /** Locale from the closest [lang]; formatters are rebuilt on every setup(). */
   #initFormatters() {
     this.#locale = getLocale(this)
-    try { this.#nf = new Intl.NumberFormat(this.#locale, { useGrouping: false }) }
-    catch { this.#nf = new Intl.NumberFormat('en', { useGrouping: false }) }
-    const DF = /** @type {any} */ (Intl).DurationFormat
-    try { this.#df = DF ? new DF(this.#locale, { style: 'digital', hoursDisplay: 'auto' }) : null }
-    catch { this.#df = null }
+    try { this.#nf = getNumberFormat(this.#locale, { useGrouping: false }) }
+    catch { this.#nf = getNumberFormat('en', { useGrouping: false }) }
   }
 
   /** Write every static label (re-run each setup so data-label-* edits apply). */
@@ -1424,35 +1419,12 @@ class VideoPlayerElement extends VBElement {
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   /**
-   * Clock-style time ("3:20", "1:02:05") in the player's locale. Uses
-   * Intl.DurationFormat (digital) when available — its leading unit is
-   * zero-padded, so that part is re-rendered unpadded — and falls back to a
-   * NumberFormat-built m:ss.
+   * Clock-style time ("3:20", "1:02:05") in the player's locale via
+   * Intl.DurationFormat (digital) with Intl.NumberFormat fallback.
    * @param {number} seconds
    */
   #formatTime(seconds) {
-    const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
-    const h = Math.floor(total / 3600)
-    const m = Math.floor((total % 3600) / 60)
-    const s = total % 60
-    const nf = this.#nf ?? new Intl.NumberFormat('en', { useGrouping: false })
-
-    if (this.#df) {
-      try {
-        const parts = this.#df.formatToParts({ hours: h, minutes: m, seconds: s })
-        let first = true
-        return parts.map((/** @type {{type: string, value: string, unit?: string}} */ p) => {
-          if (first && p.type === 'integer') {
-            first = false
-            return nf.format(p.unit === 'hour' ? h : m)
-          }
-          return p.value
-        }).join('')
-      } catch { /* fall through */ }
-    }
-
-    const pad = (/** @type {number} */ n) => nf.format(n).padStart(2, nf.format(0))
-    return h > 0 ? `${nf.format(h)}:${pad(m)}:${pad(s)}` : `${nf.format(m)}:${pad(s)}`
+    return formatClockDuration(seconds, this.#locale)
   }
 
   #announce(text) {
